@@ -1,0 +1,421 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.29;
+
+// Fixed-width packing: every narrowing cast below is bounded by construction (saturated or masked first).
+// forge-lint: disable-start(unsafe-typecast)
+
+import { IForesightReactive } from "../IForesightReactive.sol";
+
+/// @title FR
+/// @notice Constants shared by ForesightReactive and its DELEGATECALL libraries: topics, flags, limits, codes.
+library FR {
+    /* ---- topic0s (verified with `cast keccak`, pinned by spec 5.1) ---- */
+    uint256 internal constant MORPHO_SUPPLY = 0xedf8870433c83823eb071d3df1caa8d008f12f6440918c20d75a3602cda30fe0;
+    uint256 internal constant MORPHO_WITHDRAW = 0xa56fc0ad5702ec05ce63666221f796fb62437c32db1aa1aa075fc6484cf58fbf;
+    uint256 internal constant MORPHO_BORROW = 0x570954540bed6b1304a87dfe815a5eda4a648f7097a16240dcd85c9b5fd42a43;
+    uint256 internal constant MORPHO_REPAY = 0x52acb05cebbd3cd39715469f22afbf5a17496295ef3bc9bb5944056c63ccaa09;
+    uint256 internal constant MORPHO_ACCRUE = 0x9d9bd501d0657d7dfe415f779a620a62b78bc508ddc0891fbbd8b7ac0f8fce87;
+    uint256 internal constant MORPHO_LIQUIDATE = 0xa4946ede45d0c6f06a0f5ce92c9ad3b4751452d2fe0e25010783bcab57a67e41;
+    /// @dev Aave v3 `ReserveDataUpdated(address indexed reserve, uint256 liquidityRate, uint256 stableBorrowRate,
+    /// uint256 variableBorrowRate, uint256 liquidityIndex, uint256 variableBorrowIndex)`.
+    uint256 internal constant AAVE_RDU = 0x804c9b842b2748a22bb64b345453a3de7ca54a6ca45ce00d415894979e22897a;
+    /// @dev `TapeTick(bytes32 indexed tapeId, uint64 indexed tickNo, uint64 tapeTime, uint256[] truth)`.
+    uint256 internal constant TAPE_TICK = 0xa0760130e9c4d07d21bd5a4f2ffa502da29354a73755c68d0bfb746d64e59eab;
+    /// @dev `ForecastAck(address indexed rc, uint64 indexed epoch, uint8, uint64, uint8, bytes32, (bytes32,uint128,uint128)[])`.
+    uint256 internal constant FORECAST_ACK = 0x851ff6b28768713261ceeaa4ec99abd41eb1988dba525563e7d70d8530011b07;
+    /// @dev Team `RebalanceProcessed(address indexed vault, uint64 indexed requestId, uint8, uint256, bytes)`.
+    uint256 internal constant REBALANCE_PROCESSED = 0xee0cdc0224e2552ddce10a6ae9c2ddaeb2f930a1a53410bcc7592be71bd79396;
+    /// @dev Our own `TickContinue(uint64 indexed tick, uint8 indexed hop)`.
+    uint256 internal constant TICK_CONTINUE = 0x1f3dc3ee190b6dfa98020bc90b5b6606d2e0adbaaf1e803fb2cd79d6a04f7176;
+
+    /// @dev Cron ticks are emitted on the Reactive chain itself by this address; topic1 is the block number and the data
+    /// is empty, so cron data is never decoded.
+    address internal constant CRON_EMITTER = 0x0000000000000000000000000000000000fffFfF;
+    uint256 internal constant CRON1 = 0xf02d6ea5c22a71cffe930a4523fcb4f129be6c804db50e4202fb4e0b07ccb514;
+    uint256 internal constant CRON10 = 0x04463f7c1651e6b9774d7f85c85bb94654e3c46ca79b0c16fb16d4183307b687;
+    uint256 internal constant CRON100 = 0xb49937fb8970e19fd46d48f7e3fb00d659deac0347f79cd7cb542f0fc1503c70;
+    uint256 internal constant CRON1000 = 0xe20b31294d84c3661ddc8f423abb9c70310d0cf172aa2714ead78029b325e3f4;
+    uint256 internal constant CRON10000 = 0xd214e1d84db704ed42d37f538ea9bf71e44ba28bc1cc088b2f5deca654677a56;
+
+    /// @dev `setForecast(address,uint64,uint32,uint8,bytes32[],uint64[],bytes32)`.
+    bytes4 internal constant SET_FORECAST = 0x36a79db6;
+
+    /* ---- modes, clocks ---- */
+    uint8 internal constant MODE_MODEL = 0;
+    uint8 internal constant MODE_BASELINE = 1;
+    uint8 internal constant CLOCK_NONE = 0;
+    uint8 internal constant CLOCK_CRON = 1;
+    uint8 internal constant CLOCK_TAPE = 2;
+    uint8 internal constant N_KINDS = 3;
+
+    /* ---- Core.flags ---- */
+    /// @dev Split tick: hop A (close, step, predict, commit, publish) at the clock; hop B (mature, score, learn, tier)
+    /// on our own TickContinue log, about one block later with a fresh budget.
+    uint8 internal constant F_SPLIT = 1 << 0;
+    /// @dev Test harness only. reactive-test-lib@omni delivers logIndex = blockHash = txHash = 0 for every log; with
+    /// this flag such records get a running per-block index instead of being dropped as duplicates.
+    uint8 internal constant F_SYNTH_INDEX = 1 << 1;
+    /// @dev Keeper fallback (spec 5.4): publish with FLAG_KEEPER at the keeper gas limit.
+    uint8 internal constant F_KEEPER = 1 << 2;
+    uint8 internal constant F_PAUSED = 1 << 3;
+    /// @dev The head and LIN bias lanes are frozen (after warm-up).
+    uint8 internal constant F_FREEZE_BIAS = 1 << 4;
+    /// @dev Set by every tick (hop A): the forecasts it committed moved >= 2 pp from the last published ones (only
+    /// evaluated while the gate is open). Hop B's publish decision reads it from the core word.
+    uint8 internal constant F_MATERIAL = 1 << 5;
+    /// @dev Split mode: hop A found a publish due (or hop B a tier change); hop B hands it to hop C.
+    uint8 internal constant F_PUB_DUE = 1 << 6;
+    /// @dev Split mode: hop B changed the tier and handed the publish to hop C; cleared by hop C or, if hop C is lost,
+    /// by the next hop A, which then publishes with the tier trigger.
+    uint8 internal constant F_TIER_PENDING = 1 << 7;
+    /// @dev TickContinue hop codes: 1 = hop B; 2 = publish; 3 = publish after a tier change; 4 = after a downgrade.
+    uint8 internal constant HOP_B = 1;
+    uint8 internal constant HOP_PUBLISH = 2;
+    uint8 internal constant HOP_PUBLISH_TIER = 3;
+    uint8 internal constant HOP_PUBLISH_WIND = 4;
+
+    /* ---- limits and layout constants ---- */
+    uint256 internal constant MAX_SLOTS = 4;
+    uint256 internal constant MIN_H = 4;
+    uint256 internal constant MAX_H = 16;
+    uint256 internal constant RING = 17; // ring length: H (one hop) or H + 1 (split)
+    uint256 internal constant BLOCK_LABELS = 64;
+    uint256 internal constant WINDOW_BLOCKS = 8;
+    uint256 internal constant BLOCK_RING = 9;
+    uint256 internal constant STATUS_EVERY = 30; // status heartbeat while CLOSED, in ticks
+    uint256 internal constant MAX_TIMEOUTS_BEFORE_STALL = 3;
+    uint256 internal constant DELTA_Q90_WAD = 0.02e18; // material change: 2 pp
+    uint32 internal constant PUBLISH_GAS = 600_000;
+    uint32 internal constant KEEPER_GAS = 3_000_000;
+
+    /// @dev Ring word 2: f lanes 0..9 (bits 0..159) | tick (160..183) | strata (184..191) | qModel, qCP, qLIN, qFRZ
+    /// as uint16 Q15 (192..255). The brain ignores f lanes 10..15, so the word is passed to it as is.
+    uint256 internal constant RING_TICK_SHIFT = 160;
+    uint256 internal constant RING_EMPTY = 0xFFFFFF;
+    uint256 internal constant RING_Q_SHIFT = 192;
+    uint256 internal constant STRATUM_HIGH_U = 1 << 184;
+    uint256 internal constant STRATUM_BIG_FLOW = 1 << 185;
+    uint256 internal constant F_LANES_MASK = (uint256(1) << 160) - 1;
+    /// @dev Flow.f8 bit 15: the reservoir state is the one committed in ring[lastTick % ringLen] (the tick step wrote
+    /// x_T only there); the first event after the tick reads it from the ring and moves it to Market.x.
+    uint16 internal constant X_IN_RING = 0x8000;
+
+    /* ---- tiers and reasons ---- */
+    uint8 internal constant TIER_CLOSED = 0;
+    uint8 internal constant TIER_CALIBRATED = 1;
+    uint8 internal constant TIER_EARNED = 2;
+
+    uint8 internal constant R_OK = 0;
+    uint8 internal constant R_INTEGRITY = 1;
+    uint8 internal constant R_NO_EVIDENCE = 2;
+    uint8 internal constant R_INFERIOR = 3;
+    uint8 internal constant R_MISCALIBRATED = 4;
+    uint8 internal constant R_EVIDENCE = 5; // e-process crossed eOpen
+    uint8 internal constant R_EVIDENCE_LOST = 6; // e-process fell below eClose
+
+    /* ---- LabelDropped reasons ---- */
+    uint8 internal constant DROP_STALE = 1; // the ring slot holds another tick's commitment
+    uint8 internal constant DROP_GAP = 2; // the label window spans a missing tick
+    uint8 internal constant DROP_RESET = 3; // resetSlots / setSlot / model change (not an integrity drop)
+    uint8 internal constant DROP_HOP_LOST = 4; // split mode: hop B never ran
+
+    /* ---- IntegrityStrike causes ---- */
+    uint8 internal constant STRIKE_REORG = 1;
+    uint8 internal constant STRIKE_DRIFT = 2;
+    uint8 internal constant STRIKE_GAP = 3;
+    uint8 internal constant STRIKE_CLOCK = 4;
+
+    /* ---- publish triggers (Pub.pending bits) ---- */
+    uint8 internal constant P_DELTA = 1 << 0;
+    uint8 internal constant P_TIER = 1 << 1;
+    uint8 internal constant P_WIND = 1 << 2;
+    uint8 internal constant P_HEARTBEAT = 1 << 3;
+    uint8 internal constant P_STATUS = 1 << 4;
+    uint8 internal constant P_RESEND = 1 << 5;
+    /// @dev Set while the publish in flight is material (delta, tier, windDown): its Stored ack pokes RR.
+    uint8 internal constant P_MATERIAL = 1 << 6;
+    uint8 internal constant P_TRIGGERS = P_DELTA | P_TIER | P_WIND | P_HEARTBEAT | P_STATUS | P_RESEND;
+
+    /* ---- Board.bits ---- */
+    uint8 internal constant B_SKILL = 1 << 0;
+    uint8 internal constant B_LOSS_OK = 1 << 1; // window reference loss >= lossMin
+    uint8 internal constant B_RATIO_OPEN = 1 << 2; // window ratio <= ratioOpen
+    uint8 internal constant B_RATIO_STAY = 1 << 3; // window ratio <= ratioClose
+    uint8 internal constant B_COV_OPEN = 1 << 4; // window coverage in the open band
+    uint8 internal constant B_COV_STAY = 1 << 5; // window coverage in the stay band
+
+    /* ---- RRPokeSkipped reasons ---- */
+    uint8 internal constant SKIP_NOT_SET = 1;
+    uint8 internal constant SKIP_READ_FAILED = 2;
+    uint8 internal constant SKIP_RR_PAUSED = 3;
+    uint8 internal constant SKIP_IN_FLIGHT = 4;
+    uint8 internal constant SKIP_FAILURES = 5;
+    uint8 internal constant SKIP_ATTEMPTS = 6;
+    uint8 internal constant SKIP_MIN_GAP = 7;
+    uint8 internal constant SKIP_POKE_FAILED = 8;
+
+    /* ---- store ack statuses (IForecastStore) ---- */
+    uint8 internal constant ACK_STORED = 0;
+    uint8 internal constant ACK_CLAMPED = 3;
+
+    /* ---- routes ---- */
+    uint8 internal constant ROUTE_NONE = 0;
+    uint8 internal constant ROUTE_MORPHO = 1;
+    uint8 internal constant ROUTE_AAVE = 2;
+    uint8 internal constant ROUTE_TICK = 3;
+    uint8 internal constant ROUTE_ACK = 4;
+    uint8 internal constant ROUTE_HOP_B = 5;
+    uint8 internal constant ROUTE_REBALANCE = 6;
+
+    /* ---- tick outcome bits (ForesightTick -> ForesightReactive) ---- */
+    uint256 internal constant OUT_PREDICTED = 1 << 0; // new commitments at this tick (publish triggers apply)
+    uint256 internal constant OUT_TIER_CHANGED = 1 << 1;
+    uint256 internal constant OUT_DOWNGRADE = 1 << 2;
+    uint256 internal constant OUT_SCORED = 1 << 3; // hop B ran
+    uint256 internal constant OUT_HOP = 1 << 4; // hop B of a split tick ran
+    uint256 internal constant OUT_TIER_SHIFT = 8; // bits 8..15: the tier after a scored tick
+
+    /* ---- fixed point ---- */
+    uint256 internal constant Q24 = 1 << 24;
+    uint256 internal constant Q15 = 1 << 15;
+    /// @dev 1e18 / 2^15, exact: a Q15 value times this is its exact WAD value.
+    uint256 internal constant WAD_PER_Q15 = 30_517_578_125_000;
+    /// @dev 0.1 = 1 - tau in Q24 (round(0.1 * 2^24)), the ACI target miss rate.
+    int256 internal constant TENTH_Q24 = 1_677_722;
+    int256 internal constant THETA_LO_Q24 = -3_355_443; // round(-0.2 * 2^24)
+    int256 internal constant THETA_HI_Q24 = 5_033_165; // round(0.3 * 2^24)
+    /// @dev ONS constant c = 2 / (2 - ln 3) in Q24 (round).
+    int256 internal constant ONS_C_Q24 = 37_225_304;
+    int256 internal constant LAMBDA_MAX_Q24 = 1 << 23; // 1/2
+}
+
+/// @notice Per-slot configuration (1 word).
+struct SlotCfg {
+    uint64 chainId;
+    address emitter;
+    bool accrue;
+}
+
+/// @notice Per-market flow state (1 word): the EWMAs updated at every tick close, u at the previous close, and the
+/// per-tick accumulators filled by exogenous events and reset at the close.
+/// @param m3 EWMA 1/4 of du_ex (Q20). @param m4 EWMA 1/32 of du_ex (Q20). @param m5 EWMA 1/4 of net borrow / tsa (Q20).
+/// @param m6 EWMA 1/4 of net supply / tsa (Q20). @param m7 EWMA 1/4 of positive jumps (Q20).
+/// @param nb Sum over the tick of signed borrow flows / prior tsa: Borrow +, Repay and Liquidate repaid - (Q20).
+/// @param ns Sum over the tick of signed supply flows / prior tsa: Supply +, Withdraw - (Q20).
+/// @param uPrev u at the previous tick close (Q20).
+/// @param pj Sum over the tick of positive per-event utilization jumps (Q16, saturating at 1).
+/// @param f8 Largest drain (Withdraw or Borrow) / prior free liquidity in the tick, in [0, 4] (Q12, bits 0..14);
+/// bit 15 is FR.X_IN_RING.
+/// @param hmax Peak utilization within the tick (Q15): the uHist entry at the close.
+/// @param uaLast Aave u at this market's previous reservoir step (Q15), for the Aave event input.
+struct Flow {
+    int24 m3;
+    int24 m4;
+    int24 m5;
+    int24 m6;
+    int24 m7;
+    int24 nb;
+    int24 ns;
+    uint24 uPrev;
+    uint16 pj;
+    uint16 f8;
+    uint16 hmax;
+    uint16 uaLast;
+}
+
+/// @notice Per-market ACI offsets (Q24) and coverage counters of the model's q90 (1 word).
+struct Theta {
+    int32 tM;
+    int32 tC;
+    int32 tL;
+    int32 tF;
+    uint32 n;
+    uint32 cov;
+    uint16 nHi;
+    uint16 covHi;
+    uint16 nFlow;
+    uint16 covFlow;
+}
+
+/// @notice One forecast market. `ring[r]` = [x word 0, x word 1, f | tick | strata | q15 x 4].
+/// The mirror word holds the totals (uint104 each, saturating), the utilization change our own adapter caused within
+/// the tick (Q15), which is removed from du_ex at the close, and a 32-bit tag of the market id.
+struct Market {
+    SlotCfg cfg;
+    bytes32 marketId;
+    bytes32 publishId;
+    address ownAdapter;
+    uint104 tsa;
+    uint104 tba;
+    int16 ownDu;
+    uint32 idTag; // low 32 bits of marketId: checks the TapeTick truth's role order without reading the id
+    uint256[2] x;
+    Flow fl;
+    uint256 uHist; // 16 x uint16 Q15: per-tick peak utilization, lane = tick mod 16
+    Theta th;
+    uint256[3][17] ring;
+}
+
+/// @notice Hot configuration and tick state (1 word), read on every log.
+struct Core {
+    uint8 mode;
+    uint8 kind;
+    uint8 clock;
+    uint8 flags;
+    uint8 activeMask;
+    bool inited; // the first tick after a reset initialises the slots and is not scored
+    uint8 H;
+    uint8 ringLen;
+    uint8 leakShift;
+    uint8 tier; // the current kind's tier (a copy of its Board.tier, for the publish path)
+    uint32 lastTick;
+    uint32 pendingB; // split mode: tick whose hop B is due (0 = none)
+    uint32 lastTickTs;
+    uint32 topicTag; // low 32 bits of the clock topic (cron topic0, or the tapeId in TapeTick's topic1)
+    uint16 tickSecs; // measured tick length in seconds (wall clock on the Reactive chain)
+    uint16 driftTolQ24; // copy of TierParams.driftTolQ24
+    uint16 maxTickGapSecs; // copy of TierParams.maxTickGapSecs
+}
+
+/// @notice Model rates (1 word), Q24.
+struct Params {
+    uint32 eta;
+    uint32 linEta;
+    uint32 gModel;
+    uint32 gLin;
+    uint32 gCp;
+    uint32 gFrz;
+    uint32 handA;
+    uint32 handB;
+}
+
+struct ClockCfg {
+    uint64 chainId;
+    address emitter;
+}
+
+struct StoreCfg {
+    address store;
+    uint40 chainId;
+    uint24 gasLimit;
+    uint16 timeoutBlocks;
+    uint16 maxTtl;
+}
+
+struct RRCfg {
+    address rr;
+    uint64 chainId;
+}
+
+struct AaveCfg {
+    address emitter;
+    uint64 chainId;
+    uint16 rfBps;
+}
+
+/// @notice Aave WETH state (1 word). Q24.
+struct AaveState {
+    uint32 uaCur;
+    uint32 uaPrevTick;
+    int32 m9;
+    uint8 sentinel;
+}
+
+/// @notice Publish state machine (1 word).
+struct Pub {
+    uint40 epoch; // last epoch used
+    uint40 inFlight; // epoch awaiting its ack (0 = none)
+    uint40 sentAt; // Reactive block of the in-flight request
+    uint8 timeouts; // consecutive timeouts
+    uint8 pending; // P_* triggers waiting for a free slot, plus P_MATERIAL for the in-flight publish
+    uint32 lastPubTick;
+    uint40 lastPubTs;
+    uint16 lastTtl;
+    uint32 backoffUntil; // tick before which no publish is attempted (2^k backoff)
+}
+
+/// @notice Scoreboard header, tier and integrity state (1 word, read and written once per scored tick).
+/// @param bits B_* flags: the SKILL badge and the window verdicts computed when a block of 64 labels completes.
+/// @param eMinQ10 floor(ln(min_j E_j) * 2^10): the gate's (conservative) view of the e-process.
+struct Board {
+    uint40 nLabels;
+    uint24 nDropped;
+    uint24 blocksDone;
+    uint24 clampHits;
+    uint8 tier;
+    uint8 reason;
+    uint8 bits;
+    uint24 strikes;
+    uint40 holdUntil; // integrity holds the gate closed until this tick
+    uint40 lastGapTick; // labels committed before this tick span a missing tick
+    int16 eMinQ10;
+}
+
+/// @notice One scoreboard per data kind (spec 3.1: kinds are never pooled).
+/// @dev `blocks[b % 9]` = 4 x uint56 exact loss sums (model, CP*, LIN, FROZEN; units of 2^-15 / 10, i.e. 10 rho in Q15)
+/// | uint8 covered | uint8 n | sentinel bit 255. `window` = the same sums over the last 8 completed blocks | uint16
+/// covered | uint16 n. `lanes[j / 2]` = two e-process lanes {int48 ln E (Q24), uint24 lambda (Q24), uint56 A (Q24)}.
+/// `shadow` = 16 x int16 floor(ln E_j * 2^10), the copy the gate reads.
+struct ScoreBoard {
+    Board b;
+    uint256 window;
+    uint256 shadow;
+    uint256[9] blocks;
+    uint256[8] lanes;
+}
+
+/// @notice The whole state of a ForesightReactive instance, at an ERC-7201 namespaced slot so that the contract and its
+/// DELEGATECALL libraries address the same storage.
+/// @custom:storage-location erc7201:foresight.reactive.v1
+struct Layout {
+    address owner;
+    address pendingOwner;
+    Core core;
+    ClockCfg clock;
+    uint256 clockTopic; // cron topic0, or the tapeId (TapeTick topic1)
+    Params params;
+    IForesightReactive.TierParams tp;
+    StoreCfg store;
+    RRCfg rr;
+    address rrVault;
+    address rrAllocator;
+    AaveCfg aave;
+    uint256 aaveReserve;
+    AaveState aaveState;
+    Pub pub;
+    uint256 lastQ90; // 4 x uint64 WAD: the values of the last publish
+    uint256[6] W;
+    uint256[6] F;
+    uint256[2] V;
+    Market[4] mk;
+    ScoreBoard[3] boards;
+    mapping(uint256 chainId => uint256) cursor;
+    mapping(bytes32 routeKey => uint256) route; // slot index + 1
+    IForesightReactive.Filter[] filters;
+    mapping(bytes32 filterKey => uint256) filterIndex; // index + 1
+}
+
+/// @title FRStorage
+/// @notice Access to the namespaced layout.
+library FRStorage {
+    /// @dev keccak256(abi.encode(uint256(keccak256("foresight.reactive.v1")) - 1)) & ~bytes32(uint256(0xff)).
+    bytes32 internal constant SLOT = 0x0465ca9763db148a7f418c8ad668c6222739663febeb48ecfe7f04d8500cb000;
+
+    function load() internal pure returns (Layout storage s) {
+        bytes32 slot = SLOT;
+        assembly ("memory-safe") {
+            s.slot := slot
+        }
+    }
+
+    /// @notice keccak256(abi.encode(chainId, emitter, marketId)): the Morpho route key.
+    function routeKey(uint256 chainId, address emitter, bytes32 marketId) internal pure returns (bytes32 k) {
+        assembly ("memory-safe") {
+            let p := mload(0x40)
+            mstore(p, chainId)
+            mstore(add(p, 0x20), emitter)
+            mstore(add(p, 0x40), marketId)
+            k := keccak256(p, 0x60)
+        }
+    }
+}
