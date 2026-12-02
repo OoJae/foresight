@@ -1,0 +1,8 @@
+model.py in use: /Users/oluwademilade/Desktop/reactive /research/model.py FEATURES_VERSION 2 RESERVOIR_VERSION 2
+v2 D0E champion (july-train): D0E|eta=0.005|core|aci=0.0005 L 30.0964
+v2 D0L champion (july-train): D0L|eta=0.005|core|aci=0.0005 L 30.6978
+v2 H1 champion (july-train): H1|beta=10|alpha=0.01|market|aci=off L 29.5157
+v2 train: H1/CP* 0.922 [0.883, 0.962] | H1/CPw 0.984 [0.932, 1.041] | CPw/CP* 0.937 [0.901, 0.968]
+v2 hold: H1/CP* 0.912 [0.868, 0.952] | H1/CPw 0.972 [0.922, 1.025] | CPw/CP* 0.938 [0.902, 0.976]
+v2 kelp: H1/CP* 0.773 [0.607, 0.973] | H1/CPw 0.678 [0.560, 0.822] | CPw/CP* 1.140 [1.050, 1.239]
+v2 bank: H1/CP* 0.993 [0.987, 0.999] | H1/CPw 1.033 [1.026, 1.041] | CPw/CP* 0.961 [0.957, 0.965]

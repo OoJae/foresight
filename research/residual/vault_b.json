@@ -1,0 +1,985 @@
+{
+ "champion": "H1|beta=10|alpha=0.01|market|aci=off",
+ "B_idle_train": 2.3273504197670096,
+ "floors": {
+  "B": 0.15,
+  "C2": 0.12,
+  "D": 0.05
+ },
+ "floor_tuning": {
+  "C2": [
+   [
+    0.0,
+    1.412851655947704
+   ],
+   [
+    0.01,
+    1.4389283538684614
+   ],
+   [
+    0.02,
+    1.4755456249295313
+   ],
+   [
+    0.03,
+    1.5323164625733456
+   ],
+   [
+    0.04,
+    1.5911846646670817
+   ],
+   [
+    0.05,
+    1.655577128663019
+   ],
+   [
+    0.06,
+    1.7235815891167248
+   ],
+   [
+    0.07,
+    1.7925334263712063
+   ],
+   [
+    0.08,
+    1.8637960684134678
+   ],
+   [
+    0.09,
+    1.9377151420830594
+   ],
+   [
+    0.1,
+    2.011496997194103
+   ],
+   [
+    0.11,
+    2.1993726530268147
+   ],
+   [
+    0.12,
+    2.419119842659933
+   ],
+   [
+    0.13,
+    2.61873355075191
+   ],
+   [
+    0.14,
+    2.8374529342873314
+   ],
+   [
+    0.15,
+    3.0892331391889045
+   ],
+   [
+    0.16,
+    3.367963710315066
+   ],
+   [
+    0.17,
+    3.653283383169965
+   ],
+   [
+    0.18,
+    3.931326309746278
+   ],
+   [
+    0.19,
+    4.219915229541952
+   ],
+   [
+    0.2,
+    4.508383517188299
+   ],
+   [
+    0.21,
+    4.627554543307949
+   ],
+   [
+    0.22,
+    4.762720034912539
+   ],
+   [
+    0.23,
+    4.929207800350996
+   ],
+   [
+    0.24,
+    5.110664245999332
+   ],
+   [
+    0.25,
+    5.303043893891278
+   ],
+   [
+    0.26,
+    5.718504037185889
+   ],
+   [
+    0.27,
+    6.16611526835626
+   ],
+   [
+    0.28,
+    6.363305816099465
+   ],
+   [
+    0.29,
+    6.580408212818593
+   ],
+   [
+    0.3,
+    6.912413836204759
+   ],
+   [
+    0.31,
+    7.186482944899297
+   ],
+   [
+    0.32,
+    7.511136995456107
+   ],
+   [
+    0.33,
+    7.816427804197308
+   ],
+   [
+    0.34,
+    8.062028389301243
+   ],
+   [
+    0.35,
+    8.314674092841228
+   ],
+   [
+    0.36,
+    8.571705029904184
+   ],
+   [
+    0.37,
+    8.832779734521237
+   ],
+   [
+    0.38,
+    9.097708847595332
+   ],
+   [
+    0.39,
+    9.399647856916959
+   ],
+   [
+    0.4,
+    9.805096275494595
+   ]
+  ],
+  "D": [
+   [
+    0.0,
+    1.769856258365925
+   ],
+   [
+    0.01,
+    1.8511774452648333
+   ],
+   [
+    0.02,
+    2.1991396767110185
+   ],
+   [
+    0.03,
+    2.315322979259595
+   ],
+   [
+    0.04,
+    2.4315425783242866
+   ],
+   [
+    0.05,
+    2.320830955621693
+   ],
+   [
+    0.06,
+    2.4556582995238
+   ],
+   [
+    0.07,
+    2.5984338168191266
+   ],
+   [
+    0.08,
+    2.7428301977906098
+   ],
+   [
+    0.09,
+    2.9347173106828457
+   ],
+   [
+    0.1,
+    3.2212587089603533
+   ],
+   [
+    0.11,
+    3.5000374225468263
+   ],
+   [
+    0.12,
+    3.7873965757679
+   ],
+   [
+    0.13,
+    4.0210373553740375
+   ],
+   [
+    0.14,
+    4.786250484599948
+   ],
+   [
+    0.15,
+    5.158787904667002
+   ],
+   [
+    0.16,
+    5.55964281142474
+   ],
+   [
+    0.17,
+    5.967952556583439
+   ],
+   [
+    0.18,
+    6.382533935290799
+   ],
+   [
+    0.19,
+    6.772464432416354
+   ],
+   [
+    0.2,
+    7.177751179545454
+   ],
+   [
+    0.21,
+    7.561757246124956
+   ],
+   [
+    0.22,
+    7.960528668956027
+   ],
+   [
+    0.23,
+    8.369004165767095
+   ],
+   [
+    0.24,
+    8.774992951900932
+   ],
+   [
+    0.25,
+    9.203903889119633
+   ],
+   [
+    0.26,
+    9.642860048153112
+   ],
+   [
+    0.27,
+    10.030552617902664
+   ],
+   [
+    0.28,
+    10.480780377532028
+   ],
+   [
+    0.29,
+    10.935764414940108
+   ],
+   [
+    0.3,
+    11.392374070464884
+   ],
+   [
+    0.31,
+    11.77122720185687
+   ],
+   [
+    0.32,
+    12.211306911181875
+   ],
+   [
+    0.33,
+    12.704287198093029
+   ],
+   [
+    0.34,
+    13.203160546790334
+   ],
+   [
+    0.35,
+    13.703389506633506
+   ],
+   [
+    0.36,
+    13.808983357778288
+   ],
+   [
+    0.37,
+    14.360438147573193
+   ],
+   [
+    0.38,
+    14.862210828999048
+   ],
+   [
+    0.39,
+    15.509796137047742
+   ],
+   [
+    0.4,
+    16.05556199926759
+   ]
+  ]
+ },
+ "july-train": {
+  "A": {
+   "total": {
+    "stuck_min": 1.3333333333333333,
+    "failed_first": 1,
+    "requests": 60,
+    "unserved_end": 0,
+    "idle_pct": 1.412851655947704,
+    "withdrawable_pct": 29.30706035954638,
+    "runs": 111,
+    "failed_runs": 0,
+    "ticks": 5400,
+    "episodes_with_stuck": 1
+   },
+   "per_tape": null
+  },
+  "C2": {
+   "total": {
+    "stuck_min": 0.0,
+    "failed_first": 0,
+    "requests": 60,
+    "unserved_end": 0,
+    "idle_pct": 2.419119842659933,
+    "withdrawable_pct": 31.201066570175843,
+    "runs": 111,
+    "failed_runs": 0,
+    "ticks": 5400,
+    "episodes_with_stuck": 0
+   },
+   "per_tape": null
+  },
+  "D": {
+   "total": {
+    "stuck_min": 0.0,
+    "failed_first": 0,
+    "requests": 60,
+    "unserved_end": 0,
+    "idle_pct": 2.320830955621693,
+    "withdrawable_pct": 35.77270394850144,
+    "runs": 186,
+    "failed_runs": 0,
+    "ticks": 5400,
+    "episodes_with_stuck": 0
+   },
+   "per_tape": null
+  },
+  "B": {
+   "total": {
+    "stuck_min": 0.0,
+    "failed_first": 0,
+    "requests": 60,
+    "unserved_end": 0,
+    "idle_pct": 2.3273504197670096,
+    "withdrawable_pct": 35.1569027696077,
+    "runs": 198,
+    "failed_runs": 0,
+    "ticks": 5400,
+    "episodes_with_stuck": 0
+   },
+   "per_tape": null
+  },
+  "B-PRE": {
+   "total": {
+    "stuck_min": 0.0,
+    "failed_first": 0,
+    "requests": 60,
+    "unserved_end": 0,
+    "idle_pct": 4.954590540836361,
+    "withdrawable_pct": 37.757324050740024,
+    "runs": 198,
+    "failed_runs": 0,
+    "ticks": 5400,
+    "episodes_with_stuck": 0
+   },
+   "per_tape": null
+  },
+  "CPw-TRIM": {
+   "total": {
+    "stuck_min": 0.0,
+    "failed_first": 0,
+    "requests": 60,
+    "unserved_end": 0,
+    "idle_pct": 1.9416914407761994,
+    "withdrawable_pct": 34.37505241406944,
+    "runs": 181,
+    "failed_runs": 0,
+    "ticks": 5400,
+    "episodes_with_stuck": 0
+   },
+   "per_tape": null
+  },
+  "CPw-PRE": {
+   "total": {
+    "stuck_min": 0.0,
+    "failed_first": 0,
+    "requests": 60,
+    "unserved_end": 0,
+    "idle_pct": 3.7398421200837086,
+    "withdrawable_pct": 37.56949634109903,
+    "runs": 181,
+    "failed_runs": 0,
+    "ticks": 5400,
+    "episodes_with_stuck": 0
+   },
+   "per_tape": null
+  }
+ },
+ "july-holdout": {
+  "A": {
+   "total": {
+    "stuck_min": 0.0,
+    "failed_first": 0,
+    "requests": 84,
+    "unserved_end": 0,
+    "idle_pct": 1.5504611528453665,
+    "withdrawable_pct": 36.42649841017226,
+    "runs": 174,
+    "failed_runs": 0,
+    "ticks": 7560,
+    "episodes_with_stuck": 0
+   },
+   "per_tape": null
+  },
+  "C2": {
+   "total": {
+    "stuck_min": 0.0,
+    "failed_first": 0,
+    "requests": 84,
+    "unserved_end": 0,
+    "idle_pct": 2.4322651046121146,
+    "withdrawable_pct": 41.529137857411975,
+    "runs": 174,
+    "failed_runs": 0,
+    "ticks": 7560,
+    "episodes_with_stuck": 0
+   },
+   "per_tape": null
+  },
+  "D": {
+   "total": {
+    "stuck_min": 0.0,
+    "failed_first": 0,
+    "requests": 84,
+    "unserved_end": 0,
+    "idle_pct": 2.0773320394586205,
+    "withdrawable_pct": 42.532544942306004,
+    "runs": 246,
+    "failed_runs": 0,
+    "ticks": 7560,
+    "episodes_with_stuck": 0
+   },
+   "per_tape": null
+  },
+  "B": {
+   "total": {
+    "stuck_min": 0.0,
+    "failed_first": 0,
+    "requests": 84,
+    "unserved_end": 0,
+    "idle_pct": 2.167842484337103,
+    "withdrawable_pct": 42.77819907813215,
+    "runs": 247,
+    "failed_runs": 0,
+    "ticks": 7560,
+    "episodes_with_stuck": 0
+   },
+   "per_tape": null
+  },
+  "B-PRE": {
+   "total": {
+    "stuck_min": 0.0,
+    "failed_first": 0,
+    "requests": 84,
+    "unserved_end": 0,
+    "idle_pct": 3.921551308719885,
+    "withdrawable_pct": 45.51210734726644,
+    "runs": 247,
+    "failed_runs": 0,
+    "ticks": 7560,
+    "episodes_with_stuck": 0
+   },
+   "per_tape": null
+  },
+  "CPw-TRIM": {
+   "total": {
+    "stuck_min": 0.0,
+    "failed_first": 0,
+    "requests": 84,
+    "unserved_end": 0,
+    "idle_pct": 2.1099003829824503,
+    "withdrawable_pct": 43.68388019524347,
+    "runs": 237,
+    "failed_runs": 0,
+    "ticks": 7560,
+    "episodes_with_stuck": 0
+   },
+   "per_tape": null
+  },
+  "CPw-PRE": {
+   "total": {
+    "stuck_min": 0.0,
+    "failed_first": 0,
+    "requests": 84,
+    "unserved_end": 0,
+    "idle_pct": 4.056029346763423,
+    "withdrawable_pct": 46.59644403008781,
+    "runs": 237,
+    "failed_runs": 0,
+    "ticks": 7560,
+    "episodes_with_stuck": 0
+   },
+   "per_tape": null
+  }
+ },
+ "kelpdao": {
+  "A": {
+   "total": {
+    "stuck_min": 1.3333333333333333,
+    "failed_first": 1,
+    "requests": 12,
+    "unserved_end": 0,
+    "idle_pct": 7.356610191078162,
+    "withdrawable_pct": 9.966869435821826,
+    "runs": 52,
+    "failed_runs": 0,
+    "ticks": 1083,
+    "episodes_with_stuck": 1
+   },
+   "per_tape": null
+  },
+  "C2": {
+   "total": {
+    "stuck_min": 1.3333333333333333,
+    "failed_first": 1,
+    "requests": 12,
+    "unserved_end": 0,
+    "idle_pct": 11.064320930018107,
+    "withdrawable_pct": 13.871508778635098,
+    "runs": 52,
+    "failed_runs": 0,
+    "ticks": 1083,
+    "episodes_with_stuck": 1
+   },
+   "per_tape": null
+  },
+  "D": {
+   "total": {
+    "stuck_min": 1.3333333333333333,
+    "failed_first": 1,
+    "requests": 12,
+    "unserved_end": 0,
+    "idle_pct": 7.817506900020711,
+    "withdrawable_pct": 10.330098756557147,
+    "runs": 65,
+    "failed_runs": 0,
+    "ticks": 1083,
+    "episodes_with_stuck": 1
+   },
+   "per_tape": null
+  },
+  "B": {
+   "total": {
+    "stuck_min": 0.0,
+    "failed_first": 0,
+    "requests": 12,
+    "unserved_end": 0,
+    "idle_pct": 8.984302824659581,
+    "withdrawable_pct": 11.637105715338247,
+    "runs": 66,
+    "failed_runs": 0,
+    "ticks": 1083,
+    "episodes_with_stuck": 0
+   },
+   "per_tape": null
+  },
+  "B-PRE": {
+   "total": {
+    "stuck_min": 0.0,
+    "failed_first": 0,
+    "requests": 12,
+    "unserved_end": 0,
+    "idle_pct": 13.907638266388926,
+    "withdrawable_pct": 16.551560253294042,
+    "runs": 66,
+    "failed_runs": 0,
+    "ticks": 1083,
+    "episodes_with_stuck": 0
+   },
+   "per_tape": null
+  },
+  "CPw-TRIM": {
+   "total": {
+    "stuck_min": 1.3333333333333333,
+    "failed_first": 1,
+    "requests": 12,
+    "unserved_end": 0,
+    "idle_pct": 9.377668607513394,
+    "withdrawable_pct": 12.071446271148345,
+    "runs": 63,
+    "failed_runs": 0,
+    "ticks": 1083,
+    "episodes_with_stuck": 1
+   },
+   "per_tape": null
+  },
+  "CPw-PRE": {
+   "total": {
+    "stuck_min": 1.3333333333333333,
+    "failed_first": 1,
+    "requests": 12,
+    "unserved_end": 0,
+    "idle_pct": 13.892167840334158,
+    "withdrawable_pct": 16.606207445295432,
+    "runs": 63,
+    "failed_runs": 0,
+    "ticks": 1083,
+    "episodes_with_stuck": 1
+   },
+   "per_tape": null
+  }
+ },
+ "kelpdao_x5": {
+  "A": {
+   "total": {
+    "stuck_min": 188.00000000000017,
+    "failed_first": 4,
+    "requests": 12,
+    "unserved_end": 0,
+    "idle_pct": 3.9379871399548314,
+    "withdrawable_pct": 8.005365402225207,
+    "runs": 52,
+    "failed_runs": 0,
+    "ticks": 1083,
+    "episodes_with_stuck": 1
+   },
+   "per_tape": null
+  },
+  "C2": {
+   "total": {
+    "stuck_min": 0.0,
+    "failed_first": 0,
+    "requests": 12,
+    "unserved_end": 0,
+    "idle_pct": 9.250788750645926,
+    "withdrawable_pct": 16.156826472138963,
+    "runs": 52,
+    "failed_runs": 0,
+    "ticks": 1083,
+    "episodes_with_stuck": 0
+   },
+   "per_tape": null
+  },
+  "D": {
+   "total": {
+    "stuck_min": 158.66666666666663,
+    "failed_first": 3,
+    "requests": 12,
+    "unserved_end": 0,
+    "idle_pct": 5.885709941633342,
+    "withdrawable_pct": 9.617216346196493,
+    "runs": 65,
+    "failed_runs": 0,
+    "ticks": 1083,
+    "episodes_with_stuck": 1
+   },
+   "per_tape": null
+  },
+  "B": {
+   "total": {
+    "stuck_min": 188.00000000000017,
+    "failed_first": 4,
+    "requests": 12,
+    "unserved_end": 0,
+    "idle_pct": 6.404729262968214,
+    "withdrawable_pct": 10.636104613123674,
+    "runs": 67,
+    "failed_runs": 0,
+    "ticks": 1083,
+    "episodes_with_stuck": 1
+   },
+   "per_tape": null
+  },
+  "B-PRE": {
+   "total": {
+    "stuck_min": 1.3333333333333333,
+    "failed_first": 1,
+    "requests": 12,
+    "unserved_end": 0,
+    "idle_pct": 12.721565397737114,
+    "withdrawable_pct": 17.610855282338942,
+    "runs": 66,
+    "failed_runs": 0,
+    "ticks": 1083,
+    "episodes_with_stuck": 1
+   },
+   "per_tape": null
+  },
+  "CPw-TRIM": {
+   "total": {
+    "stuck_min": 184.00000000000014,
+    "failed_first": 4,
+    "requests": 12,
+    "unserved_end": 0,
+    "idle_pct": 6.097488492245419,
+    "withdrawable_pct": 10.442463103187327,
+    "runs": 63,
+    "failed_runs": 0,
+    "ticks": 1083,
+    "episodes_with_stuck": 1
+   },
+   "per_tape": null
+  },
+  "CPw-PRE": {
+   "total": {
+    "stuck_min": 1.3333333333333333,
+    "failed_first": 1,
+    "requests": 12,
+    "unserved_end": 0,
+    "idle_pct": 12.411109210610062,
+    "withdrawable_pct": 17.457844595189755,
+    "runs": 63,
+    "failed_runs": 0,
+    "ticks": 1083,
+    "episodes_with_stuck": 1
+   },
+   "per_tape": null
+  }
+ },
+ "bank-v0": {
+  "A": {
+   "total": {
+    "stuck_min": 574.666666666667,
+    "failed_first": 13,
+    "requests": 2808,
+    "unserved_end": 6,
+    "idle_pct": 3.970968104004472,
+    "withdrawable_pct": 42.15303065703078,
+    "runs": 5350,
+    "failed_runs": 0,
+    "ticks": 252720,
+    "episodes_with_stuck": 13
+   },
+   "per_tape": null
+  },
+  "C2": {
+   "total": {
+    "stuck_min": 132.00000000000003,
+    "failed_first": 4,
+    "requests": 2808,
+    "unserved_end": 1,
+    "idle_pct": 5.266876408111273,
+    "withdrawable_pct": 42.85790167412943,
+    "runs": 5353,
+    "failed_runs": 0,
+    "ticks": 252720,
+    "episodes_with_stuck": 4
+   },
+   "per_tape": null
+  },
+  "D": {
+   "total": {
+    "stuck_min": 554.6666666666671,
+    "failed_first": 10,
+    "requests": 2808,
+    "unserved_end": 9,
+    "idle_pct": 4.4958642392838915,
+    "withdrawable_pct": 43.022715404966256,
+    "runs": 8707,
+    "failed_runs": 0,
+    "ticks": 252720,
+    "episodes_with_stuck": 10
+   },
+   "per_tape": null
+  },
+  "B": {
+   "total": {
+    "stuck_min": 534.666666666667,
+    "failed_first": 11,
+    "requests": 2808,
+    "unserved_end": 7,
+    "idle_pct": 5.474661684228571,
+    "withdrawable_pct": 43.75124217541618,
+    "runs": 9736,
+    "failed_runs": 0,
+    "ticks": 252720,
+    "episodes_with_stuck": 11
+   },
+   "per_tape": null
+  },
+  "B-PRE": {
+   "total": {
+    "stuck_min": 32.0,
+    "failed_first": 2,
+    "requests": 2808,
+    "unserved_end": 0,
+    "idle_pct": 7.175029426897366,
+    "withdrawable_pct": 45.3364358080285,
+    "runs": 9740,
+    "failed_runs": 0,
+    "ticks": 252720,
+    "episodes_with_stuck": 2
+   },
+   "per_tape": null
+  },
+  "CPw-TRIM": {
+   "total": {
+    "stuck_min": 437.33333333333366,
+    "failed_first": 9,
+    "requests": 2808,
+    "unserved_end": 7,
+    "idle_pct": 5.361145635188343,
+    "withdrawable_pct": 43.76313513556235,
+    "runs": 8588,
+    "failed_runs": 0,
+    "ticks": 252720,
+    "episodes_with_stuck": 9
+   },
+   "per_tape": null
+  },
+  "CPw-PRE": {
+   "total": {
+    "stuck_min": 194.66666666666677,
+    "failed_first": 4,
+    "requests": 2808,
+    "unserved_end": 3,
+    "idle_pct": 6.728630378980441,
+    "withdrawable_pct": 45.06597233587494,
+    "runs": 8591,
+    "failed_runs": 0,
+    "ticks": 252720,
+    "episodes_with_stuck": 4
+   },
+   "per_tape": null
+  }
+ },
+ "bank-v0_x5": {
+  "A": {
+   "total": {
+    "stuck_min": 2226.6666666666674,
+    "failed_first": 47,
+    "requests": 2808,
+    "unserved_end": 27,
+    "idle_pct": 2.2364013058420458,
+    "withdrawable_pct": 40.627286046891605,
+    "runs": 5323,
+    "failed_runs": 0,
+    "ticks": 252720,
+    "episodes_with_stuck": 47
+   },
+   "per_tape": null
+  },
+  "C2": {
+   "total": {
+    "stuck_min": 1480.0000000000002,
+    "failed_first": 31,
+    "requests": 2808,
+    "unserved_end": 19,
+    "idle_pct": 3.3288938777960757,
+    "withdrawable_pct": 41.64342277797656,
+    "runs": 5331,
+    "failed_runs": 0,
+    "ticks": 252720,
+    "episodes_with_stuck": 31
+   },
+   "per_tape": null
+  },
+  "D": {
+   "total": {
+    "stuck_min": 2208.0000000000005,
+    "failed_first": 48,
+    "requests": 2808,
+    "unserved_end": 30,
+    "idle_pct": 2.854994028045082,
+    "withdrawable_pct": 41.68362808449726,
+    "runs": 8678,
+    "failed_runs": 0,
+    "ticks": 252720,
+    "episodes_with_stuck": 47
+   },
+   "per_tape": null
+  },
+  "B": {
+   "total": {
+    "stuck_min": 1060.0000000000005,
+    "failed_first": 20,
+    "requests": 2808,
+    "unserved_end": 15,
+    "idle_pct": 3.56150950903944,
+    "withdrawable_pct": 42.30457541514432,
+    "runs": 9731,
+    "failed_runs": 0,
+    "ticks": 252720,
+    "episodes_with_stuck": 20
+   },
+   "per_tape": null
+  },
+  "B-PRE": {
+   "total": {
+    "stuck_min": 180.0000000000001,
+    "failed_first": 3,
+    "requests": 2808,
+    "unserved_end": 3,
+    "idle_pct": 5.534788220418859,
+    "withdrawable_pct": 44.395456750295004,
+    "runs": 9738,
+    "failed_runs": 0,
+    "ticks": 252720,
+    "episodes_with_stuck": 3
+   },
+   "per_tape": null
+  },
+  "CPw-TRIM": {
+   "total": {
+    "stuck_min": 1182.666666666667,
+    "failed_first": 24,
+    "requests": 2808,
+    "unserved_end": 19,
+    "idle_pct": 3.4983053732246177,
+    "withdrawable_pct": 42.377108908803265,
+    "runs": 8575,
+    "failed_runs": 0,
+    "ticks": 252720,
+    "episodes_with_stuck": 23
+   },
+   "per_tape": null
+  },
+  "CPw-PRE": {
+   "total": {
+    "stuck_min": 502.666666666667,
+    "failed_first": 10,
+    "requests": 2808,
+    "unserved_end": 8,
+    "idle_pct": 5.041599917424775,
+    "withdrawable_pct": 44.04756860930356,
+    "runs": 8586,
+    "failed_runs": 0,
+    "ticks": 252720,
+    "episodes_with_stuck": 10
+   },
+   "per_tape": null
+  }
+ }
+}

@@ -1,0 +1,2909 @@
+{
+ "created_utc": "2026-12-02T19:06:50+00:00",
+ "variants_md_sha256": "4f5ac36aa6ef2a4c72899bae7f32313280ad7190f32d28f952c230c4c82818f2",
+ "note": "chosen on july-train only; no other tape was loaded by tune.py",
+ "H": 12,
+ "leakShift": 2,
+ "labels_train": 16164,
+ "L_train": {
+  "cp": 32.02765820033683,
+  "cpw": 30.00815289573974
+ },
+ "sanity_s01_reproduction_L_train": {
+  "D0E|eta=0.01|full|aci=0.001": 35.02248631450607,
+  "D0L|eta=0.005|full|aci=0.001": 35.92635397673951,
+  "expected_s01": {
+   "esn": 35.0225,
+   "lin": 35.9264
+  }
+ },
+ "grid": {
+  "D0E": [
+   {
+    "spec": {
+     "name": "D0E|eta=0.00125|full|aci=0.0005",
+     "family": "D0E",
+     "eta": 0.00125,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 30.51234336130982,
+    "ratio_cp_train": 0.9526873045307112,
+    "n_inputs": 43
+   },
+   {
+    "spec": {
+     "name": "D0E|eta=0.00125|full|aci=0.001",
+     "family": "D0E",
+     "eta": 0.00125,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 32.37634205486101,
+    "ratio_cp_train": 1.010886960649546,
+    "n_inputs": 43
+   },
+   {
+    "spec": {
+     "name": "D0E|eta=0.00125|core|aci=0.0005",
+     "family": "D0E",
+     "eta": 0.00125,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 30.133720192458174,
+    "ratio_cp_train": 0.9408655482698158,
+    "n_inputs": 39
+   },
+   {
+    "spec": {
+     "name": "D0E|eta=0.00125|core|aci=0.001",
+     "family": "D0E",
+     "eta": 0.00125,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 32.17431800501596,
+    "ratio_cp_train": 1.0045791610414272,
+    "n_inputs": 39
+   },
+   {
+    "spec": {
+     "name": "D0E|eta=0.0025|full|aci=0.0005",
+     "family": "D0E",
+     "eta": 0.0025,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 31.28539479532384,
+    "ratio_cp_train": 0.9768242997858274,
+    "n_inputs": 43
+   },
+   {
+    "spec": {
+     "name": "D0E|eta=0.0025|full|aci=0.001",
+     "family": "D0E",
+     "eta": 0.0025,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.72516420832796,
+    "ratio_cp_train": 1.05300125277262,
+    "n_inputs": 43
+   },
+   {
+    "spec": {
+     "name": "D0E|eta=0.0025|core|aci=0.0005",
+     "family": "D0E",
+     "eta": 0.0025,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 30.42420805205065,
+    "ratio_cp_train": 0.9499354545918902,
+    "n_inputs": 39
+   },
+   {
+    "spec": {
+     "name": "D0E|eta=0.0025|core|aci=0.001",
+     "family": "D0E",
+     "eta": 0.0025,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 32.95875138524286,
+    "ratio_cp_train": 1.0290715349552544,
+    "n_inputs": 39
+   },
+   {
+    "spec": {
+     "name": "D0E|eta=0.005|full|aci=0.0005",
+     "family": "D0E",
+     "eta": 0.005,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 32.51158868181244,
+    "ratio_cp_train": 1.015109767890258,
+    "n_inputs": 43
+   },
+   {
+    "spec": {
+     "name": "D0E|eta=0.005|full|aci=0.001",
+     "family": "D0E",
+     "eta": 0.005,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 34.41552409183506,
+    "ratio_cp_train": 1.0745563686411863,
+    "n_inputs": 43
+   },
+   {
+    "spec": {
+     "name": "D0E|eta=0.005|core|aci=0.0005",
+     "family": "D0E",
+     "eta": 0.005,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 30.03089698079411,
+    "ratio_cp_train": 0.937655097757921,
+    "n_inputs": 39
+   },
+   {
+    "spec": {
+     "name": "D0E|eta=0.005|core|aci=0.001",
+     "family": "D0E",
+     "eta": 0.005,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 32.0785162538467,
+    "ratio_cp_train": 1.001587941684395,
+    "n_inputs": 39
+   },
+   {
+    "spec": {
+     "name": "D0E|eta=0.01|full|aci=0.0005",
+     "family": "D0E",
+     "eta": 0.01,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.46187316105764,
+    "ratio_cp_train": 1.0447805128851326,
+    "n_inputs": 43
+   },
+   {
+    "spec": {
+     "name": "D0E|eta=0.01|full|aci=0.001",
+     "family": "D0E",
+     "eta": 0.01,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.02248631450607,
+    "ratio_cp_train": 1.0935075582309586,
+    "n_inputs": 43
+   },
+   {
+    "spec": {
+     "name": "D0E|eta=0.01|core|aci=0.0005",
+     "family": "D0E",
+     "eta": 0.01,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 30.882242801760313,
+    "ratio_cp_train": 0.9642366797031551,
+    "n_inputs": 39
+   },
+   {
+    "spec": {
+     "name": "D0E|eta=0.01|core|aci=0.001",
+     "family": "D0E",
+     "eta": 0.01,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 32.640559387696364,
+    "ratio_cp_train": 1.019136621963609,
+    "n_inputs": 39
+   }
+  ],
+  "D0L": [
+   {
+    "spec": {
+     "name": "D0L|eta=0.00125|full|aci=0.0005",
+     "family": "D0L",
+     "eta": 0.00125,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 31.369098119211763,
+    "ratio_cp_train": 0.9794377697861737,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "D0L|eta=0.00125|full|aci=0.001",
+     "family": "D0L",
+     "eta": 0.00125,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.29308733855608,
+    "ratio_cp_train": 1.0395105108935483,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "D0L|eta=0.00125|core|aci=0.0005",
+     "family": "D0L",
+     "eta": 0.00125,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 31.43625641367075,
+    "ratio_cp_train": 0.981534654111556,
+    "n_inputs": 7
+   },
+   {
+    "spec": {
+     "name": "D0L|eta=0.00125|core|aci=0.001",
+     "family": "D0L",
+     "eta": 0.00125,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.87093383268366,
+    "ratio_cp_train": 1.0575526197019127,
+    "n_inputs": 7
+   },
+   {
+    "spec": {
+     "name": "D0L|eta=0.0025|full|aci=0.0005",
+     "family": "D0L",
+     "eta": 0.0025,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 32.73472834444555,
+    "ratio_cp_train": 1.0220768605586432,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "D0L|eta=0.0025|full|aci=0.001",
+     "family": "D0L",
+     "eta": 0.0025,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 34.51739289219165,
+    "ratio_cp_train": 1.0777370195560734,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "D0L|eta=0.0025|core|aci=0.0005",
+     "family": "D0L",
+     "eta": 0.0025,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 31.29787750912275,
+    "ratio_cp_train": 0.9772140477255872,
+    "n_inputs": 7
+   },
+   {
+    "spec": {
+     "name": "D0L|eta=0.0025|core|aci=0.001",
+     "family": "D0L",
+     "eta": 0.0025,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.840512451616206,
+    "ratio_cp_train": 1.0566027725142986,
+    "n_inputs": 7
+   },
+   {
+    "spec": {
+     "name": "D0L|eta=0.005|full|aci=0.0005",
+     "family": "D0L",
+     "eta": 0.005,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 34.07144274904319,
+    "ratio_cp_train": 1.0638131122769654,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "D0L|eta=0.005|full|aci=0.001",
+     "family": "D0L",
+     "eta": 0.005,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.92635397673951,
+    "ratio_cp_train": 1.1217290303279708,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "D0L|eta=0.005|core|aci=0.0005",
+     "family": "D0L",
+     "eta": 0.005,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 30.697809805850014,
+    "ratio_cp_train": 0.9584781258071241,
+    "n_inputs": 7
+   },
+   {
+    "spec": {
+     "name": "D0L|eta=0.005|core|aci=0.001",
+     "family": "D0L",
+     "eta": 0.005,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 32.811487643746425,
+    "ratio_cp_train": 1.0244735171865094,
+    "n_inputs": 7
+   },
+   {
+    "spec": {
+     "name": "D0L|eta=0.01|full|aci=0.0005",
+     "family": "D0L",
+     "eta": 0.01,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.62257783740874,
+    "ratio_cp_train": 1.1122442238700456,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "D0L|eta=0.01|full|aci=0.001",
+     "family": "D0L",
+     "eta": 0.01,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 37.15429025903305,
+    "ratio_cp_train": 1.1600689012799037,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "D0L|eta=0.01|core|aci=0.0005",
+     "family": "D0L",
+     "eta": 0.01,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 31.986358530691735,
+    "ratio_cp_train": 0.9987104998627511,
+    "n_inputs": 7
+   },
+   {
+    "spec": {
+     "name": "D0L|eta=0.01|core|aci=0.001",
+     "family": "D0L",
+     "eta": 0.01,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.73484343166943,
+    "ratio_cp_train": 1.053303467292362,
+    "n_inputs": 7
+   }
+  ],
+  "R1": [
+   {
+    "spec": {
+     "name": "R1|eta=0.0003125|full|aci=off",
+     "family": "R1",
+     "eta": 0.0003125,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.51763436726466,
+    "ratio_cp_train": 1.0465215457717156,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.0003125|full|aci=0.0005",
+     "family": "R1",
+     "eta": 0.0003125,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.51641857750401,
+    "ratio_cp_train": 1.1089296118793504,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.0003125|full|aci=0.001",
+     "family": "R1",
+     "eta": 0.0003125,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 36.8517059427865,
+    "ratio_cp_train": 1.1506213071300648,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.0003125|core|aci=off",
+     "family": "R1",
+     "eta": 0.0003125,
+     "feat": "core",
+     "gamma": null,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.69334241795072,
+    "ratio_cp_train": 1.0520076805864116,
+    "n_inputs": 6
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.0003125|core|aci=0.0005",
+     "family": "R1",
+     "eta": 0.0003125,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.638372104785745,
+    "ratio_cp_train": 1.112737368491429,
+    "n_inputs": 7
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.0003125|core|aci=0.001",
+     "family": "R1",
+     "eta": 0.0003125,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 37.53001318048878,
+    "ratio_cp_train": 1.1718001030775982,
+    "n_inputs": 7
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.000625|full|aci=off",
+     "family": "R1",
+     "eta": 0.000625,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 34.265326556048365,
+    "ratio_cp_train": 1.0698667489741103,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.000625|full|aci=0.0005",
+     "family": "R1",
+     "eta": 0.000625,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.782889706360066,
+    "ratio_cp_train": 1.117249643496687,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.000625|full|aci=0.001",
+     "family": "R1",
+     "eta": 0.000625,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 37.674281489607885,
+    "ratio_cp_train": 1.1763045944211954,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.000625|core|aci=off",
+     "family": "R1",
+     "eta": 0.000625,
+     "feat": "core",
+     "gamma": null,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 34.22542370269677,
+    "ratio_cp_train": 1.06862086165066,
+    "n_inputs": 6
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.000625|core|aci=0.0005",
+     "family": "R1",
+     "eta": 0.000625,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.69845117812939,
+    "ratio_cp_train": 1.1146132182013218,
+    "n_inputs": 7
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.000625|core|aci=0.001",
+     "family": "R1",
+     "eta": 0.000625,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 37.900054217312544,
+    "ratio_cp_train": 1.183353899315497,
+    "n_inputs": 7
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.00125|full|aci=off",
+     "family": "R1",
+     "eta": 0.00125,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.56972957775504,
+    "ratio_cp_train": 1.110594141952625,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.00125|full|aci=0.0005",
+     "family": "R1",
+     "eta": 0.00125,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 36.541258222667324,
+    "ratio_cp_train": 1.1409281938160256,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.00125|full|aci=0.001",
+     "family": "R1",
+     "eta": 0.00125,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 39.109823039406685,
+    "ratio_cp_train": 1.2211265274148384,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.00125|core|aci=off",
+     "family": "R1",
+     "eta": 0.00125,
+     "feat": "core",
+     "gamma": null,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 34.82191768566872,
+    "ratio_cp_train": 1.0872452012524134,
+    "n_inputs": 6
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.00125|core|aci=0.0005",
+     "family": "R1",
+     "eta": 0.00125,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 36.08165111702131,
+    "ratio_cp_train": 1.1265778750143476,
+    "n_inputs": 7
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.00125|core|aci=0.001",
+     "family": "R1",
+     "eta": 0.00125,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 38.8776311348278,
+    "ratio_cp_train": 1.2138767964752082,
+    "n_inputs": 7
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.0025|full|aci=off",
+     "family": "R1",
+     "eta": 0.0025,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 37.10343782044983,
+    "ratio_cp_train": 1.1584811349104387,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.0025|full|aci=0.0005",
+     "family": "R1",
+     "eta": 0.0025,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 37.521881619015126,
+    "ratio_cp_train": 1.1715462112250379,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.0025|full|aci=0.001",
+     "family": "R1",
+     "eta": 0.0025,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 39.80256158757438,
+    "ratio_cp_train": 1.2427559123618905,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.0025|core|aci=off",
+     "family": "R1",
+     "eta": 0.0025,
+     "feat": "core",
+     "gamma": null,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.593193723165214,
+    "ratio_cp_train": 1.1113267632783368,
+    "n_inputs": 6
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.0025|core|aci=0.0005",
+     "family": "R1",
+     "eta": 0.0025,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 36.44657674263581,
+    "ratio_cp_train": 1.1379719526996985,
+    "n_inputs": 7
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.0025|core|aci=0.001",
+     "family": "R1",
+     "eta": 0.0025,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 38.70751654844459,
+    "ratio_cp_train": 1.2085653064711894,
+    "n_inputs": 7
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.005|full|aci=off",
+     "family": "R1",
+     "eta": 0.005,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 37.979243509129105,
+    "ratio_cp_train": 1.1858264276321546,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.005|full|aci=0.0005",
+     "family": "R1",
+     "eta": 0.005,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 38.5426930547102,
+    "ratio_cp_train": 1.2034190203236543,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.005|full|aci=0.001",
+     "family": "R1",
+     "eta": 0.005,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 40.49869659774312,
+    "ratio_cp_train": 1.2644913450873907,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.005|core|aci=off",
+     "family": "R1",
+     "eta": 0.005,
+     "feat": "core",
+     "gamma": null,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 34.79536074689135,
+    "ratio_cp_train": 1.086416013598066,
+    "n_inputs": 6
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.005|core|aci=0.0005",
+     "family": "R1",
+     "eta": 0.005,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.68347841277756,
+    "ratio_cp_train": 1.1141457233486487,
+    "n_inputs": 7
+   },
+   {
+    "spec": {
+     "name": "R1|eta=0.005|core|aci=0.001",
+     "family": "R1",
+     "eta": 0.005,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 38.00479601974115,
+    "ratio_cp_train": 1.1866242540124727,
+    "n_inputs": 7
+   }
+  ],
+  "R2": [
+   {
+    "spec": {
+     "name": "R2|eta=0.0003125|full|aci=off",
+     "family": "R2",
+     "eta": 0.0003125,
+     "feat": "full",
+     "gamma": null,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 32.36065476771971,
+    "ratio_cp_train": 1.0103971562734917,
+    "n_inputs": 42
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.0003125|full|aci=0.0005",
+     "family": "R2",
+     "eta": 0.0003125,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 34.26367726630908,
+    "ratio_cp_train": 1.0698152531785396,
+    "n_inputs": 43
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.0003125|full|aci=0.001",
+     "family": "R2",
+     "eta": 0.0003125,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 36.10847007243382,
+    "ratio_cp_train": 1.1274152436175953,
+    "n_inputs": 43
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.0003125|core|aci=off",
+     "family": "R2",
+     "eta": 0.0003125,
+     "feat": "core",
+     "gamma": null,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 32.49460046181125,
+    "ratio_cp_train": 1.014579344470134,
+    "n_inputs": 38
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.0003125|core|aci=0.0005",
+     "family": "R2",
+     "eta": 0.0003125,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 34.277822781490926,
+    "ratio_cp_train": 1.0702569187881001,
+    "n_inputs": 39
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.0003125|core|aci=0.001",
+     "family": "R2",
+     "eta": 0.0003125,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.72681567549385,
+    "ratio_cp_train": 1.1154988432815895,
+    "n_inputs": 39
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.000625|full|aci=off",
+     "family": "R2",
+     "eta": 0.000625,
+     "feat": "full",
+     "gamma": null,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.02790695568324,
+    "ratio_cp_train": 1.031230780255295,
+    "n_inputs": 42
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.000625|full|aci=0.0005",
+     "family": "R2",
+     "eta": 0.000625,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 34.410458581915265,
+    "ratio_cp_train": 1.0743982081572663,
+    "n_inputs": 43
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.000625|full|aci=0.001",
+     "family": "R2",
+     "eta": 0.000625,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 36.703309191899564,
+    "ratio_cp_train": 1.145987913393979,
+    "n_inputs": 43
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.000625|core|aci=off",
+     "family": "R2",
+     "eta": 0.000625,
+     "feat": "core",
+     "gamma": null,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.080223257644974,
+    "ratio_cp_train": 1.03286425285059,
+    "n_inputs": 38
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.000625|core|aci=0.0005",
+     "family": "R2",
+     "eta": 0.000625,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 34.35664910292499,
+    "ratio_cp_train": 1.0727181140756543,
+    "n_inputs": 39
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.000625|core|aci=0.001",
+     "family": "R2",
+     "eta": 0.000625,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 36.553981512537874,
+    "ratio_cp_train": 1.1413254532656851,
+    "n_inputs": 39
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.00125|full|aci=off",
+     "family": "R2",
+     "eta": 0.00125,
+     "feat": "full",
+     "gamma": null,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 34.12006825359735,
+    "ratio_cp_train": 1.0653313470554808,
+    "n_inputs": 42
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.00125|full|aci=0.0005",
+     "family": "R2",
+     "eta": 0.00125,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.14435203587309,
+    "ratio_cp_train": 1.097312573277789,
+    "n_inputs": 43
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.00125|full|aci=0.001",
+     "family": "R2",
+     "eta": 0.00125,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 37.8437547965158,
+    "ratio_cp_train": 1.181596061747587,
+    "n_inputs": 43
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.00125|core|aci=off",
+     "family": "R2",
+     "eta": 0.00125,
+     "feat": "core",
+     "gamma": null,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.879893560647666,
+    "ratio_cp_train": 1.0578323694078686,
+    "n_inputs": 38
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.00125|core|aci=0.0005",
+     "family": "R2",
+     "eta": 0.00125,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.00698312473487,
+    "ratio_cp_train": 1.0930235019295513,
+    "n_inputs": 39
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.00125|core|aci=0.001",
+     "family": "R2",
+     "eta": 0.00125,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 37.79467399668031,
+    "ratio_cp_train": 1.1800636112784177,
+    "n_inputs": 39
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.0025|full|aci=off",
+     "family": "R2",
+     "eta": 0.0025,
+     "feat": "full",
+     "gamma": null,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 34.98029846269333,
+    "ratio_cp_train": 1.09219032637002,
+    "n_inputs": 42
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.0025|full|aci=0.0005",
+     "family": "R2",
+     "eta": 0.0025,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.60371364585319,
+    "ratio_cp_train": 1.1116552269650095,
+    "n_inputs": 43
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.0025|full|aci=0.001",
+     "family": "R2",
+     "eta": 0.0025,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 38.12422201400069,
+    "ratio_cp_train": 1.1903530934272224,
+    "n_inputs": 43
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.0025|core|aci=off",
+     "family": "R2",
+     "eta": 0.0025,
+     "feat": "core",
+     "gamma": null,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 34.06376818829012,
+    "ratio_cp_train": 1.0635734893640107,
+    "n_inputs": 38
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.0025|core|aci=0.0005",
+     "family": "R2",
+     "eta": 0.0025,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.10548583039649,
+    "ratio_cp_train": 1.0960990532247934,
+    "n_inputs": 39
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.0025|core|aci=0.001",
+     "family": "R2",
+     "eta": 0.0025,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 37.71042550368189,
+    "ratio_cp_train": 1.1774331194556489,
+    "n_inputs": 39
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.005|full|aci=off",
+     "family": "R2",
+     "eta": 0.005,
+     "feat": "full",
+     "gamma": null,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.97492713448829,
+    "ratio_cp_train": 1.1232456306814822,
+    "n_inputs": 42
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.005|full|aci=0.0005",
+     "family": "R2",
+     "eta": 0.005,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 36.5874487196172,
+    "ratio_cp_train": 1.1423704003195718,
+    "n_inputs": 43
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.005|full|aci=0.001",
+     "family": "R2",
+     "eta": 0.005,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 38.896019254243086,
+    "ratio_cp_train": 1.2144509289734464,
+    "n_inputs": 43
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.005|core|aci=off",
+     "family": "R2",
+     "eta": 0.005,
+     "feat": "core",
+     "gamma": null,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.1905045935994,
+    "ratio_cp_train": 1.0363075684768717,
+    "n_inputs": 38
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.005|core|aci=0.0005",
+     "family": "R2",
+     "eta": 0.005,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 34.07402521809117,
+    "ratio_cp_train": 1.063893744742562,
+    "n_inputs": 39
+   },
+   {
+    "spec": {
+     "name": "R2|eta=0.005|core|aci=0.001",
+     "family": "R2",
+     "eta": 0.005,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 36.23061260952204,
+    "ratio_cp_train": 1.131228901685388,
+    "n_inputs": 39
+   }
+  ],
+  "S1": [
+   {
+    "spec": {
+     "name": "S1|eta=0.000625|full|res|aci=0.0005",
+     "family": "S1",
+     "eta": 0.000625,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.28856231503168,
+    "ratio_cp_train": 1.0393692260235745,
+    "n_inputs": 44
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.000625|full|res|aci=0.001",
+     "family": "S1",
+     "eta": 0.000625,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.54308039558259,
+    "ratio_cp_train": 1.1097620741815206,
+    "n_inputs": 44
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.000625|full|aci=0.0005",
+     "family": "S1",
+     "eta": 0.000625,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.19868080896236,
+    "ratio_cp_train": 1.0365628545584145,
+    "n_inputs": 12
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.000625|full|aci=0.001",
+     "family": "S1",
+     "eta": 0.000625,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.343248132942406,
+    "ratio_cp_train": 1.1035227087745898,
+    "n_inputs": 12
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.000625|core|res|aci=0.0005",
+     "family": "S1",
+     "eta": 0.000625,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.35027779708531,
+    "ratio_cp_train": 1.0412961693444878,
+    "n_inputs": 40
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.000625|core|res|aci=0.001",
+     "family": "S1",
+     "eta": 0.000625,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.76603795418853,
+    "ratio_cp_train": 1.1167234810134319,
+    "n_inputs": 40
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.000625|core|aci=0.0005",
+     "family": "S1",
+     "eta": 0.000625,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.11277276974226,
+    "ratio_cp_train": 1.0338805467017884,
+    "n_inputs": 8
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.000625|core|aci=0.001",
+     "family": "S1",
+     "eta": 0.000625,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.381670216842224,
+    "ratio_cp_train": 1.1047223620136586,
+    "n_inputs": 8
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.00125|full|res|aci=0.0005",
+     "family": "S1",
+     "eta": 0.00125,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.28504578846219,
+    "ratio_cp_train": 1.0392594294675013,
+    "n_inputs": 44
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.00125|full|res|aci=0.001",
+     "family": "S1",
+     "eta": 0.00125,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.96378918239842,
+    "ratio_cp_train": 1.1228978702545351,
+    "n_inputs": 44
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.00125|full|aci=0.0005",
+     "family": "S1",
+     "eta": 0.00125,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 32.7561081369009,
+    "ratio_cp_train": 1.0227444021041916,
+    "n_inputs": 12
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.00125|full|aci=0.001",
+     "family": "S1",
+     "eta": 0.00125,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.3583387264875,
+    "ratio_cp_train": 1.103993882578516,
+    "n_inputs": 12
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.00125|core|res|aci=0.0005",
+     "family": "S1",
+     "eta": 0.00125,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.30162093233129,
+    "ratio_cp_train": 1.0397769554060328,
+    "n_inputs": 40
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.00125|core|res|aci=0.001",
+     "family": "S1",
+     "eta": 0.00125,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 36.16772695994652,
+    "ratio_cp_train": 1.129265422208301,
+    "n_inputs": 40
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.00125|core|aci=0.0005",
+     "family": "S1",
+     "eta": 0.00125,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 32.527657511563795,
+    "ratio_cp_train": 1.0156114851763252,
+    "n_inputs": 8
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.00125|core|aci=0.001",
+     "family": "S1",
+     "eta": 0.00125,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.11499308050622,
+    "ratio_cp_train": 1.0963958982220223,
+    "n_inputs": 8
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.0025|full|res|aci=0.0005",
+     "family": "S1",
+     "eta": 0.0025,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.27499038439944,
+    "ratio_cp_train": 1.0389454694520714,
+    "n_inputs": 44
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.0025|full|res|aci=0.001",
+     "family": "S1",
+     "eta": 0.0025,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.50525798654475,
+    "ratio_cp_train": 1.1085811445986815,
+    "n_inputs": 44
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.0025|full|aci=0.0005",
+     "family": "S1",
+     "eta": 0.0025,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 32.92124466968697,
+    "ratio_cp_train": 1.027900462274221,
+    "n_inputs": 12
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.0025|full|aci=0.001",
+     "family": "S1",
+     "eta": 0.0025,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.07057584726517,
+    "ratio_cp_train": 1.0950090583549545,
+    "n_inputs": 12
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.0025|core|res|aci=0.0005",
+     "family": "S1",
+     "eta": 0.0025,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 32.69494792042493,
+    "ratio_cp_train": 1.02083479584783,
+    "n_inputs": 40
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.0025|core|res|aci=0.001",
+     "family": "S1",
+     "eta": 0.0025,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 34.990811947096304,
+    "ratio_cp_train": 1.092518589034034,
+    "n_inputs": 40
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.0025|core|aci=0.0005",
+     "family": "S1",
+     "eta": 0.0025,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 31.371919507784597,
+    "ratio_cp_train": 0.9795258620392877,
+    "n_inputs": 8
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.0025|core|aci=0.001",
+     "family": "S1",
+     "eta": 0.0025,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.71938400482088,
+    "ratio_cp_train": 1.052820777401273,
+    "n_inputs": 8
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.005|full|res|aci=0.0005",
+     "family": "S1",
+     "eta": 0.005,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.480441299694,
+    "ratio_cp_train": 1.0453602661259165,
+    "n_inputs": 44
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.005|full|res|aci=0.001",
+     "family": "S1",
+     "eta": 0.005,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.56825766642465,
+    "ratio_cp_train": 1.110548184445486,
+    "n_inputs": 44
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.005|full|aci=0.0005",
+     "family": "S1",
+     "eta": 0.005,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.5347233295,
+    "ratio_cp_train": 1.0470551146679627,
+    "n_inputs": 12
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.005|full|aci=0.001",
+     "family": "S1",
+     "eta": 0.005,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.527566110852334,
+    "ratio_cp_train": 1.1092776714620582,
+    "n_inputs": 12
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.005|core|res|aci=0.0005",
+     "family": "S1",
+     "eta": 0.005,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 31.198601662535008,
+    "ratio_cp_train": 0.9741143566408766,
+    "n_inputs": 40
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.005|core|res|aci=0.001",
+     "family": "S1",
+     "eta": 0.005,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.52023386247686,
+    "ratio_cp_train": 1.046602709845465,
+    "n_inputs": 40
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.005|core|aci=0.0005",
+     "family": "S1",
+     "eta": 0.005,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 30.587712616843774,
+    "ratio_cp_train": 0.9550405598034666,
+    "n_inputs": 8
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.005|core|aci=0.001",
+     "family": "S1",
+     "eta": 0.005,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 32.57227220768768,
+    "ratio_cp_train": 1.0170044904296227,
+    "n_inputs": 8
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.01|full|res|aci=0.0005",
+     "family": "S1",
+     "eta": 0.01,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 34.711995194054126,
+    "ratio_cp_train": 1.0838130898277496,
+    "n_inputs": 44
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.01|full|res|aci=0.001",
+     "family": "S1",
+     "eta": 0.01,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 36.3935614548506,
+    "ratio_cp_train": 1.1363166556606956,
+    "n_inputs": 44
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.01|full|aci=0.0005",
+     "family": "S1",
+     "eta": 0.01,
+     "feat": "full",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 36.122166103084496,
+    "ratio_cp_train": 1.1278428749656322,
+    "n_inputs": 12
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.01|full|aci=0.001",
+     "family": "S1",
+     "eta": 0.01,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 37.52015267152764,
+    "ratio_cp_train": 1.1714922282745308,
+    "n_inputs": 12
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.01|core|res|aci=0.0005",
+     "family": "S1",
+     "eta": 0.01,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 31.773137610474933,
+    "ratio_cp_train": 0.9920531002213824,
+    "n_inputs": 40
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.01|core|res|aci=0.001",
+     "family": "S1",
+     "eta": 0.01,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": true,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 33.38068999418107,
+    "ratio_cp_train": 1.0422457297808307,
+    "n_inputs": 40
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.01|core|aci=0.0005",
+     "family": "S1",
+     "eta": 0.01,
+     "feat": "core",
+     "gamma": 0.0005,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 32.54164821666168,
+    "ratio_cp_train": 1.016048317148565,
+    "n_inputs": 8
+   },
+   {
+    "spec": {
+     "name": "S1|eta=0.01|core|aci=0.001",
+     "family": "S1",
+     "eta": 0.01,
+     "feat": "core",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 0.0,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 34.22209467743901,
+    "ratio_cp_train": 1.0685169194505486,
+    "n_inputs": 8
+   }
+  ],
+  "H1": [
+   {
+    "spec": {
+     "name": "H1|beta=10|alpha=0|market|aci=off",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 10,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 30.010779689264204,
+    "ratio_cp_train": 0.9370269752956395,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "H1|beta=10|alpha=0|market|aci=0.001",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 10,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 34.699814023390445,
+    "ratio_cp_train": 1.083432756973331,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "H1|beta=10|alpha=0|pooled|aci=off",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 10,
+     "alpha": 0.0,
+     "scope": "pooled"
+    },
+    "L_train": 30.004538029020818,
+    "ratio_cp_train": 0.9368320918544479,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "H1|beta=10|alpha=0|pooled|aci=0.001",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 10,
+     "alpha": 0.0,
+     "scope": "pooled"
+    },
+    "L_train": 34.80359399086217,
+    "ratio_cp_train": 1.0866730802845943,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "H1|beta=10|alpha=0.01|market|aci=off",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 10,
+     "alpha": 0.01,
+     "scope": "market"
+    },
+    "L_train": 29.448550559516562,
+    "ratio_cp_train": 0.9194724876640171,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "H1|beta=10|alpha=0.01|market|aci=0.001",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 10,
+     "alpha": 0.01,
+     "scope": "market"
+    },
+    "L_train": 34.08802567047971,
+    "ratio_cp_train": 1.0643308810545884,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "H1|beta=10|alpha=0.01|pooled|aci=off",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 10,
+     "alpha": 0.01,
+     "scope": "pooled"
+    },
+    "L_train": 29.576610032522787,
+    "ratio_cp_train": 0.9234708903010503,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "H1|beta=10|alpha=0.01|pooled|aci=0.001",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 10,
+     "alpha": 0.01,
+     "scope": "pooled"
+    },
+    "L_train": 34.02879131662935,
+    "ratio_cp_train": 1.0624814060327232,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "H1|beta=30|alpha=0|market|aci=off",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 30,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 30.233553178192366,
+    "ratio_cp_train": 0.9439826349175415,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "H1|beta=30|alpha=0|market|aci=0.001",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 30,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 34.961193999822186,
+    "ratio_cp_train": 1.0915938274704862,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "H1|beta=30|alpha=0|pooled|aci=off",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 30,
+     "alpha": 0.0,
+     "scope": "pooled"
+    },
+    "L_train": 30.038387288200703,
+    "ratio_cp_train": 0.9378889677261759,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "H1|beta=30|alpha=0|pooled|aci=0.001",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 30,
+     "alpha": 0.0,
+     "scope": "pooled"
+    },
+    "L_train": 35.10674135264304,
+    "ratio_cp_train": 1.096138254412676,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "H1|beta=30|alpha=0.01|market|aci=off",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 30,
+     "alpha": 0.01,
+     "scope": "market"
+    },
+    "L_train": 29.72379751743578,
+    "ratio_cp_train": 0.9280665271094712,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "H1|beta=30|alpha=0.01|market|aci=0.001",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 30,
+     "alpha": 0.01,
+     "scope": "market"
+    },
+    "L_train": 34.63509200228019,
+    "ratio_cp_train": 1.081411940443274,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "H1|beta=30|alpha=0.01|pooled|aci=off",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 30,
+     "alpha": 0.01,
+     "scope": "pooled"
+    },
+    "L_train": 29.858991109376092,
+    "ratio_cp_train": 0.9322876784373223,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "H1|beta=30|alpha=0.01|pooled|aci=0.001",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 30,
+     "alpha": 0.01,
+     "scope": "pooled"
+    },
+    "L_train": 34.75703576822644,
+    "ratio_cp_train": 1.0852193922770446,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "H1|beta=100|alpha=0|market|aci=off",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 100,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 30.365861846883448,
+    "ratio_cp_train": 0.9481137102482283,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "H1|beta=100|alpha=0|market|aci=0.001",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 100,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.29238570156162,
+    "ratio_cp_train": 1.1019346303998727,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "H1|beta=100|alpha=0|pooled|aci=off",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 100,
+     "alpha": 0.0,
+     "scope": "pooled"
+    },
+    "L_train": 30.137506251856063,
+    "ratio_cp_train": 0.9409837604529921,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "H1|beta=100|alpha=0|pooled|aci=0.001",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 100,
+     "alpha": 0.0,
+     "scope": "pooled"
+    },
+    "L_train": 35.271337639676034,
+    "ratio_cp_train": 1.1012774464823372,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "H1|beta=100|alpha=0.01|market|aci=off",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 100,
+     "alpha": 0.01,
+     "scope": "market"
+    },
+    "L_train": 30.520246676439978,
+    "ratio_cp_train": 0.9529340698446382,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "H1|beta=100|alpha=0.01|market|aci=0.001",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 100,
+     "alpha": 0.01,
+     "scope": "market"
+    },
+    "L_train": 35.3551189472925,
+    "ratio_cp_train": 1.103893351369682,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "H1|beta=100|alpha=0.01|pooled|aci=off",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 100,
+     "alpha": 0.01,
+     "scope": "pooled"
+    },
+    "L_train": 30.07452691156867,
+    "ratio_cp_train": 0.9390173556695564,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "H1|beta=100|alpha=0.01|pooled|aci=0.001",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 100,
+     "alpha": 0.01,
+     "scope": "pooled"
+    },
+    "L_train": 34.962900325404746,
+    "ratio_cp_train": 1.0916471040969535,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "H1|beta=300|alpha=0|market|aci=off",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 300,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 30.481525670754124,
+    "ratio_cp_train": 0.9517250833666494,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "H1|beta=300|alpha=0|market|aci=0.001",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 300,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.20189766185801,
+    "ratio_cp_train": 1.099109321126944,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "H1|beta=300|alpha=0|pooled|aci=off",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 300,
+     "alpha": 0.0,
+     "scope": "pooled"
+    },
+    "L_train": 30.185905054733034,
+    "ratio_cp_train": 0.9424949169220113,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "H1|beta=300|alpha=0|pooled|aci=0.001",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 300,
+     "alpha": 0.0,
+     "scope": "pooled"
+    },
+    "L_train": 35.26791042704593,
+    "ratio_cp_train": 1.101170438576587,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "H1|beta=300|alpha=0.01|market|aci=off",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 300,
+     "alpha": 0.01,
+     "scope": "market"
+    },
+    "L_train": 30.777158187744284,
+    "ratio_cp_train": 0.9609556213954039,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "H1|beta=300|alpha=0.01|market|aci=0.001",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 300,
+     "alpha": 0.01,
+     "scope": "market"
+    },
+    "L_train": 35.760796757979236,
+    "ratio_cp_train": 1.1165598350741468,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "H1|beta=300|alpha=0.01|pooled|aci=off",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 300,
+     "alpha": 0.01,
+     "scope": "pooled"
+    },
+    "L_train": 30.317454284206633,
+    "ratio_cp_train": 0.9466022802718617,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "H1|beta=300|alpha=0.01|pooled|aci=0.001",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 300,
+     "alpha": 0.01,
+     "scope": "pooled"
+    },
+    "L_train": 34.986582081791596,
+    "ratio_cp_train": 1.0923865198930982,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "H1|beta=1000|alpha=0|market|aci=off",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 1000,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 30.540157126551446,
+    "ratio_cp_train": 0.9535557340945476,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "H1|beta=1000|alpha=0|market|aci=0.001",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 1000,
+     "alpha": 0.0,
+     "scope": "market"
+    },
+    "L_train": 35.29096663315208,
+    "ratio_cp_train": 1.1018903228079575,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "H1|beta=1000|alpha=0|pooled|aci=off",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 1000,
+     "alpha": 0.0,
+     "scope": "pooled"
+    },
+    "L_train": 30.197319640236888,
+    "ratio_cp_train": 0.9428513146777402,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "H1|beta=1000|alpha=0|pooled|aci=0.001",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 1000,
+     "alpha": 0.0,
+     "scope": "pooled"
+    },
+    "L_train": 35.35421887951844,
+    "ratio_cp_train": 1.103865248541544,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "H1|beta=1000|alpha=0.01|market|aci=off",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 1000,
+     "alpha": 0.01,
+     "scope": "market"
+    },
+    "L_train": 30.79307190453316,
+    "ratio_cp_train": 0.9614524955873706,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "H1|beta=1000|alpha=0.01|market|aci=0.001",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 1000,
+     "alpha": 0.01,
+     "scope": "market"
+    },
+    "L_train": 35.2437047531347,
+    "ratio_cp_train": 1.100414664496577,
+    "n_inputs": 11
+   },
+   {
+    "spec": {
+     "name": "H1|beta=1000|alpha=0.01|pooled|aci=off",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": null,
+     "res": false,
+     "beta": 1000,
+     "alpha": 0.01,
+     "scope": "pooled"
+    },
+    "L_train": 30.53917408828459,
+    "ratio_cp_train": 0.9535250406776045,
+    "n_inputs": 10
+   },
+   {
+    "spec": {
+     "name": "H1|beta=1000|alpha=0.01|pooled|aci=0.001",
+     "family": "H1",
+     "eta": 0.0,
+     "feat": "full",
+     "gamma": 0.001,
+     "res": false,
+     "beta": 1000,
+     "alpha": 0.01,
+     "scope": "pooled"
+    },
+    "L_train": 35.24019944475035,
+    "ratio_cp_train": 1.1003052182060484,
+    "n_inputs": 11
+   }
+  ]
+ },
+ "family_champions": {
+  "D0E": {
+   "spec": {
+    "name": "D0E|eta=0.005|core|aci=0.0005",
+    "family": "D0E",
+    "eta": 0.005,
+    "feat": "core",
+    "gamma": 0.0005,
+    "res": true,
+    "beta": 0.0,
+    "alpha": 0.0,
+    "scope": "market"
+   },
+   "L_train": 30.03089698079411,
+   "ratio_cp_train": 0.937655097757921,
+   "n_inputs": 39
+  },
+  "D0L": {
+   "spec": {
+    "name": "D0L|eta=0.005|core|aci=0.0005",
+    "family": "D0L",
+    "eta": 0.005,
+    "feat": "core",
+    "gamma": 0.0005,
+    "res": false,
+    "beta": 0.0,
+    "alpha": 0.0,
+    "scope": "market"
+   },
+   "L_train": 30.697809805850014,
+   "ratio_cp_train": 0.9584781258071241,
+   "n_inputs": 7
+  },
+  "R1": {
+   "spec": {
+    "name": "R1|eta=0.0003125|full|aci=off",
+    "family": "R1",
+    "eta": 0.0003125,
+    "feat": "full",
+    "gamma": null,
+    "res": false,
+    "beta": 0.0,
+    "alpha": 0.0,
+    "scope": "market"
+   },
+   "L_train": 33.51763436726466,
+   "ratio_cp_train": 1.0465215457717156,
+   "n_inputs": 10
+  },
+  "R2": {
+   "spec": {
+    "name": "R2|eta=0.0003125|full|aci=off",
+    "family": "R2",
+    "eta": 0.0003125,
+    "feat": "full",
+    "gamma": null,
+    "res": true,
+    "beta": 0.0,
+    "alpha": 0.0,
+    "scope": "market"
+   },
+   "L_train": 32.36065476771971,
+   "ratio_cp_train": 1.0103971562734917,
+   "n_inputs": 42
+  },
+  "S1": {
+   "spec": {
+    "name": "S1|eta=0.005|core|aci=0.0005",
+    "family": "S1",
+    "eta": 0.005,
+    "feat": "core",
+    "gamma": 0.0005,
+    "res": false,
+    "beta": 0.0,
+    "alpha": 0.0,
+    "scope": "market"
+   },
+   "L_train": 30.587712616843774,
+   "ratio_cp_train": 0.9550405598034666,
+   "n_inputs": 8
+  },
+  "H1": {
+   "spec": {
+    "name": "H1|beta=10|alpha=0.01|market|aci=off",
+    "family": "H1",
+    "eta": 0.0,
+    "feat": "full",
+    "gamma": null,
+    "res": false,
+    "beta": 10,
+    "alpha": 0.01,
+    "scope": "market"
+   },
+   "L_train": 29.448550559516562,
+   "ratio_cp_train": 0.9194724876640171,
+   "n_inputs": 10
+  }
+ },
+ "overall_champion": {
+  "family": "H1",
+  "spec": {
+   "name": "H1|beta=10|alpha=0.01|market|aci=off",
+   "family": "H1",
+   "eta": 0.0,
+   "feat": "full",
+   "gamma": null,
+   "res": false,
+   "beta": 10,
+   "alpha": 0.01,
+   "scope": "market"
+  },
+  "L_train": 29.448550559516562,
+  "ratio_cp_train": 0.9194724876640171,
+  "n_inputs": 10
+ },
+ "configs_per_family": {
+  "D0E": 16,
+  "D0L": 16,
+  "R1": 30,
+  "R2": 30,
+  "S1": 40,
+  "H1": 40
+ }
+}

@@ -1,0 +1,66 @@
+######## retune
+tapes loaded by the train-only path: ['july-train', 'july-train']
+D0E: champion D0E|eta=0.005|core|aci=0.0005 L 30.030897 matches record: True  [2s]
+D0L: champion D0L|eta=0.005|core|aci=0.0005 L 30.697810 matches record: True  [3s]
+R1: champion R1|eta=0.0003125|full|aci=off L 33.517634 matches record: True  [5s]
+R2: champion R2|eta=0.0003125|full|aci=off L 32.360655 matches record: True  [7s]
+S1: champion S1|eta=0.005|core|aci=0.0005 L 30.587713 matches record: True  [10s]
+H1: champion H1|beta=10|alpha=0.01|market|aci=off L 29.448551 matches record: True  [15s]
+max |L_train(now) - L_train(recorded)| over all 172 configs: 0
+grid wall time 15s
+######## perturb
+loaded [12s]
+labels-only t=100: train unchanged=True; cp:ok(<=t same=True, >t moved=True) cpw:ok(<=t same=True, >t moved=True) D0E:ok(<=t same=True, >t moved=True) D0L:ok(<=t same=True, >t moved=True) H1:ok(<=t same=True, >t moved=True)
+labels+inputs t=100: train unchanged=True; cp:ok(<=t same=True, >t moved=True) cpw:ok(<=t same=True, >t moved=True) D0E:ok(<=t same=True, >t moved=True) D0L:ok(<=t same=True, >t moved=True) H1:ok(<=t same=True, >t moved=True)
+labels-only t=2500: train unchanged=True; cp:ok(<=t same=True, >t moved=True) cpw:ok(<=t same=True, >t moved=True) D0E:ok(<=t same=True, >t moved=True) D0L:ok(<=t same=True, >t moved=True) H1:ok(<=t same=True, >t moved=True)
+labels+inputs t=2500: train unchanged=True; cp:ok(<=t same=True, >t moved=True) cpw:ok(<=t same=True, >t moved=True) D0E:ok(<=t same=True, >t moved=True) D0L:ok(<=t same=True, >t moved=True) H1:ok(<=t same=True, >t moved=True)
+labels-only t=5000: train unchanged=True; cp:ok(<=t same=True, >t moved=True) cpw:ok(<=t same=True, >t moved=True) D0E:ok(<=t same=True, >t moved=True) D0L:ok(<=t same=True, >t moved=True) H1:ok(<=t same=True, >t moved=True)
+labels+inputs t=5000: train unchanged=True; cp:ok(<=t same=True, >t moved=True) cpw:ok(<=t same=True, >t moved=True) D0E:ok(<=t same=True, >t moved=True) D0L:ok(<=t same=True, >t moved=True) H1:ok(<=t same=True, >t moved=True)
+labels-only t=7360: train unchanged=True; cp:ok(<=t same=True, >t moved=True) cpw:ok(<=t same=True, >t moved=True) D0E:ok(<=t same=True, >t moved=True) D0L:ok(<=t same=True, >t moved=True) H1:ok(<=t same=True, >t moved=True)
+labels+inputs t=7360: train unchanged=True; cp:ok(<=t same=True, >t moved=True) cpw:ok(<=t same=True, >t moved=True) D0E:ok(<=t same=True, >t moved=True) D0L:ok(<=t same=True, >t moved=True) H1:ok(<=t same=True, >t moved=True)
+only-label-maturing-at-t t=3000: train unchanged=True; cp:ok(<=t same=True, >t moved=False) cpw:ok(<=t same=True, >t moved=False) D0E:ok(<=t same=True, >t moved=False) D0L:ok(<=t same=True, >t moved=True) H1:ok(<=t same=True, >t moved=True)
+  forecast t+1 moved: {'D0E': False, 'D0L': True, 'H1': True} (allowed: that label is public at the close of t)
+within-tape look-ahead failures: 0
+pairs tested: first 6 of 287 overlapping (A before B, >1 h overlap)
+  bank-v0/ep016 -> bank-v0/ep017: overlap 5.0 h; B ticks before the perturbed time: 1; max|dq| on those ticks: cp 1.59e-01, cpw 8.60e-02, D0E 2.66e-01, D0L 3.55e-01, H1 3.55e-01
+  bank-v0/ep016 -> bank-v0/ep018: overlap 2.1 h; B ticks before the perturbed time: 1; max|dq| on those ticks: cp 8.00e-02, cpw 4.15e-02, D0E 1.60e-01, D0L 2.42e-01, H1 2.31e-01
+  bank-v0/ep018 -> bank-v0/ep019: overlap 2.6 h; B ticks before the perturbed time: 1; max|dq| on those ticks: cp 9.60e-02, cpw 4.90e-02, D0E 1.77e-01, D0L 2.90e-01, H1 2.84e-01
+  bank-v0/ep020 -> bank-v0/ep021: overlap 5.8 h; B ticks before the perturbed time: 1; max|dq| on those ticks: cp 1.76e-01, cpw 9.55e-02, D0E 2.87e-01, D0L 3.98e-01, H1 3.98e-01
+  bank-v0/ep022 -> bank-v0/ep023: overlap 5.7 h; B ticks before the perturbed time: 1; max|dq| on those ticks: cp 1.77e-01, cpw 9.55e-02, D0E 3.08e-01, D0L 3.83e-01, H1 3.68e-01
+  bank-v0/ep028 -> bank-v0/ep029: overlap 7.0 h; B ticks before the perturbed time: 1; max|dq| on those ticks: cp 2.16e-01, cpw 1.15e-01, D0E 5.11e-02, D0L 4.00e-02, H1 4.14e-02
+calendar look-ahead instances (non-zero dq before the perturbed time): 30
+done [33s]
+######## bank_clean
+loaded [12s]; episodes 702, overlapped-by-earlier 300, calendar clusters 402, holdout-week 15, after holdout 195
+holdout-week episodes sharing a market with the july-holdout tape: 15
+P0 published (all)           n=702  | H1/CP* 0.990 [0.984, 0.996] clu 0.990 [0.981, 0.999] | H1/CPw 1.030 [1.023, 1.038] clu 1.030 [1.019, 1.041] | CPw/CP* 0.961 [0.957, 0.965] clu 0.961 [0.956, 0.966]
+P0 non-overlapped episodes   n=402  | H1/CP* 0.991 [0.982, 0.999] clu 0.991 [0.981, 0.999] | H1/CPw 1.036 [1.027, 1.046] clu 1.036 [1.025, 1.048] | CPw/CP* 0.956 [0.950, 0.961] clu 0.956 [0.950, 0.962]
+P0 overlapped episodes       n=300  | H1/CP* 0.990 [0.981, 0.998] clu 0.990 [0.976, 1.003] | H1/CPw 1.023 [1.011, 1.034] clu 1.023 [1.008, 1.039] | CPw/CP* 0.968 [0.961, 0.974] clu 0.968 [0.960, 0.975]
+P0 excl. holdout week        n=687  | H1/CP* 0.991 [0.985, 0.997] clu 0.991 [0.982, 1.000] | H1/CPw 1.031 [1.024, 1.039] clu 1.031 [1.021, 1.042] | CPw/CP* 0.961 [0.957, 0.965] clu 0.961 [0.956, 0.966]
+snapshots ready (train/hold forecasts identical to run_variant) [38s]
+P1 runs done [52s]
+P1 reset (all)               n=702  | H1/CP* 0.972 [0.966, 0.977] clu 0.972 [0.961, 0.981] | H1/CPw 0.990 [0.983, 0.997] clu 0.990 [0.971, 1.006] | CPw/CP* 0.982 [0.978, 0.985] clu 0.982 [0.973, 0.991]
+P1x reset excl. holdout week n=687  | H1/CP* 0.972 [0.967, 0.978] clu 0.972 [0.962, 0.982] | H1/CPw 0.991 [0.983, 0.998] clu 0.991 [0.972, 1.008] | CPw/CP* 0.982 [0.978, 0.985] clu 0.982 [0.973, 0.990]
+P1 reset, non-overlapped     n=402  | H1/CP* 0.979 [0.972, 0.986] clu 0.979 [0.969, 0.987] | H1/CPw 1.006 [0.996, 1.016] clu 1.006 [0.989, 1.020] | CPw/CP* 0.973 [0.968, 0.978] clu 0.973 [0.965, 0.982]
+P1post reset, after holdout  n=195  | H1/CP* 0.932 [0.921, 0.944] clu 0.932 [0.910, 0.954] | H1/CPw 0.912 [0.898, 0.927] clu 0.912 [0.876, 0.949] | CPw/CP* 1.022 [1.015, 1.029] clu 1.022 [1.003, 1.042]
+P1pre reset, before July-25  n=492  | H1/CP* 0.993 [0.987, 0.998] clu 0.993 [0.985, 1.001] | H1/CPw 1.033 [1.025, 1.041] clu 1.033 [1.022, 1.046] | CPw/CP* 0.961 [0.957, 0.965] clu 0.961 [0.954, 0.967]
+P2 disjoint subset, carry    n=418  | H1/CP* 0.991 [0.983, 0.998] clu 0.991 [0.982, 0.998] | H1/CPw 1.035 [1.026, 1.045] clu 1.035 [1.024, 1.046] | CPw/CP* 0.957 [0.951, 0.962] clu 0.957 [0.951, 0.963]
+done [73s]
+######## boot_check
+july-holdout H1/CP*: S0.1 bootstrap 0.911 [0.867, 0.949]
+   joint-market blocks of   64 ticks: non-overlapping 0.911 [0.868, 0.950] | moving 0.911 [0.864, 0.954]
+   joint-market blocks of  128 ticks: non-overlapping 0.911 [0.865, 0.957] | moving 0.911 [0.863, 0.952]
+   joint-market blocks of  256 ticks: non-overlapping 0.911 [0.869, 0.955] | moving 0.911 [0.865, 0.956]
+   joint-market blocks of  512 ticks: non-overlapping 0.911 [0.864, 0.956] | moving 0.911 [0.862, 0.958]
+   joint-market blocks of 1024 ticks: non-overlapping 0.911 [0.859, 0.961] | moving 0.911 [0.872, 0.951]
+july-holdout H1/CPw: S0.1 bootstrap 0.971 [0.921, 1.023]
+   joint-market blocks of   64 ticks: non-overlapping 0.971 [0.925, 1.022] | moving 0.971 [0.916, 1.031]
+   joint-market blocks of  128 ticks: non-overlapping 0.971 [0.917, 1.032] | moving 0.971 [0.914, 1.030]
+   joint-market blocks of  256 ticks: non-overlapping 0.971 [0.910, 1.032] | moving 0.971 [0.912, 1.036]
+   joint-market blocks of  512 ticks: non-overlapping 0.971 [0.907, 1.046] | moving 0.971 [0.905, 1.044]
+   joint-market blocks of 1024 ticks: non-overlapping 0.971 [0.904, 1.043] | moving 0.971 [0.909, 1.048]
+bank P2post (n=142 calendar-disjoint episodes after july-holdout, carry): H1/CP* S0.1 0.971 [0.957, 0.987] | episode bootstrap 0.971 [0.955, 0.987]
+bank P2post (n=142 calendar-disjoint episodes after july-holdout, carry): H1/CPw S0.1 0.993 [0.977, 1.011] | episode bootstrap 0.993 [0.973, 1.014]
+bank P2post (n=142 calendar-disjoint episodes after july-holdout, carry): CPw/CP* S0.1 0.978 [0.969, 0.987] | episode bootstrap 0.978 [0.967, 0.989]
+experts gamma 0.0005: train L 29.449 | train H1/CP* 0.919 [0.880, 0.962] | hold H1/CP* 0.911 [0.867, 0.949] | kelp H1/CP* 0.797 [0.611, 1.057] | bank H1/CP* 0.990 [0.984, 0.996]
+experts gamma 0.001: train L 30.452 | train H1/CP* 0.951 [0.910, 0.993] | hold H1/CP* 0.946 [0.903, 0.985] | kelp H1/CP* 0.790 [0.612, 1.036] | bank H1/CP* 1.008 [1.002, 1.014]
