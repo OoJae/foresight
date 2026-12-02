@@ -1,0 +1,89 @@
+{
+  "_comment": "The Mini profile (spec section 10): one FR (FR-LAB), two vaults (A: team Equalize via RR-A; B: ForesightStrategy via RR-B owned by FR-LAB), the KelpDAO onset slice, under 30 lREACT. Read by script/Mini.s.sol. Same parameters as deploy/lab.json except the arms and the funding.",
+  "arms": 5,
+  "baseSepolia": {
+    "chainId": 84532,
+    "callbackProxy": "0x476F44b11F5C942c58f4c8E3d0300E5710743585",
+    "morpho": "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb",
+    "adaptiveCurveIrm": "0x46415998764C29aB2a25CbeA6254146D50D22687",
+    "vaultV2Factory": "0xE3a2CEbca662d99D0F279aF13a6bb8c9825D2ea0",
+    "adapterFactory": "0xa24674Cc2c603FBA8AE6b442E3dB05f3dDaAa3D5"
+  },
+  "lasna": {
+    "chainId": 5318007,
+    "systemContract": "0x8888888888888888888888888888888888888888",
+    "rpc": "https://lasna-rpc.rnk.dev"
+  },
+  "markets": {
+    "_comment": "Each triplet {M1 wstETH/WETH 96.5, M2 weETH/WETH 94.5, L wstETH/WETH 94.5} on the ACI IRM; fixed 1:1 oracle (1e36).",
+    "lltvM1": 965000000000000000,
+    "lltvM2": 945000000000000000,
+    "lltvL": 945000000000000000,
+    "oraclePrice": 1000000000000000000000000000000000000
+  },
+  "vault": {
+    "assetsPerVault": 50000000000000000000,
+    "startSplitBps": [
+      4000,
+      2000
+    ],
+    "_comment": "50 tWETH per vault (about 4% of L on KelpDAO); starting split M1 40%, M2 20%, L 40% for every arm."
+  },
+  "allocator": {
+    "cooldownSeconds": 600,
+    "maxMoveBps": 2000,
+    "liquidityReserveBps": 1000,
+    "depositHeadroomBps": 1000
+  },
+  "equalize": {
+    "minUtilizationDeltaBips": 250,
+    "capBufferPercentTimes100": 9999
+  },
+  "foresight": {
+    "_comment": "ForesightStrategy for B and D (spec 5.5). c2StaticFloorBps: research S0.1's rough idle-matched value (11%); spec 7.2 tunes it in the bench before PREREG.",
+    "floorBps": 1500,
+    "maxExtraBps": 3000,
+    "outflowCapBps": 2000,
+    "liqSafetyBps": 500,
+    "c2StaticFloorBps": 1100
+  },
+  "reactive": {
+    "minGapBlocks": 665,
+    "ackTimeoutBlocks": 1847,
+    "heartbeatBlocks": 15956,
+    "maxAttempts": 3,
+    "callbackGasLimit": 3000000,
+    "minFlowAssets": 500000000000000000,
+    "vaultsPerTick": 8,
+    "cronTier": "Cron1000",
+    "watchClones": true
+  },
+  "fr": {
+    "publishGas": 600000,
+    "timeoutBlocks": 20,
+    "maxTtl": 900,
+    "aaveReserveFactorBps": 1500,
+    "split": true
+  },
+  "store": {
+    "maxTtl": 900
+  },
+  "funding": {
+    "_comment": "Mini: FR-LAB 15 lREACT, RR-A and RR-B 3 lREACT each (21 lREACT); the onset slice is about 75 ticks (docs/operations.md, 'Mini profile').",
+    "storeWei": 20000000000000000,
+    "allocatorWei": 50000000000000000,
+    "rrWei": 3000000000000000000,
+    "frWei": 15000000000000000000
+  },
+  "tape": {
+    "name": "kelpdao",
+    "tapeId": "0xc30e13b9d768cb5290506c700e556d5188d1545f02c836944a6b78e894b1310b",
+    "tapeHash": "0x9657519aa234558d7255bef42ff4013f2102fca2a6f7b3414b2d6dbb4999d2fa",
+    "marketIds": [
+      "0xb8fc70e82bc5bb53e773626fcc6a23f7eefa036918d7ef216ecfb1950a94a85e",
+      "0x37e7484d642d90f14451f1910ba4b7b8e4c3ccdd0ec28f8b2bdb35479e472ba7",
+      "0xd0e50cdac92fe2172043f5e0c36532c6369d24947e40968f34a5e8819ca9ec5d"
+    ],
+    "aaveReserve": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
+  }
+}

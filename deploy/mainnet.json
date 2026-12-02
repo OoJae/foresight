@@ -1,0 +1,32 @@
+{
+  "_comment": "Phase 2, the live forward shadow (spec sections 3.1, 10): FR-MAIN on Reactive mainnet, Ethereum origin, publishing to a ForecastStore on Base. It steers no vault. Read by script/DeployMainnet.s.sol and script/00_SpikeMainnetPath.s.sol. Public addresses read on 2026-12-02; re-read before deploying. No keys.",
+  "reactive": {
+    "chainId": 1597,
+    "rpc": "https://mainnet-rpc.rnk.dev",
+    "fundingWei": 100000000000000000000
+  },
+  "base": {
+    "chainId": 8453,
+    "callbackProxy": "0xCc780DdE33f56f55dE778D42c930959374a4a068"
+  },
+  "ethereum": {
+    "morpho": "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb",
+    "marketIds": [
+      "0xb8fc70e82bc5bb53e773626fcc6a23f7eefa036918d7ef216ecfb1950a94a85e",
+      "0x37e7484d642d90f14451f1910ba4b7b8e4c3ccdd0ec28f8b2bdb35479e472ba7",
+      "0xd0e50cdac92fe2172043f5e0c36532c6369d24947e40968f34a5e8819ca9ec5d"
+    ],
+    "aavePool": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+    "weth": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
+  },
+  "fr": {
+    "publishGas": 600000,
+    "timeoutBlocks": 40,
+    "maxTtl": 900,
+    "aaveReserveFactorBps": 1500
+  },
+  "store": {
+    "maxTtl": 900,
+    "fundingWei": 10000000000000000
+  }
+}
