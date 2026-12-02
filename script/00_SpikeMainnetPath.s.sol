@@ -121,6 +121,7 @@ contract ProbeSink is AbstractCallback {
 ///   PHASE=base       (Base 8453)              deploy ProbeSink(proxy, probe), funded through the proxy's depositTo
 ///   PHASE=configure  (Reactive mainnet)       subscribe the probe (deploy/mainnet.json ids, Aave, Cron100), set sink
 ///   PHASE=stop       (Reactive mainnet)       withdraw the probe's remaining REACT (subscriptions then lapse in debt)
+/// The file holds three contracts: run it with `forge script script/00_SpikeMainnetPath.s.sol --tc SpikeMainnetPath ...`.
 /// Measure: event counts per hour from the probe's views; REACT burn from its balance; latency from ProbeAck
 /// (landedAtMs) against the Reactive block's timestamp. Pass: delivered, and the numbers recorded in docs/.
 contract SpikeMainnetPath is Script {
@@ -137,6 +138,7 @@ contract SpikeMainnetPath is Script {
             vm.startBroadcast();
             MainnetProbe p = new MainnetProbe{ value: vm.envOr("PROBE_FUNDING", uint256(5 ether)) }();
             vm.stopBroadcast();
+            vm.createDir("reports/deployments", true);
             vm.writeJson(vm.serializeAddress("s03", "probe", address(p)), OUT);
             console2.log("MainnetProbe:", address(p));
         } else if (phase == keccak256("base")) {
@@ -151,6 +153,7 @@ contract SpikeMainnetPath is Script {
             require(ok, "depositTo");
             vm.stopBroadcast();
             vm.serializeAddress("s03", "probe", probe);
+            vm.createDir("reports/deployments", true);
             vm.writeJson(vm.serializeAddress("s03", "sink", address(s)), OUT);
             console2.log("ProbeSink:", address(s));
         } else if (phase == keccak256("configure")) {

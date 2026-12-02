@@ -106,12 +106,15 @@ contract SpikePoker is AbstractReactive {
 ///                                      addVault(VAULT, spike params); hand the RR to SpikePoker; subscribe to pings
 ///   PHASE=sender      (Base Sepolia)   ALLOCATOR.setReactiveSender(spike RR) (the allocator's owner)
 ///   PHASE=ping        (Base Sepolia)   one ping; run it 10 times, each at least the min gap apart
-///   PHASE=restore     (Base Sepolia)   ALLOCATOR.setReactiveSender(PREVIOUS_SENDER)
+///   PHASE=teardown    (Lasna)          take the RR back, pause it, return the leftover lREACT of RR and SpikePoker
+///   PHASE=restore     (Base Sepolia)   ALLOCATOR.setReactiveSender(PREVIOUS_SENDER) (skip it when the allocator had
+///                                      no RR yet: the Mini profile's wire-base sets RR-B as sender)
 /// ALLOCATOR / VAULT: any team allocator and a vault it has registered (the Mini profile's allocator B and vault B
 /// work). Pass: 10 RebalanceProcessed acks for the RR's request ids, each with status Executed, NoOp or Cooldown
 /// (the allocator only accepts rvmId = its reactive sender, so an accepted run proves rvmId = RR). Count them with
 ///   cast logs --rpc-url $BASE_SEPOLIA_RPC --address $ALLOCATOR 'RebalanceProcessed(address,uint64,uint8,uint256,bytes)'
 /// Nothing here holds a key: pass --account / --private-key to forge script.
+/// The file holds three contracts: run it with `forge script script/00_SpikeNestedPoke.s.sol --tc SpikeNestedPoke ...`.
 contract SpikeNestedPoke is Script {
     using stdJson for string;
 
@@ -127,6 +130,7 @@ contract SpikeNestedPoke is Script {
             vm.startBroadcast();
             SpikePing p = new SpikePing();
             vm.stopBroadcast();
+            vm.createDir("reports/deployments", true);
             vm.writeJson(vm.serializeAddress("s02", "ping", address(p)), OUT);
         } else if (phase == keccak256("lasna")) {
             require(block.chainid == LASNA, "Lasna");
@@ -158,6 +162,7 @@ contract SpikeNestedPoke is Script {
             vm.serializeAddress("s02", "ping", ping);
             vm.serializeAddress("s02", "rr", address(rr));
             string memory out = vm.serializeAddress("s02", "poker", address(poker));
+            vm.createDir("reports/deployments", true);
             vm.writeJson(out, OUT);
             console2.log("spike RR:", address(rr));
             console2.log("SpikePoker:", address(poker));
@@ -172,13 +177,31 @@ contract SpikeNestedPoke is Script {
             vm.startBroadcast();
             SpikePing(vm.readFile(OUT).readAddress(".ping")).ping();
             vm.stopBroadcast();
+        } else if (phase == keccak256("teardown")) {
+            // End of the spike on Lasna: take the RR back from SpikePoker, pause it (drops every subscription, so it
+            // stops reacting and paying), and return what is left of both contracts' lREACT, keeping a 0.05 margin
+            // each for reactions charged between this simulation and the broadcast.
+            require(block.chainid == LASNA, "Lasna");
+            string memory j = vm.readFile(OUT);
+            ReallocationReactive rr = ReallocationReactive(payable(j.readAddress(".rr")));
+            SpikePoker poker = SpikePoker(payable(j.readAddress(".poker")));
+            address payable me = payable(poker.owner());
+            vm.startBroadcast();
+            poker.releaseRr(me);
+            rr.acceptOwnership();
+            rr.pause();
+            uint256 rb = address(rr).balance;
+            if (rb > 0.05 ether) rr.withdrawNative(me, rb - 0.05 ether);
+            uint256 pb = address(poker).balance;
+            if (pb > 0.05 ether) poker.withdraw(me, pb - 0.05 ether);
+            vm.stopBroadcast();
         } else if (phase == keccak256("restore")) {
             require(block.chainid == BASE_SEPOLIA, "Base Sepolia");
             vm.startBroadcast();
             ReactiveAllocator(payable(vm.envAddress("ALLOCATOR"))).setReactiveSender(vm.envAddress("PREVIOUS_SENDER"));
             vm.stopBroadcast();
         } else {
-            revert("PHASE=ping-deploy | lasna | sender | ping | restore");
+            revert("PHASE=ping-deploy | lasna | sender | ping | teardown | restore");
         }
     }
 }

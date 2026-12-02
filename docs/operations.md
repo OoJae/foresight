@@ -210,7 +210,10 @@ reads the rest; every value is an `eth_call` or a log.
 
 One FR (FR-LAB), two vaults (A: team Equalize via RR-A; B: ForesightStrategy via RR-B owned by FR-LAB), the KelpDAO
 onset slice (the first lock − 60 min to + 15 min, about 19:00–20:15 UTC: 56 ticks of 80 s, 561 frames). `deploy/mini.json` (arms = 5) funds FR-LAB with 15 lREACT and
-each RR with 3, 21 lREACT in all. Expected burn at the measured gas: FR-LAB 56 split ticks × 0.078 ≈ 4.4, plus about
+each RR with 3, 21 lREACT in all. On Base Sepolia, `PHASE=base` prepays 0.025 ETH of callback credit through the
+proxy (store 0.005, allocators A and B 0.01 each; not withdrawable, top up with
+`cast send 0x476F44b11F5C942c58f4c8E3d0300E5710743585 "depositTo(address)" <contract> --value <x>`), plus about 0.0003 ETH
+of gas (rehearsed on a fork, 2026-12-02). Expected burn at the measured gas: FR-LAB 56 split ticks × 0.078 ≈ 4.4, plus about
 0.017 per routed Morpho event (a few hundred in the slice) and its publishes, ≈ 10 lREACT; each RR about 1.
 
 ```bash
@@ -230,20 +233,23 @@ then `probe.seal()`. The same slice runs locally with
 ## 8. Spikes (scripts ready, not yet run)
 
 **S0.2, nested poke** (`script/00_SpikeNestedPoke.s.sol`). Uses any team allocator and a vault it registered (the
-Mini profile's allocator B and vault B):
+Mini profile's allocator B and vault B). The file holds three contracts, so every `forge script` call needs
+`--tc SpikeNestedPoke` (S0.3: `--tc SpikeMainnetPath`):
 
 ```bash
-PHASE=ping-deploy forge script script/00_SpikeNestedPoke.s.sol --rpc-url $BASE_SEPOLIA_RPC --account deployer --broadcast
+PHASE=ping-deploy forge script script/00_SpikeNestedPoke.s.sol --tc SpikeNestedPoke --rpc-url $BASE_SEPOLIA_RPC --account deployer --broadcast
 ALLOCATOR=<allocB> VAULT=<vaultB> PHASE=lasna \
-  forge script script/00_SpikeNestedPoke.s.sol --rpc-url $LASNA_RPC --account deployer --broadcast
-ALLOCATOR=<allocB> PHASE=sender forge script script/00_SpikeNestedPoke.s.sol --rpc-url $BASE_SEPOLIA_RPC --account deployer --broadcast
+  forge script script/00_SpikeNestedPoke.s.sol --tc SpikeNestedPoke --rpc-url $LASNA_RPC --account deployer --broadcast
+ALLOCATOR=<allocB> PHASE=sender forge script script/00_SpikeNestedPoke.s.sol --tc SpikeNestedPoke --rpc-url $BASE_SEPOLIA_RPC --account deployer --broadcast
 for i in $(seq 10); do
-  PHASE=ping forge script script/00_SpikeNestedPoke.s.sol --rpc-url $BASE_SEPOLIA_RPC --account deployer --broadcast
+  PHASE=ping forge script script/00_SpikeNestedPoke.s.sol --tc SpikeNestedPoke --rpc-url $BASE_SEPOLIA_RPC --account deployer --broadcast
   sleep 90   # > the spike's 60-block min gap on Lasna
 done
 cast logs --rpc-url $BASE_SEPOLIA_RPC --address <allocB> 'RebalanceProcessed(address,uint64,uint8,uint256,bytes)'
+PHASE=teardown forge script script/00_SpikeNestedPoke.s.sol --tc SpikeNestedPoke --rpc-url $LASNA_RPC --account deployer --broadcast
+# only if allocator B already had an RR before the spike (otherwise Mini's wire-base sets RR-B as its sender):
 ALLOCATOR=<allocB> PREVIOUS_SENDER=<RR-B> PHASE=restore \
-  forge script script/00_SpikeNestedPoke.s.sol --rpc-url $BASE_SEPOLIA_RPC --account deployer --broadcast
+  forge script script/00_SpikeNestedPoke.s.sol --tc SpikeNestedPoke --rpc-url $BASE_SEPOLIA_RPC --account deployer --broadcast
 ```
 
 Pass: 10 acks whose request ids are the spike RR's (`lastRequestId` base = its deployment block << 24). The

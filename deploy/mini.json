@@ -69,9 +69,9 @@
     "maxTtl": 900
   },
   "funding": {
-    "_comment": "Mini: FR-LAB 15 lREACT, RR-A and RR-B 3 lREACT each (21 lREACT); the onset slice is about 75 ticks (docs/operations.md, 'Mini profile').",
-    "storeWei": 20000000000000000,
-    "allocatorWei": 50000000000000000,
+    "_comment": "Mini: FR-LAB 15 lREACT, RR-A and RR-B 3 lREACT each (21 lREACT); the onset slice is about 75 ticks (docs/operations.md, 'Mini profile'). Base Sepolia prepaid callback credit (callback proxy depositTo, not withdrawable): store 0.005 ETH, each allocator 0.01 ETH (0.025 ETH in all; a 3M-gas rebalance costs about 0.00002 ETH at 0.006 gwei); top up with depositTo. The full lab keeps spec 5.6 (0.02 / 0.05).",
+    "storeWei": 5000000000000000,
+    "allocatorWei": 10000000000000000,
     "rrWei": 3000000000000000000,
     "frWei": 15000000000000000000
   },

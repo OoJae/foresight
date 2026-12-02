@@ -530,6 +530,7 @@ abstract contract LabDeploy is Script {
         }
         vm.serializeBytes32(k, "cloneIds", ids);
         string memory json = vm.serializeAddress(k, "adapters", ad);
+        vm.createDir(vm.envOr("DEPLOY_OUT_DIR", string(OUT_DIR)), true); // writeJson does not create folders
         vm.writeJson(json, _outPath(profile, "base"));
         console2.log("wrote", _outPath(profile, "base"));
     }
@@ -570,6 +571,7 @@ abstract contract LabDeploy is Script {
         vm.serializeAddress(k, "frLab", o.frLab);
         vm.serializeAddress(k, "frBase", o.frBase);
         string memory json = vm.serializeAddress(k, "lock", o.lock);
+        vm.createDir(vm.envOr("DEPLOY_OUT_DIR", string(OUT_DIR)), true); // writeJson does not create folders
         vm.writeJson(json, _outPath(profile, "lasna"));
         console2.log("wrote", _outPath(profile, "lasna"));
     }
