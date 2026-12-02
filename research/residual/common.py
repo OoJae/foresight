@@ -62,7 +62,10 @@ def _ctx(tf: TapeFeatures, scaler, res, with_x: bool) -> Ctx:
 
 def _reservoir(tf, scaler, res):
     if not tf.name.startswith("bank-v0/"):
-        p = os.path.join(E.CACHE, f"X_main_{res.seed[2:10]}_s{LEAK}_{tf.name.replace('/', '_')}.npy")
+        # Versioned like experiments.reservoir_states (tag "main"): the unversioned X_main_* files in research/cache are
+        # v1 reservoir states and must never be mixed with the v2 twin (verify_leakage finding).
+        v = f"r{Mdl.RESERVOIR_VERSION}f{Mdl.FEATURES_VERSION}"
+        p = os.path.join(E.CACHE, f"X_main_{v}_{res.seed[2:10]}_s{LEAK}_{tf.name.replace('/', '_')}.npy")
         if os.path.exists(p):
             return np.load(p)
     return Mdl.run_reservoir(tf, res, scaler, LEAK)
