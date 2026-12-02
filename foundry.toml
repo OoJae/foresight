@@ -1,0 +1,78 @@
+# Foresight. Team sources compile from the pinned submodule (bf6f162) under their own settings; nothing is vendored.
+[profile.default]
+src = "src"
+test = "test"
+script = "script"
+out = "out"
+libs = ["lib"]
+evm_version = "cancun"
+via_ir = true
+optimizer = true
+optimizer_runs = 200
+bytecode_hash = "none"
+gas_limit = 4294967295
+ignored_warnings_from = ["lib"]
+ignored_error_codes = ["transient-storage"]
+fs_permissions = [
+  { access = "read", path = "./lib/morpho-vault-v2-reallocation/test/differential/vectors" },
+  { access = "read", path = "./test/vectors" },
+  { access = "read", path = "./tape" },
+  { access = "read", path = "./out" },
+  { access = "read", path = "./deploy" },
+  { access = "read-write", path = "./reports" },
+]
+remappings = [
+  "forge-std/=lib/morpho-vault-v2-reallocation/lib/forge-std/src/",
+  "@reactive/src/=lib/morpho-vault-v2-reallocation/lib/reactive-lib-omni/src/",
+  "@system/=lib/morpho-vault-v2-reallocation/lib/system-smart-contracts/src/",
+  "reactive-test-lib/=lib/morpho-vault-v2-reallocation/lib/reactive-test-lib/src/",
+  "@vault-v2/=lib/morpho-vault-v2-reallocation/lib/vault-v2/src/",
+  "@morpho-blue/=lib/morpho-vault-v2-reallocation/lib/vault-v2/lib/morpho-blue/src/",
+  "@team/=lib/morpho-vault-v2-reallocation/src/",
+  "@team-test/=lib/morpho-vault-v2-reallocation/test/",
+]
+additional_compiler_profiles = [{ name = "paris", evm_version = "paris" }]
+compilation_restrictions = [
+  { paths = "lib/morpho-vault-v2-reallocation/lib/vault-v2/lib/morpho-blue/src/Morpho.sol", evm_version = "paris" },
+  { paths = "lib/morpho-vault-v2-reallocation/lib/vault-v2/lib/morpho-blue/src/periphery/adaptive-curve-irm/AdaptiveCurveIrm.sol", evm_version = "paris" },
+]
+
+[profile.default.fuzz]
+runs = 512
+
+[profile.ci.fuzz]
+runs = 4096
+
+# Work-package profiles: each compiles only its own tree (plus what it imports), with separate out/cache,
+# so packages can be built and tested in parallel without seeing each other's work in progress.
+[profile.vault]
+src = "src/vault"
+test = "test/vault"
+script = "script/vault"
+out = "out/vault"
+cache_path = "cache/vault"
+
+[profile.brain]
+src = "src/brain"
+test = "test/brain"
+script = "script/brain"
+out = "out/brain"
+cache_path = "cache/brain"
+
+[profile.reactive]
+src = "src/reactive"
+test = "test/reactive"
+script = "script/reactive"
+out = "out/reactive"
+cache_path = "cache/reactive"
+
+[profile.lab]
+src = "src/lab"
+test = "test/lab"
+script = "script/lab"
+out = "out/lab"
+cache_path = "cache/lab"
+
+[fmt]
+bracket_spacing = true
+line_length = 120

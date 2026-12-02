@@ -1,0 +1,3 @@
+[submodule "lib/morpho-vault-v2-reallocation"]
+	path = lib/morpho-vault-v2-reallocation
+	url = https://github.com/Reactive-Network/morpho-vault-v2-reallocation

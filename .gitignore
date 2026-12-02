@@ -1,0 +1,20 @@
+out/
+cache/
+broadcast/*/31337/
+node_modules/
+.env
+.env.*
+!.env.example
+__pycache__/
+.venv/
+*.pyc
+reports/tmp/
+tape/raw/*/rpc-cache/
+# internal design notes (rival analysis etc.): keep out of the public repo
+docs/design-record/
+.DS_Store
+# large regenerable data (rebuild: research/mine_bank.py + RPC cache); manifests stay tracked
+tape/raw/bank-v0/ep*/logs.jsonl
+tape/raw/bank-v0/ep*/truth.jsonl
+research/cache/
+.vitest/
