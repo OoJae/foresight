@@ -256,6 +256,25 @@ Pass: 10 acks whose request ids are the spike RR's (`lastRequestId` base = its d
 allocator accepts only its reactive sender as rvmId, so each accepted run proves rvmId = RR. Otherwise: the keeper
 flag (`allocator.setKeeper(store, true)`, `store.setKeeperTarget`, FR `F_KEEPER`).
 
+**O2, TickContinue with a data word** (`script/00_SpikeTickContinue.s.sol`, v1.2 build plan section 4). Lasna only;
+needs no other deployment. A probe on Cron100 emits, per tick, two self-subscribed
+`TickContinue(uint64,uint8,uint256)` logs (v1.2's topic0 `0x2bdc423a…`) whose data word is
+`keccak256(probe, tick, hop)`; on receipt it checks the word and burns about hop C's gas (180k, hop 1) or hop A's
+(290k, hop 2). Ten ticks (about 18 minutes) give 20 deliveries; after the last tick it tries to unsubscribe its own cron
+from inside `react()` (`CronReleased(true|false)` records whether Lasna allows that).
+
+```bash
+PHASE=deploy forge script script/00_SpikeTickContinue.s.sol --tc SpikeTickContinue --rpc-url $LASNA_RPC --account deployer --broadcast
+P=$(jq -r .probe reports/deployments/spike-o2.json)
+cast call $P 'received()(uint64)' --rpc-url $LASNA_RPC; cast call $P 'bad()(uint64)' --rpc-url $LASNA_RPC
+cast logs --rpc-url $LASNA_RPC --address $P 'Received(uint64,uint8,bool,uint256,uint256)'
+PHASE=stop forge script script/00_SpikeTickContinue.s.sol --tc SpikeTickContinue --rpc-url $LASNA_RPC --account deployer --broadcast
+```
+
+Pass: `received` = 20, `bad` = 0, every `Received.burned` at least 180,000 (hop 1) or 290,000 (hop 2). Funding 1.5 lREACT;
+about 0.9 is spent (20 continues and 10 cron reactions at 112 gwei); `stop` returns the rest less 0.05. Fail: stop;
+v1.2's split mode is not deployable as specified (build plan: escalate; the fallback packs `yPacked` into storage).
+
 **S0.3, mainnet path** (`script/00_SpikeMainnetPath.s.sol`, `deploy/mainnet.json`): `PHASE=reactive` (1597), then
 `PHASE=base` (8453), then `PHASE=configure` (1597); measure for 24 h; `PHASE=stop`. Record event counts, REACT burn and
 Cron100 → Base latency (`ProbeAck.landedAtMs` against the Reactive block time) in `docs/`.
