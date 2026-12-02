@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "noEmit": true, "allowImportingTsExtensions": true },
+  "include": ["../../gen/brain.ts", "../../twin/brain.ts", "../../twin/vectors.ts", "brain.test.ts"]
+}
