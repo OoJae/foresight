@@ -1,0 +1,237 @@
+{
+  "version": "S0.1-v1",
+  "status": "draft: frozen at PREREG commit; reservoir seed is provisional until the Lasna seed block is mined",
+  "tickSeconds": 80,
+  "chosenOn": "july-train (2025-07-14 00:00 .. 07-19 00:00 UTC), prequential, equal budget of 24 configs per family",
+  "H": 12,
+  "leakShift": 2,
+  "tau": 0.9,
+  "head": {
+    "eta": 0.01,
+    "etaQ24": 167772,
+    "eps": 0.0625,
+    "clip": 8.0,
+    "nlmsPrediction": "raw head output w.z recomputed with the current weights on z_{T-H} (no theta)",
+    "biasFrozenAfterWarmup": true,
+    "pooledAcrossMarkets": true,
+    "marketUpdateOrder": "manifest order (M1, M2, L)",
+    "init": "persistence: w[f1] = s1/4, bias = (c1 + 2)/4 + 0.02, all other lanes 0"
+  },
+  "lin": {
+    "eta": 0.005,
+    "etaQ24": 83886,
+    "inputs": "[f(10); 1]",
+    "init": "persistence, as head"
+  },
+  "aci": {
+    "gammaModel": 0.001,
+    "gammaLin": 0.001,
+    "gammaCP": 0.001,
+    "gammaFrozen": 0.001,
+    "theta0": 0.0,
+    "clamp": [
+      -0.2,
+      0.3
+    ],
+    "rule": "theta_k += gamma * (1{y > q*} - 0.1) when the commitment matures; q* = q_raw + theta at commit",
+    "gammaQ24": {
+      "model": 16777,
+      "lin": 16777,
+      "cp": 16777
+    }
+  },
+  "handRule": {
+    "a": 0.94,
+    "b": 0.01,
+    "rule": "q = max(q_CP*, u + b if u_Aave >= a)"
+  },
+  "cpBudgetMatched": {
+    "gamma": 0.0005,
+    "theta0": 0.0
+  },
+  "label": {
+    "y": "max(uHist over ticks T+1..T+H) for the commitment made at tick T",
+    "uHist": "per tick: max(u at the previous tick close, u after each exogenous event in the tick, u at this tick close)",
+    "maturity": "accepted only if T_now - T_commit == H; labels never cross a tape change"
+  },
+  "reservoir": {
+    "N": 32,
+    "K": 4,
+    "Kin": 2,
+    "wMagnitude": 0.225,
+    "winMagnitude": 0.5,
+    "biasLevels": [
+      -0.1,
+      0.0,
+      0.1
+    ],
+    "provisionalSeed": "0x5718ce975eefc2bef2e5aa53df6077f3b8420f6d454bc8fed0a371d97c215435",
+    "derivation": "h = uint256(keccak256(abi.encode(bytes32 seed, string tag, uint256 r, uint256 k))); tag 'W': column = h % 32, sign = -1 if bit 8 of h is set; tag 'Win': column = h % 8, sign from bit 8; tag 'b' with k = 0: bias = (-0.1, 0, +0.1)[h % 3]; collisions add (the row sum of |W| stays <= 0.9)",
+    "update": "x += (rtanh(W x + Win e + b) - x) >> leakShift; rtanh(p) = p(27+p^2)/(27+9p^2), +-1 for |p| >= 3",
+    "steps": "once per exogenous Morpho event (Supply, Withdraw, Borrow, Repay, Liquidate) on the market, then once at every tick close; x resets to 0 at every tape change"
+  },
+  "eventInput": {
+    "order": [
+      "size",
+      "supplyFlag",
+      "borrowFlag",
+      "crossFlag",
+      "f1s",
+      "f2s",
+      "aaveDu",
+      "tickFlag"
+    ],
+    "size": "+assets / prior free liquidity for Withdraw and Borrow, -assets / prior free for Supply, Repay and Liquidate (repaid); clipped to +-4",
+    "supplyFlag": "1 for Supply or Withdraw",
+    "borrowFlag": "1 for Borrow, Repay or Liquidate",
+    "crossFlag": "1 if an earlier log of the same transaction touched another tape market",
+    "f1s/f2s": "centred and scaled f1, f2 at the post-event utilization",
+    "aaveDu": "32 * (Aave u now - Aave u at this market's previous step), clipped to +-4",
+    "tickFlag": "1 on the tick step, 0 on event steps (the tick step has size and flags 0)",
+    "format": "int16 Q12"
+  },
+  "features": {
+    "names": [
+      "f1_level",
+      "f2_logfree",
+      "f3_ewma_du_fast",
+      "f4_ewma_du_slow",
+      "f5_net_borrow",
+      "f6_net_supply",
+      "f7_pos_jumps",
+      "f8_max_flow_over_free",
+      "f9_aave_du",
+      "f10_peer_stress"
+    ],
+    "definitions": {
+      "f1": "4u - 2",
+      "f2": "-0.5 * log2(max(1 - u, 2^-16))",
+      "f3": "32 * EWMA_1/4 of per-tick du (exogenous)",
+      "f4": "32 * EWMA_1/32 of per-tick du",
+      "f5": "16 * EWMA_1/4(net borrow in tick / tsa), net borrow = Borrow - Repay - Liquidate repaid",
+      "f6": "16 * EWMA_1/4(net supply in tick / tsa), net supply = Supply - Withdraw (dagger)",
+      "f7": "32 * EWMA_1/4(sum of positive per-event du in the tick) (dagger)",
+      "f8": "max over the tick of Withdraw or Borrow assets / prior free liquidity, in [0, 4] (dagger)",
+      "f9": "32 * EWMA_1/4(per-tick du of Aave WETH), Aave u = liquidityRate / (variableBorrowRate (1 - RF))",
+      "f10": "max over other tape markets of f3 (dagger)"
+    },
+    "ewmaUpdate": "m += alpha * (input - m), once per tick, starting from 0 at the tape start",
+    "centre": [
+      1.6937827974285262,
+      1.9929628286001397,
+      0.0001681819125542366,
+      0.00012515202591984527,
+      6.508954587167299e-05,
+      -0.00015315155092526743,
+      0.00867786270062625,
+      0.00405745221751899,
+      0.0002388814074693204,
+      0.010962357656647754
+    ],
+    "scale": [
+      0.4617228496785658,
+      1.501759292849965,
+      0.19177621069550757,
+      0.02386654550151176,
+      0.06904069559712654,
+      0.11923970863170896,
+      0.18966535874849078,
+      0.24898563694562026,
+      0.04971256386730666,
+      0.18907766675948418
+    ],
+    "centreQ24": [
+      28416960,
+      33436368,
+      2822,
+      2100,
+      1092,
+      -2569,
+      145590,
+      68073,
+      4008,
+      183918
+    ],
+    "invScaleQ24": [
+      36336118,
+      11171708,
+      87483301,
+      702959546,
+      243004736,
+      140701585,
+      88456933,
+      67382264,
+      337484424,
+      88731876
+    ],
+    "apply": "fs = clip((f - centre) / scale, -8, 8), stored as int16 Q12",
+    "fit": "centre = July mean; scale = max(std, max|f - centre| / 4); f1, f2 scales also keep u in [0, 1] within +-8",
+    "dagger": [
+      "f6",
+      "f7",
+      "f8",
+      "f10"
+    ]
+  },
+  "aave": {
+    "u": "liquidityRate / (variableBorrowRate * (1 - RF)), RF from the reserve configuration (15% on the tapes)",
+    "labFilter": "an update is used only if it moves u by >= 0.25 pp or 300 s have passed since the last used one"
+  },
+  "eprocess": {
+    "lanes": "j = T mod H over the evaluation kind's global tick index",
+    "lambdaRange": [
+      0,
+      0.5
+    ],
+    "ons": "lambda_{t+1} = clip(lambda_t + c z_t / A_t, 0, 1/2), z_t = d_t / (1 + lambda_t d_t), A_t = 1 + sum z^2, c = 2 / (2 - ln 3), lambda_0 = 0",
+    "delta": "mean over markets with a matured label of rho(y, q_CP*) - rho(y, q_model), forecasts clamped to [0, 1.5]",
+    "threshold": 10,
+    "restartPerKind": true
+  },
+  "decision": {
+    "Hrule": "lexicographic on july-train: max recall at q* >= 0.99 with >= 12 min lead, then min false-alarm hours, then min L90 ratio to CP*",
+    "eventDefinition": "uHist crosses 0.99 after >= 1 h strictly below it"
+  },
+  "weightsHash": {
+    "definition": "keccak256(abi.encode(uint256[6] W)), W = Q8.24 lanes packed 8 per word (brain-api)",
+    "init": "0x1e42f5da3061331c258b84be84b0a911017ffaa16336f8f9df850b3045d92007",
+    "endOfWarmupProvisional": "0xae4e327949f9c9bd242fc4bc8d4dcececb5fda00ea5e44fbb03c7674bfe662d5"
+  },
+  "tapes": {
+    "july-train": {
+      "fromBlock": 22913695,
+      "toBlock": 22949536,
+      "fromTime": 1752451200,
+      "toTime": 1752883200,
+      "sha256": {
+        "logs": "bc49d509b1abf96b7393cb94f13453aca6641fd5053b0fe878faed5a6e734b44",
+        "truth": "140485631011cf71f641e65e3f668a92009fd96cceb95f01d81b59a9f2fb892d"
+      }
+    },
+    "july-holdout": {
+      "fromBlock": 22949537,
+      "toBlock": 22999594,
+      "fromTime": 1752883200,
+      "toTime": 1753488000,
+      "sha256": {
+        "logs": "b3a3adadae96e4380bc234f00e4055dcd9b303926415a25bcacaab03b6be230f",
+        "truth": "58cf13b9b715cbc95099b77f082a9e5ba1c468c19671fa111b008f16e9c2d078"
+      }
+    },
+    "kelpdao": {
+      "fromBlock": 24906625,
+      "toBlock": 24913825,
+      "fromTime": 1776513742,
+      "toTime": 1776600395,
+      "sha256": {
+        "logs": "a2ab0261fc40104f6eefecbf27ab7d50f0ff7405ae53483f4744a124877391e6",
+        "truth": "9cc35e46eacf76910786e867686025b50de59397641df3047a5867dbcc5d41ab"
+      }
+    },
+    "bank-v0": {
+      "episodes": 702,
+      "manifest": "tape/raw/bank-v0/manifest.json"
+    }
+  },
+  "source": "research/experiments.py (results/main.json)"
+}

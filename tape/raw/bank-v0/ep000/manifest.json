@@ -1,0 +1,47 @@
+{
+  "tape": "bank-v0/ep000",
+  "chainId": 1,
+  "fromBlock": 19022919,
+  "toBlock": 19026505,
+  "fromTime": 1705464671,
+  "toTime": 1705493471,
+  "morpho": "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb",
+  "markets": [
+    {
+      "role": "E",
+      "id": "0xc54d7acf14de29e0e5527cabd7a576506870346a78a11a6762e2cca66322ec41",
+      "lltv": "945000000000000000",
+      "loanToken": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+      "collateralToken": "0x7f39c581f595b53c5cb19bd0b3f8da6c935e2ca0"
+    }
+  ],
+  "aave": {
+    "pool": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+    "asset": "WETH",
+    "reserve": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
+  },
+  "tickSeconds": 80,
+  "episode": {
+    "kind": "morpho",
+    "market": "0xc54d7acf14de29e0e5527cabd7a576506870346a78a11a6762e2cca66322ec41",
+    "onset": 1705486271,
+    "supplyAtWindowStartWeth": 1877.917972219988,
+    "excluded": null,
+    "inHoldoutWeek": false,
+    "episode": "ep000"
+  },
+  "truthSource": "exact mirror from genesis + latest Aave update; archive spot-check every 120 rows (fee from the archive read)",
+  "truthSpotCheck": {
+    "rows": 4,
+    "mismatches": 0
+  },
+  "counts": {
+    "logs": 46,
+    "truth": 361
+  },
+  "sha256": {
+    "logs": "52418ddc6b4ad1593aed0eb486578273d7c3b3456a8b89088fcd1d72fe3881eb",
+    "truth": "5549aee91782a9c59c1a938c4adaa878a071a602c24d3a365c085244c017e460"
+  },
+  "builder": "research/mine_bank.py"
+}

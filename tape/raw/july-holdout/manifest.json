@@ -1,0 +1,53 @@
+{
+  "tape": "july-holdout",
+  "chainId": 1,
+  "fromBlock": 22949537,
+  "toBlock": 22999594,
+  "fromTime": 1752883200,
+  "toTime": 1753488000,
+  "morpho": "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb",
+  "markets": [
+    {
+      "role": "M1",
+      "id": "0xb8fc70e82bc5bb53e773626fcc6a23f7eefa036918d7ef216ecfb1950a94a85e",
+      "loanToken": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+      "collateralToken": "0x7f39c581f595b53c5cb19bd0b3f8da6c935e2ca0",
+      "oracle": "0xbd60a6770b27e084e8617335dde769241b0e71d8",
+      "irm": "0x870ac11d48b15db9a138cf899d20f13f79ba00bc",
+      "lltv": "965000000000000000"
+    },
+    {
+      "role": "M2",
+      "id": "0x37e7484d642d90f14451f1910ba4b7b8e4c3ccdd0ec28f8b2bdb35479e472ba7",
+      "loanToken": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+      "collateralToken": "0xcd5fe23c85820f7b72d0926fc9b05b43e359b7ee",
+      "oracle": "0xbdd2f2d473e8d63d1bfb0185b5bdb8046ca48a72",
+      "irm": "0x870ac11d48b15db9a138cf899d20f13f79ba00bc",
+      "lltv": "945000000000000000"
+    },
+    {
+      "role": "L",
+      "id": "0xd0e50cdac92fe2172043f5e0c36532c6369d24947e40968f34a5e8819ca9ec5d",
+      "loanToken": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+      "collateralToken": "0x7f39c581f595b53c5cb19bd0b3f8da6c935e2ca0",
+      "oracle": "0xbd60a6770b27e084e8617335dde769241b0e71d8",
+      "irm": "0x870ac11d48b15db9a138cf899d20f13f79ba00bc",
+      "lltv": "945000000000000000"
+    }
+  ],
+  "aave": {
+    "pool": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+    "asset": "WETH",
+    "reserve": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
+  },
+  "tickSeconds": 80,
+  "counts": {
+    "logs": 16650,
+    "truth": 7561
+  },
+  "sha256": {
+    "logs": "b3a3adadae96e4380bc234f00e4055dcd9b303926415a25bcacaab03b6be230f",
+    "truth": "58cf13b9b715cbc95099b77f082a9e5ba1c468c19671fa111b008f16e9c2d078"
+  },
+  "builder": "research/build_tapes.py"
+}

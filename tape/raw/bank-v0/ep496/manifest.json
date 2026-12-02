@@ -1,0 +1,61 @@
+{
+  "tape": "bank-v0/ep496",
+  "chainId": 1,
+  "fromBlock": 22967012,
+  "toBlock": 22969399,
+  "fromTime": 1753094267,
+  "toTime": 1753123067,
+  "morpho": "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb",
+  "markets": [
+    {
+      "role": "E",
+      "id": "0xba761af4134efb0855adfba638945f454f0a704af11fc93439e20c7c5ebab942",
+      "lltv": "945000000000000000",
+      "loanToken": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+      "collateralToken": "0xa1290d69c65a6fe4df752f95823fae25cb99e5a7"
+    },
+    {
+      "role": "P1",
+      "id": "0x5f8a138ba332398a9116910f4d5e5dcd9b207024c5290ce5bc87bc2dbd8e4a86",
+      "lltv": "945000000000000000",
+      "loanToken": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+      "collateralToken": "0xe72b141df173b999ae7c1adcbf60cc9833ce56a8"
+    },
+    {
+      "role": "P2",
+      "id": "0xb8fc70e82bc5bb53e773626fcc6a23f7eefa036918d7ef216ecfb1950a94a85e",
+      "lltv": "965000000000000000",
+      "loanToken": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+      "collateralToken": "0x7f39c581f595b53c5cb19bd0b3f8da6c935e2ca0"
+    }
+  ],
+  "aave": {
+    "pool": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+    "asset": "WETH",
+    "reserve": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
+  },
+  "tickSeconds": 80,
+  "episode": {
+    "kind": "morpho",
+    "market": "0xba761af4134efb0855adfba638945f454f0a704af11fc93439e20c7c5ebab942",
+    "onset": 1753115867,
+    "supplyAtWindowStartWeth": 2741.8888757075206,
+    "excluded": null,
+    "inHoldoutWeek": true,
+    "episode": "ep496"
+  },
+  "truthSource": "exact mirror from genesis + latest Aave update; archive spot-check every 120 rows (fee from the archive read)",
+  "truthSpotCheck": {
+    "rows": 4,
+    "mismatches": 0
+  },
+  "counts": {
+    "logs": 1156,
+    "truth": 361
+  },
+  "sha256": {
+    "logs": "88aa1023554817be45c7f28482198f06466a3a8ed8e7e2d11cc59733f7ac3d96",
+    "truth": "cfb106391a0d4f722e9b735543162da09695f7a2a15842f15294032049443a9a"
+  },
+  "builder": "research/mine_bank.py"
+}

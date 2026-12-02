@@ -1,0 +1,78 @@
+{
+ "july-train": {
+  "tape": "july-train",
+  "sha_ok": true,
+  "order_ok": true,
+  "truth_grid_ok": true,
+  "truth_blocks_monotone": true,
+  "mirror": {
+   "rows": 5400,
+   "markets": 3,
+   "mismatches": 0,
+   "first": null
+  }
+ },
+ "july-holdout": {
+  "tape": "july-holdout",
+  "sha_ok": true,
+  "order_ok": true,
+  "truth_grid_ok": true,
+  "truth_blocks_monotone": true,
+  "mirror": {
+   "rows": 7560,
+   "markets": 3,
+   "mismatches": 0,
+   "first": null
+  }
+ },
+ "kelpdao": {
+  "tape": "kelpdao",
+  "sha_ok": true,
+  "order_ok": true,
+  "truth_grid_ok": true,
+  "truth_blocks_monotone": true,
+  "mirror": {
+   "rows": 1083,
+   "markets": 3,
+   "mismatches": 0,
+   "first": null
+  }
+ },
+ "redteam_kelpdao": {
+  "cached_in_range": 1915,
+  "ours": 1754,
+  "common": 1754,
+  "payload_identical": true,
+  "only_in_cache": 161,
+  "only_in_cache_all_collateral_events": true,
+  "only_in_ours": 0
+ },
+ "redteam_july-train": {
+  "cached_in_range": 2085,
+  "ours": 1979,
+  "common": 1979,
+  "payload_identical": true,
+  "only_in_cache": 106,
+  "only_in_cache_all_collateral_events": true,
+  "only_in_ours": 0
+ },
+ "redteam_july-holdout": {
+  "cached_in_range": 2816,
+  "ours": 2636,
+  "common": 2636,
+  "payload_identical": true,
+  "only_in_cache": 180,
+  "only_in_cache_all_collateral_events": true,
+  "only_in_ours": 0
+ },
+ "bank-v0": {
+  "episodes": 702,
+  "failed": [],
+  "spot_rows": 2808,
+  "spot_mismatches": 0,
+  "weeklyMirrorCheck": {
+   "compared": 4348,
+   "mismatch": 0
+  }
+ }
+}
