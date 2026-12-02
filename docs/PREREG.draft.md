@@ -2,15 +2,30 @@
 
 **Status:** draft, 2026-12-02. This draft becomes `PREREG.md` when its sha256 is committed through `PreRegistry`
 (`Committed(kind = PREREG, hash, uri)`), before the official KelpDAO run and before the FR-MAIN weights go live.
-Anything still marked **DECIDE** (1–4) must be settled first. Numbers come from
+Anything still marked **DECIDE** (1–6) must be settled first. Numbers come from
 [`docs/research/S0.1-skill-report.md`](research/S0.1-skill-report.md).
+
+> **Blockers from the 2026-12 review ([`docs/reviews/2026-12-review.md`](reviews/2026-12-review.md)) — settle before
+> committing this file's hash:**
+> 1. **S0.1 numbers are v1.** They were produced with a reservoir the chain cannot instantiate (research used
+>    column = h % 32 with collisions adding and the sign from bit 8; the brain uses linear probing and bit 255) and with
+>    f5/f6 normalised and Aave updates merged differently from the chain. `research/` now matches the chain (v2,
+>    `research/tests/test_twin.py`); the v2 rerun is in `research/results/v2/` and changes the tuned configuration
+>    (**DECIDE-6**). Every number in §1, §3 and §8 must be refreshed from the chosen run before the commit, and
+>    `config.json` re-hashed.
+> 2. **FR-LAB's gate cannot open in time on the KelpDAO tape** (**DECIDE-5**).
+> 3. **No FR-level twin exists.** `research/model.py: FixedBrain` does not reproduce FR's integer tick (17 of 698
+>    brain step vectors match), and `twin/` covers the six brain kernels only. Until an FR-level bit-exact twin exists
+>    and is differentially tested against FR, nothing in this file may say "twin-reproduced" or "bit-exact" about
+>    FR-level quantities (features, ACI, losses, e-process, the warm-up weights hash).
 
 ## 1. What is being tested
 
 | ID | Claim | Kind of evidence | Expected from S0.1 |
 |---|---|---|---|
-| P1 (primary, AI) | Online learning inside `react()` lowers q90 pinball loss against its own frozen copy (FROZEN = end-of-warm-up weights, live θ) | bank (twin), KelpDAO (on-chain, twin-reproduced), MAIN-FORWARD | **Holds**: bank −13.0% [−14.0, −11.9]; holdout −8.3% [−12.7, −3.8]; KelpDAO −33% [−48, −11] |
-| P2 (primary, calibration) | q90\* is calibrated: pooled coverage in [0.86, 0.94] for each kind; per market reported | all kinds | **Holds**: 0.895–0.901 pooled; per market 0.84–0.90 on the bank |
+| P1 (primary, AI) | Online learning inside `react()` lowers q90 pinball loss against its own frozen copy (FROZEN = end-of-warm-up weights, θ_F = θ_model at the freeze, then live; `freezeTwin` does exactly this on chain) | bank (twin), KelpDAO (on-chain `Scored` events of FR-LAB), MAIN-FORWARD | **Holds** (v1): bank −13.0% [−14.0, −11.9]; holdout −8.3% [−12.7, −3.8]; KelpDAO −33% [−48, −11] |
+| P2 (precondition, not an AI claim) | q90\* is calibrated: pooled coverage in [0.86, 0.94] for each kind. This is a property of the ACI wrapper, which drives every predictor's long-run miss rate to 0.1 (CP\*, LIN and FROZEN pass it as well), and a precondition of the gate; it says nothing about the network | all kinds | **Holds for every predictor** (v1): model 0.895–0.901 pooled; CP\* 0.902 / 0.899, LIN 0.900 / 0.900, FROZEN 0.903 / 0.899 (holdout / bank) |
+| P2-S (descriptive, about the model) | Conditional coverage of each predictor in the strata where it matters: u ≥ 0.95 at commit, and a drain ≥ 10% of free liquidity in the commit tick (the `nHighU`/`nBigFlow` counters on chain), next to CP\*'s | bank, KelpDAO, MAIN-FORWARD | v1: the model under-covers after large flows (0.77–0.84) |
 | P3 (vault, spec §7.2) | B wins only if stuck-minutes(B) < min(stuck-minutes(C2), stuck-minutes(D)), with idle(B) ≤ that arm's idle + 0.5 pp | KelpDAO on-chain at 1×, once | **Unlikely / noise**: under TRIM-only, B ≈ A within one tick on KelpDAO in the rough counterfactual |
 | S1 (secondary) | The model beats CP\* | e-process (anytime) and bank L90 CI | **Does not hold**: bank 1.25× [1.24, 1.27], worse in 31 of 31 markets; holdout 1.12× |
 | S2 (secondary) | Recurrence helps: ESN beats LIN | bank L90 CI | **Does not hold**: bank 1.17× [1.16, 1.18]; holdout 1.10× |
@@ -25,11 +40,11 @@ whatever its outcome.
 | Artefact | Value |
 |---|---|
 | Model and twin code | `research/` at the commit that adds this file. The bit-exact reference is `src/brain/ReferenceBrain.sol` plus `twin/` (S0.8); `research/model.py: FixedBrain` emulates the same formats to measure quantization |
-| Config | `research/config.json`, sha256 `a2cc4ea94189a0e639066a9446d054bbe526c8ed9840058ea1a20188c5f1165d` (S0.1 draft; recompute after the DECIDE items) |
+| Config | `research/config.json`, sha256 to be recomputed from the chosen run (v1 was `a2cc4ea94189a0e639066a9446d054bbe526c8ed9840058ea1a20188c5f1165d`, superseded: its reservoir derivation is not the chain's) |
 | Tapes | `tape/raw/{july-train, july-holdout, kelpdao}/manifest.json` sha256 values (below); `tape/raw/bank-v0/manifest.json` (sha256 `b8577f4602b3ff2e64989bb944c745bfe8d83b17c6cb0589420833fd22fb016d`; 702 episodes, each with its own logs/truth sha256) |
 | Reservoir seed | keccak256(blockhash(Lasna block X)), with X committed in `PreRegistry` before block X is mined. The S0.1 seed is provisional |
 | Initial weights | Persistence (q90 = u + 0.02 through the centred f1). weightsHash `0x1e42f5da3061331c258b84be84b0a911017ffaa16336f8f9df850b3045d92007` (seed-independent) |
-| End-of-warm-up weights | Recomputed by the twin with the committed seed. The on-chain July warm-up must reproduce that hash bit-exactly |
+| End-of-warm-up weights | The hash FR-LAB's on-chain July warm-up produces with the committed seed (its last `TrainStep.weightsHash` and `TwinFrozen`), published with the run. No off-chain implementation reproduces FR's integer tick yet, so no off-chain hash is committed in advance; if an FR-level twin is built and differentially tested before the commit, its hash is committed here and the on-chain warm-up must reproduce it |
 
 Tape hashes (sha256 of `logs.jsonl` / `truth.jsonl`):
 
@@ -78,6 +93,32 @@ Every predictor family had the same budget of 24 configurations (the CP\* spec g
     CLOSED, reason INFERIOR".
   - Option B: gate TRIM on integrity plus calibration only, since TRIM is non-extractive, and keep the loss test and
     the e-process for EARNED.
+- **DECIDE-5: FR-LAB's gate on the KelpDAO tape (review blocker).**
+  - With the default evidence floor (n/H ≥ 100, H = 12, three markets) the gate cannot open on a fresh scoreboard
+    before tick 412 (3 (T − 12) ≥ 1,200; `test_gate_defaultEvidenceFloor_firstOpensAtTick412`). The KelpDAO tape opens
+    at 12:02:22 UTC; Aave reaches 99% at tick 347 and L and M2 lock at ticks 358 and 367; tick 412 is 21:11 UTC. In
+    `make reproduce` the gate first opened at tick 503. B is therefore structurally unable to act during the crunch,
+    while D (FR-BASE, BASELINE) has no gate and publishes with PREPOSITION from tick 1: as things stand the B-vs-D
+    verdict (P3) is fixed in advance.
+  - Option A: extend TAPE-TEST to start at least 10 h before the crunch (about 2.3 h before the current start), so that
+    the evidence floor can be met before tick 347.
+  - Option B: carry the july-train scoreboard into TAPE-TEST, disclosed as pooling (it breaks §6's "E restarts at 1
+    for each kind" and spec 3.1's "kinds are never pooled").
+  - Option C: a separate TAPE-TEST kind (`N_KINDS` 4) with a pre-registered evidence floor tied to the tape length
+    (for example the 8-block window only, 512 labels ≈ tick 183).
+  - Mini and DEMO replays (56-tick onset slice) cannot show the gated poke at all unless they start from a warmed
+    snapshot that includes the board; otherwise they must say so.
+- **DECIDE-6: adopt the v2 rerun (review blocker).**
+  - With the chain's reservoir and features, the same july-train tuning rule chooses H = 8, s = 1 (η = 0.01,
+    γ = 0.001, LIN η = 0.005, hand rule a = 0.95, b = 0.01) instead of H = 12, s = 2 (`research/results/v2/`). H = 8,
+    12 and 16 now tie on recall (0.25), and the tie-break (false-alarm hours: 0.84 / 1.21 / 1.66 per market-day) picks
+    H = 8.
+  - Verdicts are unchanged either way (P1 holds on bank and KelpDAO; S1, S2 do not). The P1 effect size is not: bank
+    model/FROZEN is 0.704 at the v2 choice, 0.925 for the v2 code at H = 12, s = 2, 0.870 in v1; on the July holdout
+    the H = 12 effect is no longer significant (0.990 [0.947, 1.039]). Table: `research/results/v2/README.md`.
+  - Option A: adopt v2 everywhere (config.json, `ForesightDefaults`, the deploy JSONs, every number in this file; the
+    gate-timing arithmetic of DECIDE-5 changes with H).
+  - Option B: keep H = 12, s = 2 and state why, with the v2-code numbers at that configuration.
 - **DECIDE-4: e-process scaling.**
   - As specified (λ ∈ [0, ½] on raw Δ ≈ 1e-3), the e-process has zero power: even a model 20% better than CP\*
     would need about 140k labels.
@@ -89,16 +130,24 @@ Every predictor family had the same budget of 24 configurations (the CP\* spec g
 ## 5. Verdict rules
 
 - **P1 holds** if L90(model)/L90(FROZEN) < 1 with the 95% block-bootstrap upper bound < 1:
-  - on bank-v0, and on the official KelpDAO run as reproduced by the twin;
+  - on bank-v0 (twin), and on the official KelpDAO run from FR-LAB's on-chain `Scored` events (not "as reproduced by
+    the twin": no FR-level twin exists yet; see the blockers above);
   - MAIN-FORWARD is reported continuously, with its CI once n/H ≥ 100.
-- **P2 holds** if the pooled coverage for a kind lies in [0.86, 0.94]. Per-market and per-stratum coverage (u ≥ 0.95;
-  a flow ≥ 25% of free liquidity in the last 4 ticks) is reported without a pass/fail rule.
+- **P2 holds** if the pooled coverage for a kind lies in [0.86, 0.94]. It is reported as the ACI wrapper working (every
+  predictor's coverage is shown next to the model's), never as evidence about the network.
+- **P2-S** is descriptive: per-market and per-stratum coverage (u ≥ 0.95; a drain ≥ 10% of free liquidity in the commit
+  tick, as the on-chain counters define it) for every predictor, without a pass/fail rule.
 - **P3 (spec §7.2)**:
   - B wins only if stuck-minutes(B) < min(C2, D) and idle(B) ≤ that arm's idle + 0.5 pp.
   - C2's floor and D's (a, b) are tuned in the bench so their July idle% matches B's within 0.5 pp.
   - Externality, meaning the served shortfall of the triplet's exogenous withdrawers, is shown next to the verdict.
-- **S1 holds** only if min_j E_j ≥ 10 for some kind (anytime-valid, P(false) ≤ 0.10), or the bank-v0 L90 ratio to
-  CP\* has its upper bound < 1. The SKILL badge needs E ≥ 20.
+- **S1 holds** only if (a) min_j E_j ≥ 10·K for some kind, where K = 4 is the number of kinds that carry an S1
+  e-process (TAPE-TEST, BANK, BANK-FORWARD, MAIN-FORWARD), i.e. E ≥ 40 (Ville on each kind at 0.10/K, Bonferroni:
+  P(any false crossing) ≤ 0.10, anytime-valid); or (b) the bank-v0 L90 ratio to CP\* has its 95% bootstrap upper bound
+  < 1 (one-sided 0.025, fixed-sample, not anytime-valid). The family-wise false-claim probability of S1 is therefore
+  ≤ 0.10 + 0.025 = 0.125 by the union bound, and is stated as such. (Equivalently valid alternative, not used: the
+  average of the K e-values tested at 10.) The on-chain gate's EARNED threshold (ln 10, per kind) is a gate, not this
+  claim, and is unchanged. The SKILL badge needs E ≥ 20 and is descriptive.
 - **S2 holds** only if the bank-v0 ESN/LIN upper bound < 1.
 - **S3** is descriptive. "Earlier warning" may be claimed only where recall (≥ 12 min) is higher **and**
   false-alarm hours are no higher than the comparator's at the same τ.
@@ -123,7 +172,8 @@ Every predictor family had the same budget of 24 configurations (the CP\* spec g
 4. Run the bank in chronological order, starting from the end-of-holdout state.
 
 The reservoir, EWMAs and ring reset at every tape change (`resetSlots`); weights and θ carry over. E restarts at 1
-for each kind.
+for each kind. A gap or integrity strike in one tape never drops labels of the next: at `resetSlots` the gap marker is
+cleared and a running hold keeps only its remainder, counted from the next tape's first tick.
 
 ## 7. Arms (spec §7.2)
 
@@ -145,3 +195,7 @@ for each kind.
 - bank-v0 truth comes from an exact mirror, spot-checked against archive calls. Its windows include 3 markets, not
   the lab triplet.
 - The reservoir seed used in S0.1 is provisional. The verdicts were the same for all 25 seeds tried (S0.1 §3.8).
+- FR-LAB's default gate cannot open before tick 412 of a fresh scoreboard, after the KelpDAO crunch (DECIDE-5); D has no
+  gate. In the local `make reproduce` the arms were not idle-matched (D 13.42% idle against B's 6.45%) and A and C2 share
+  one RR (RR-AC) while B and D each have their own: the matched-idle tuning of C2's floor and D's (a, b) (§5, P3) has
+  not been done yet.

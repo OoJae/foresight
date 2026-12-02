@@ -33,7 +33,9 @@ import {
   TICK_ABI,
   TOPIC,
   ZERO32,
+  chainFrame,
   chainStep,
+  chainTick,
   isMain,
   loadRawTape,
   readJsonl,
@@ -73,6 +75,8 @@ export interface EncodeMeta {
   tape: string;
   tapeId: Hex;
   tapeHash: Hex;
+  /** TapeFormat schedule chain over truth0, every frame header and every tick (see `scheduleHash`). */
+  scheduleHash: Hex;
   rawHash: Hex;
   frames: number;
   logs: number;
@@ -267,6 +271,7 @@ export function encodeTape(raw: RawTape, opts: EncodeOptions = {}): { encoded: E
     tape: manifest.tape,
     tapeId,
     tapeHash,
+    scheduleHash: scheduleHash({ open, frames, ticks, probeTimes, probeAssets }),
     rawHash,
     frames: frames.length,
     logs: logCount,
@@ -307,6 +312,22 @@ export function readEncoded(path: string): EncodedTape {
 export type Item = { kind: "frame"; frame: Frame } | { kind: "tick"; tick: Tick };
 
 /** Frames and ticks in the order TapeDriver.advance applies them: a tick at t before every frame after t. */
+/**
+ * The TapeDriver's schedule hash (TapeFormat.chainTick / chainFrame) over the encoded tape, in replay order: TapeTick 0
+ * (truth0) at the open, then every frame header and every tick as `advance` merges them. `TapeDriver.tapeHash` binds
+ * the logs only; this binds the TapeTick truth FR adopts as u_T and each frame's tick window. Commit it in PreRegistry
+ * next to the tape hash and pass it to `TapeDriver.setExpectedSchedule` before the open.
+ */
+export function scheduleHash(e: EncodedTape): Hex {
+  const t0 = e.open.truth0;
+  let h = chainTick(ZERO32, 0n, t0.tapeTime, t0.truth);
+  for (const it of mergeItems(e)) {
+    if (it.kind === "tick") h = chainTick(h, it.tick.tickNo, it.tick.tapeTime, it.tick.truth);
+    else h = chainFrame(h, it.frame.seq, it.frame.srcBlock, it.frame.tapeTime, it.frame.srcTxHash);
+  }
+  return h;
+}
+
 export function mergeItems(e: EncodedTape): Item[] {
   const out: Item[] = [];
   let i = 0;

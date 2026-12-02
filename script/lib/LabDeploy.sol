@@ -57,6 +57,9 @@ abstract contract LabDeploy is Script {
     uint8 internal constant ARM_B = 2;
     uint8 internal constant ARM_D = 3;
     uint256 internal constant MAX_MAX_RATE = 200e16 / uint256(365 days);
+    /// @dev Every lab vault's forceDeallocate penalty on its adapter: VaultV2's maximum (2%). The lab never
+    /// force-deallocates; a non-zero penalty only shuts out callers who hold no shares (docs/architecture.md section 6).
+    uint256 internal constant FORCE_DEALLOCATE_PENALTY = 0.02e18;
     string internal constant OUT_DIR = "reports/deployments/";
 
     /// @notice Addresses of the Base side, as written to and read from the deployment file.
@@ -221,8 +224,8 @@ abstract contract LabDeploy is Script {
 
     /// @dev Runbook step 2 for one vault: registerVault and addMarket before the allocator pass-throughs; with timelock
     /// 0 setIsAllocator and addAdapter; then the caps on the adapter, collateral and market ids of every market, before
-    /// any deposit; then the pass-throughs (liquidity market L, max rate). The final settings are written by
-    /// `configureVault` (here for A and C2; B and D in Wire, once FR-LAB and FR-BASE exist).
+    /// any deposit; the forceDeallocate penalty; then the pass-throughs (liquidity market L, max rate). The final
+    /// settings are written by `configureVault` (here for A and C2; B and D in Wire, once FR-LAB and FR-BASE exist).
     function _wireVault(string memory c, BaseOut memory o, MarketParams[12] memory p, uint8 a) internal {
         IVaultV2 v = IVaultV2(o.vaults[a]);
         ReactiveAllocator al = ReactiveAllocator(payable(_allocOf(o, a)));
@@ -241,6 +244,10 @@ abstract contract LabDeploy is Script {
         for (uint256 r; r < 3; ++r) {
             _cap(v, abi.encode("this/marketParams", o.adapters[a], p[a * 3 + r]));
         }
+        // forceDeallocate is permissionless; with the default penalty of 0 its trailing `withdraw(0, ...)` needs no
+        // shares, so anyone could move any arm's funds from any clone market into idle, outside the allocator, its
+        // strategy, cooldown and maxMove. Any non-zero penalty rounds up to >= 1 wei, which an outsider cannot pay.
+        _curatorDo(v, abi.encodeCall(IVaultV2.setForceDeallocatePenalty, (o.adapters[a], FORCE_DEALLOCATE_PENALTY)));
         al.setLiquidityAdapterAndData(address(v), o.adapters[a], abi.encode(p[a * 3 + 2]));
         al.setMaxRate(address(v), MAX_MAX_RATE);
         if (a == ARM_C2) al.configureVault(address(v), _settings(c, o, a, address(0)));

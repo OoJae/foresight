@@ -96,7 +96,10 @@ class Tick:
     k: int  # tick number (1..K); tick k covers (T_{k-1}, T_k]
     t: int
     events: list[Ev]
-    aave: list[tuple[int, float]]  # (ts, u) Aave updates inside the tick, after the lab's re-emission filter
+    # (ts, u, block, logIndex) Aave updates inside the tick, after the lab's re-emission filter. (block, logIndex) is
+    # the chain order the TapeDriver re-emits them in, so the model merges them with Morpho events by it (no look-ahead
+    # to a later log of the same block or second).
+    aave: list[tuple[int, float, int, int]]
     truth: list[tuple[int, int]]  # per market (tsa, tba) at T_k
     aave_truth_u: float
 
@@ -133,7 +136,7 @@ def build_stream(tape: Tape, aave_filter: bool = True) -> tuple[list[Tick], dict
                 u = aave_u_from_log(l["data"], rf)
                 if not aave_filter or last_aave_emit_u is None or abs(u - last_aave_emit_u) >= 0.0025 or \
                         l["blockTimestamp"] - last_aave_emit_t >= 300:
-                    aave.append((l["blockTimestamp"], u))
+                    aave.append((l["blockTimestamp"], u, l["blockNumber"], l["logIndex"]))
                     last_aave_emit_u, last_aave_emit_t = u, l["blockTimestamp"]
                 continue
             kind = KIND.get(t0)

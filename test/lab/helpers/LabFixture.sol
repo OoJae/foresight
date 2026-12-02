@@ -34,6 +34,8 @@ abstract contract LabFixture is Test {
     uint256 internal constant LLTV_L = 0.945e18;
     uint256 internal constant VAULT_ASSETS = 50e18;
     uint256 internal constant MAX_MAX_RATE = 200e16 / uint256(365 days);
+    /// @dev VaultV2's maximum (2%): the lab never force-deallocates; the penalty only shuts outsiders out.
+    uint256 internal constant FORCE_DEALLOCATE_PENALTY = 0.02e18;
     string internal constant FIXTURE = "tape/fixtures/synthetic/encoded.hex";
 
     address internal operator = makeAddr("operator");
@@ -141,6 +143,10 @@ abstract contract LabFixture is Test {
             for (uint256 r; r < 3; ++r) {
                 _cap(v, abi.encode("this/marketParams", address(a), clones[j * 3 + r]));
             }
+            // A non-zero forceDeallocate penalty: with 0, anyone holding no share could move any arm's funds from any
+            // clone market into idle at will (VaultV2.forceDeallocate is permissionless; its penalty withdraw of 0
+            // assets needs no shares). Any penalty rounds up to >= 1 wei, which an outsider has no shares to pay.
+            _curatorDo(v, abi.encodeCall(IVaultV2.setForceDeallocatePenalty, (address(a), FORCE_DEALLOCATE_PENALTY)));
             vm.startPrank(allocator);
             v.setLiquidityAdapterAndData(address(a), abi.encode(clones[j * 3 + 2]));
             v.setMaxRate(MAX_MAX_RATE);

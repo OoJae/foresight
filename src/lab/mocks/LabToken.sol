@@ -5,8 +5,14 @@ pragma solidity ^0.8.29;
 /// @notice An 18-decimal ERC-20 for the Foresight replay lab (tWETH, mwstETH, mweETH on Base Sepolia). It is a MOCK:
 /// it has no value and is minted by the lab's driver. Every transfer, including a mint, must be between allowlisted
 /// addresses (Morpho, the lab vaults and their adapters, the TapeDriver, the WithdrawProbe and the owner), so nobody
-/// outside the lab can hold the token and therefore nobody can supply to, borrow from or flash-loan the clone markets
-/// and spam the team's reactive contracts with their events (docs/lab.md, "Lock-down").
+/// outside the lab can hold the token, and therefore nobody outside it can supply to, borrow from, repay or flash-loan
+/// the clone markets, or deposit into the lab vaults (docs/lab.md, "Lock-down").
+/// What the allowlist does NOT stop: zero-asset VaultV2 exits. `vault.withdraw(0, address(vault), anyone)` (and a
+/// zero-asset `forceDeallocate`) moves no balance (`_move(vault, vault, 0)` has an allowlisted address at both ends),
+/// burns no share and passes VaultV2's own gates, yet emits the vault's `Withdraw` event, which every arm's team RR
+/// subscribes to and pays a reaction for (then drops it as below `minFlowAssets`). An outsider can therefore drain an
+/// RR's lREACT and put it in debt. That is bounded operationally, not by this token: RR balances with headroom,
+/// burn-rate and debt alerts (ops/health.ts), and the `revive()` / `rrCall(resume)` runbooks (docs/operations.md).
 /// @dev The allowlist is checked on both ends of every movement of balance. Approvals are unrestricted: an approval
 /// moves nothing. Burning is not supported; nothing in the lab needs it.
 contract LabToken {

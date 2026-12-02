@@ -140,6 +140,7 @@ function main(): void {
     chunks: nChunks,
     tapeId: meta.tapeId,
     tapeHash: meta.tapeHash,
+    scheduleHash: meta.scheduleHash,
     mirrorMismatches: meta.mirrorCheck.mismatches,
     depositorRule:
       "pro-rata lender redemptions: each mainnet Morpho Withdraw on the three tape markets, scaled by vaultAssets / " +

@@ -18,3 +18,5 @@ tape/raw/bank-v0/ep*/logs.jsonl
 tape/raw/bank-v0/ep*/truth.jsonl
 research/cache/
 .vitest/
+# private assistant notes (a copy of the session's auto-memory): never part of the public submission
+builfplan.md

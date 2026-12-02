@@ -24,6 +24,10 @@ from Crypto.Hash import keccak as _keccak
 
 from tape import Tick
 
+# Cache versions (research/experiments.py keys its feature and reservoir-state caches on them): bump when the feature
+# definitions or the reservoir derivation change, so a stale cache is never reused.
+FEATURES_VERSION = 2  # 2: f5/f6 per-event normalisation and (block, logIndex) Aave merge, as on chain
+RESERVOIR_VERSION = 2  # 2: the deployed brain's derivation (linear probing, sign bit 255)
 N_RES = 32
 K_REC = 4
 K_IN = 2
@@ -44,7 +48,7 @@ PROVISIONAL_SEED = "0x" + _keccak.new(digest_bits=256, data=b"foresight/research
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Reservoir generation from a seed (provisional bit usage; the brain package must match it or update config.json)
+# Reservoir generation from a seed: the deployed brain's derivation (ReferenceBrain.reservoirRow), bit for bit
 # ---------------------------------------------------------------------------------------------------------------------
 
 def keccak256(b: bytes) -> bytes:
@@ -85,9 +89,14 @@ class Reservoir:
 
     @staticmethod
     def from_seed(seed_hex: str) -> "Reservoir":
-        """Row r, slot k: h = keccak256(abi.encode(seed, "W", r, k)); column = h % 32; sign = - if bit 8 of h is set.
-        Inputs: tag "Win", column = h % 8, sign from bit 8. Bias: h = keccak256(abi.encode(seed, "b", r, 0)),
-        b = (-0.1, 0, +0.1)[h % 3]."""
+        """The derivation of the deployed brain (ReferenceBrain.reservoirRow, twin/brain.ts deriveReservoir), bit for
+        bit. Row r, slot k: h = keccak256(abi.encode(seed, "W", r, k)); column = h & 31, then linear probing
+        (c + 1) mod 32 to the first column not already used by the row's earlier slots, so every row has K distinct
+        columns; sign = - if bit 255 of h is set. Inputs: tag "Win", lane = h & 7 with the same probing over 8 lanes,
+        sign from bit 255. Bias: h = keccak256(abi.encode(seed, "b", r, 0)), b = (-0.1, 0, +0.1)[h % 3].
+
+        Until 2026-12 this function used column = h % 32 with collisions adding up and the sign from bit 8, a reservoir
+        the chain cannot instantiate (review finding; tests/test_twin.py now checks equality with the twin)."""
         seed = bytes.fromhex(seed_hex[2:])
         cols = np.zeros((N_RES, K_REC), int)
         signs = np.zeros((N_RES, K_REC), int)
@@ -95,14 +104,24 @@ class Reservoir:
         isg = np.zeros((N_RES, K_IN), int)
         b = np.zeros(N_RES)
         for r in range(N_RES):
+            used: list[int] = []
             for k in range(K_REC):
                 h = _h(seed, "W", r, k)
-                cols[r, k] = h % N_RES
-                signs[r, k] = -1 if (h >> 8) & 1 else 1
+                c = h & (N_RES - 1)
+                while c in used:
+                    c = (c + 1) % N_RES
+                used.append(c)
+                cols[r, k] = c
+                signs[r, k] = -1 if h >> 255 else 1
+            used_in: list[int] = []
             for k in range(K_IN):
                 h = _h(seed, "Win", r, k)
-                ic[r, k] = h % N_E
-                isg[r, k] = -1 if (h >> 8) & 1 else 1
+                d = h & (N_E - 1)
+                while d in used_in:
+                    d = (d + 1) % N_E
+                used_in.append(d)
+                ic[r, k] = d
+                isg[r, k] = -1 if h >> 255 else 1
             b[r] = BIAS_LEVELS[_h(seed, "b", r, 0) % 3]
         return Reservoir(seed_hex, cols, signs, ic, isg, b)
 
@@ -171,11 +190,13 @@ def features(name: str, ids: list[str], ticks: list[Tick], u0: list[float], ua0:
         pj = np.zeros(M)
         f8 = np.zeros(M)
         tick_ev = []
-        # merge Aave updates and Morpho events by time (Aave updates at the same timestamp go first: conservative)
+        # Merge Aave updates and Morpho events in chain order (block, logIndex), as the TapeDriver re-emits them and
+        # FR-LAB receives them: an Aave update later in the same block is not seen by an earlier Morpho event. (Until
+        # 2026-12 the merge was by timestamp with Aave first, a small look-ahead: review finding.)
         ai = 0
         tx_markets: dict[str, set] = {}
         for ev in tk.events:
-            while ai < len(tk.aave) and tk.aave[ai][0] <= ev.ts:
+            while ai < len(tk.aave) and (tk.aave[ai][2], tk.aave[ai][3]) < (ev.block, ev.log_index):
                 ua_cur = tk.aave[ai][1]
                 ai += 1
             m = ev.m
@@ -187,14 +208,17 @@ def features(name: str, ids: list[str], ticks: list[Tick], u0: list[float], ua0:
             drain = ev.kind in ("W", "B")
             sign = 1.0 if drain else -1.0
             size = sign * ev.assets / max(free0, 1)
+            # f5, f6 as the chain computes them (Mirror.onMorpho): each event's assets over the supply just before it,
+            # summed over the tick. (Until 2026-12: the tick's net assets over the close supply; review finding.)
+            frac = ev.assets / ev.tsa0 if ev.tsa0 > 0 else 0.0
             if ev.kind == "S":
-                ns[m] += ev.assets
+                ns[m] += frac
             elif ev.kind == "W":
-                ns[m] -= ev.assets
+                ns[m] -= frac
             elif ev.kind == "B":
-                nb[m] += ev.assets
+                nb[m] += frac
             elif ev.kind in ("R", "L"):
-                nb[m] -= ev.assets
+                nb[m] -= frac
             pj[m] += max(0.0, u1e - u0e)
             if drain:
                 f8[m] = max(f8[m], min(4.0, ev.assets / max(free0, 1)))
@@ -215,9 +239,8 @@ def features(name: str, ids: list[str], ticks: list[Tick], u0: list[float], ua0:
             du = uT - u_prev[m]
             m3[m] += 0.25 * (du - m3[m])
             m4[m] += (1 / 32) * (du - m4[m])
-            denom = max(ts_, 1)
-            m5[m] += 0.25 * (nb[m] / denom - m5[m])
-            m6[m] += 0.25 * (ns[m] / denom - m6[m])
+            m5[m] += 0.25 * (nb[m] - m5[m])
+            m6[m] += 0.25 * (ns[m] - m6[m])
             m7[m] += 0.25 * (pj[m] - m7[m])
             u[k, m], uh[k, m], tsa[k, m], tba[k, m] = uT, hmax[m], ts_, tb_
             f[k, m, 0] = 4 * uT - 2

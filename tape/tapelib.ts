@@ -210,6 +210,26 @@ export function chainStep(prev: Hex, chainId: bigint, txHash: Hex, logIndex: num
 
 export const ZERO32: Hex = `0x${"0".repeat(64)}`;
 
+/** keccak256(abi.encode(prev, uint8(1), tickNo, tapeTime, truth)): TapeFormat.chainTick. */
+export function chainTick(prev: Hex, tickNo: bigint, tapeTime: bigint, truth: readonly bigint[]): Hex {
+  return keccak256(
+    encodeAbiParameters(
+      [{ type: "bytes32" }, { type: "uint8" }, { type: "uint64" }, { type: "uint64" }, { type: "uint256[]" }],
+      [prev, 1, tickNo, tapeTime, truth],
+    ),
+  );
+}
+
+/** keccak256(abi.encode(prev, uint8(2), seq, srcBlock, tapeTime, srcTxHash)): TapeFormat.chainFrame. */
+export function chainFrame(prev: Hex, seq: bigint, srcBlock: bigint, tapeTime: bigint, srcTxHash: Hex): Hex {
+  return keccak256(
+    encodeAbiParameters(
+      [{ type: "bytes32" }, { type: "uint8" }, { type: "uint64" }, { type: "uint64" }, { type: "uint64" }, { type: "bytes32" }],
+      [prev, 2, seq, srcBlock, tapeTime, srcTxHash],
+    ),
+  );
+}
+
 /** TapeTick.truth: [srcBlock, id0, tsa0<<128|tba0, id1, ..., id2, ..., liquidityRate<<128|variableBorrowRate]. */
 export function truthArray(row: TruthRow, marketIds: readonly Hex[]): bigint[] {
   const out: bigint[] = [BigInt(row.block)];

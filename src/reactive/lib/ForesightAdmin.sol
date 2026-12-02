@@ -21,7 +21,8 @@ import {
     RRCfg,
     AaveCfg,
     ClockCfg,
-    ScoreBoard
+    ScoreBoard,
+    Board
 } from "./FRStorage.sol";
 import { ForesightScore } from "./ForesightScore.sol";
 
@@ -147,11 +148,47 @@ library ForesightAdmin {
             delete s.cursor[mk.cfg.chainId];
         }
         delete s.cursor[s.clock.chainId];
+        _rebaseBoards(s, c.lastTick);
         emit I.SlotsReset(c.lastTick);
         c.inited = false;
         c.lastTick = 0;
         c.pendingB = 0;
         s.core = c;
+    }
+
+    /// @dev The tick numbering restarts after a reset (the next tape's tickNo starts again at 0), while the integrity
+    /// state of every scoreboard is kept in tick numbers. So, at the reset: the gap marker is cleared (every commitment
+    /// made before it was just dropped as RESET, so none can span the gap), and an integrity hold is converted to the
+    /// number of ticks it still had to run. The init tick that follows re-anchors that remainder on its own tick
+    /// number (`ForesightTick._init`). A second reset before the init leaves the remainder as it is (lastTick is 0).
+    function _rebaseBoards(Layout storage s, uint256 lastTick) private {
+        for (uint256 k; k < FR.N_KINDS; ++k) {
+            Board storage b = s.boards[k].b;
+            uint256 hold = b.holdUntil;
+            uint256 rest = hold > lastTick ? hold - lastTick : 0;
+            if (rest != hold || b.lastGapTick != 0) {
+                b.holdUntil = uint40(rest);
+                b.lastGapTick = 0;
+            }
+        }
+    }
+
+    /// @notice Drops every commitment that has not matured (LabelDropped RESET, not an integrity drop) and marks the
+    /// whole ring empty; the reservoir state, the flows and the tick numbering are untouched. Used by `freezeTwin`, so
+    /// that no FROZEN commitment made before the freeze is scored with the frozen head.
+    function dropPending() external {
+        Layout storage s = FRStorage.load();
+        Core memory c = s.core;
+        for (uint256 m; m < FR.MAX_SLOTS; ++m) {
+            if ((c.activeMask >> m) & 1 != 0) _dropPending(s, s.mk[m], c);
+        }
+    }
+
+    /// @notice One-way configuration lock (see ForesightReactive.lockConfig).
+    function lockConfig() external {
+        Layout storage s = FRStorage.load();
+        s.configLocked = true;
+        emit I.ConfigLocked(keccak256(abi.encode(s.tp)), keccak256(abi.encode(s.params)), keccak256(abi.encode(s.W)));
     }
 
     /// @dev LabelDropped(RESET) for every commitment that has not matured, then the whole ring is marked empty.
@@ -246,7 +283,9 @@ library ForesightAdmin {
     /* ------------------------------------------------------------------------------------------------------------ */
 
     function setTierParams(I.TierParams calldata tp) external {
-        _setTiers(FRStorage.load(), tp);
+        Layout storage s = FRStorage.load();
+        if (s.configLocked) revert I.ConfigIsLocked();
+        _setTiers(s, tp);
     }
 
     function _setTiers(Layout storage s, I.TierParams memory tp) private {
@@ -266,6 +305,7 @@ library ForesightAdmin {
     /// @notice New hyperparameters. A new H or leak changes the meaning of the ring and the state: the slots reset.
     function setModelParams(I.ModelParams calldata mp) external {
         Layout storage s = FRStorage.load();
+        if (s.configLocked) revert I.ConfigIsLocked();
         Core memory c = s.core;
         bool reset = mp.H != c.H || mp.leakShift != c.leakShift;
         _setModel(s, mp);

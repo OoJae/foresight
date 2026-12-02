@@ -17,14 +17,14 @@ This document covers the package `src/reactive/` and its tests in `test/reactive
 
 | File | Role | Runtime size |
 |---|---|---|
-| `ForesightReactive.sol` | `AbstractReactive`. Contains `react()`: it routes, deduplicates, and runs the handler through a self-call wrapped in try/catch. Also holds publish, ack and RR poke, owner wrappers and views | 22,925 B |
+| `ForesightReactive.sol` | `AbstractReactive`. Contains `react()`: it routes, deduplicates, and runs the handler through a self-call wrapped in try/catch. Also holds publish, ack and RR poke, owner wrappers and views | 23,362 B |
 | `IForesightReactive.sol` | Types, events, errors (the ABI) | — |
 | `ForesightDefaults.sol` | The documented default deployment (research S0.1 values) | internal |
-| `lib/ForesightTick.sol` | The tick: features, steps, predictions, commits, maturation, NLMS. `ForesightScore` compiles into it | 18,418 B |
+| `lib/ForesightTick.sol` | The tick: features, steps, predictions, commits, maturation, NLMS. `ForesightScore` compiles into it | 18,580 B |
 | `lib/ForesightScore.sol` | Exact losses, ACI, coverage, loss blocks, e-process lanes and tiers. Its functions are internal and compile into ForesightTick | — |
 | `lib/Mirror.sol` | The event path: Morpho and Aave decoding, the mirror, the self-influence guard, the per-event reservoir step | 4,761 B |
-| `lib/ForesightAdmin.sol` | Configuration, subscriptions, pause and resume | 21,366 B |
-| `lib/ForesightState.sol` | `initState`, `resyncMirror`, `freezeTwin`, `setKind` | 3,920 B |
+| `lib/ForesightAdmin.sol` | Configuration, subscriptions, pause and resume, `lockConfig`, the board rebase at resets | 22,468 B |
+| `lib/ForesightState.sol` | `initState`, `resyncMirror`, `freezeTwin`, `setKind` | 4,156 B |
 | `lib/ForesightViews.sol` | Read models (`scores`, `slotState`, `tier`, `predictNow`) | 5,064 B |
 | `lib/BrainCall.sol` | Lean DELEGATECALLs into ForesightBrain (same selectors and bits, no generic ABI encoder) | internal |
 | `lib/FRStorage.sol` | Constants, structs and the ERC-7201 namespaced layout | internal |
@@ -33,7 +33,7 @@ This document covers the package `src/reactive/` and its tests in `test/reactive
 | `../brain/ForesightBrain.sol` | The generated numerics library (brain package) | 11,330 B |
 
 `test/reactive/Sizes.t.sol` checks that every artifact is under 24,576 bytes; the largest is ForesightReactive at
-22,925 B. The size test has already caught one regression: a one-line change in `setFlags` made the via-IR optimizer
+23,362 B (1,214 B of headroom after the 2026-12 review's `lockConfig`, `resetPublish` and `configLocked`). The size test has already caught one regression: a one-line change in `setFlags` made the via-IR optimizer
 inline differently and pushed ForesightAdmin from 23.9 KB to 25.2 KB, which is why ForesightState was split out.
 The contract and its linked libraries share one storage layout at
 `keccak256(abi.encode(uint256(keccak256("foresight.reactive.v1")) - 1)) & ~0xff`. The libraries are called by
@@ -160,16 +160,18 @@ with identical weights, losses, e-process and θ.
 - f10 = max over the other markets of f3.
 - EWMA update: m ← m + rshift(x − m, k), saturated to int24.
 - Aave u = liquidityRate / (variableBorrowRate·(1 − RF)), Q24, with RF set by `setAave` (1500 bps).
-- **These are the normative on-chain definitions.** The TypeScript twin must follow them bit for bit. Two differ in form
-  from the research float twin:
-  - nb and ns are summed per event over the prior tsa, rather than divided by the tick-close tsa;
-  - the EWMAs are Q20.
+- **These are the normative on-chain definitions.** The TypeScript twin must follow them bit for bit. The research
+  float twin now follows them too (2026-12 review: nb and ns are summed per event over the prior tsa there as well, and
+  Aave updates are merged with Morpho events in (block, logIndex) order); it still differs in number format only (float
+  instead of Q20 EWMAs).
 
 **Predictors.**
 - **model:** W·z + θ_M.
 - **CP\*:** u_T + θ_C.
 - **LIN:** V·[f;1] + θ_L.
-- **FROZEN:** F·z + θ_F, where F is the head at `freezeTwin`.
+- **FROZEN:** F·z + θ_F, where F is the head at `freezeTwin` and θ_F starts there from the model's θ_M (the
+  end-of-warm-up model, θ included, as in the research protocol). `freezeTwin` also drops every unmatured commitment
+  (RESET), so no FROZEN label committed before the freeze is scored with the frozen head.
   - FROZEN never trains, so its commitment is θ_F(T) in the ring. F·z_T is evaluated when the label matures, from the
     committed z_T. This gives identical numbers and keeps F out of hop A.
 - Every commitment is clamped to [0, 1] and stored as Q15.
@@ -249,7 +251,8 @@ min(maxTtl = 900, 8 × the measured tick), measured in seconds on the Reactive c
 - **Status:** every 30 ticks while CLOSED, and on the first tick.
 - **Tier change, and windDown on a downgrade.** A downgrade to CLOSED re-sends the last q90 with WIND_DOWN for the rest
   of its TTL ("no snap-back").
-- **Resend** after a timeout.
+- **Resend** after a timeout. It keeps what the lost publish was: material stays material, and a windDown is resent as
+  a windDown with the last q90s for the rest of their TTL (`P_WIND_SENT` marks a windDown in flight).
 
 The flags are the kind in bits 3–4, GATE_OPEN (tier ≥ CALIBRATED), PREPOSITION (EARNED), WIND_DOWN and KEEPER. At most
 one publish is in flight; triggers that find one wait in `pending`.
@@ -263,7 +266,11 @@ one publish is in flight; triggers that find one wait in `pending`.
 **Timeout.** At each tick, once sentAt + `timeoutBlocks` (20 on Lasna, 40 on mainnet) has passed:
 - the publish is resent under a new epoch;
 - after the third consecutive timeout, `PublishStalled` is emitted and the contract backs off 2^k ticks, k = min(3,
-  timeouts − 2).
+  timeouts − 2);
+- `timeouts` saturates at 255, so an outage of any length never reverts the tick (before the 2026-12 review the 256th
+  timeout overflowed and every later tick rolled back);
+- the owner's `resetPublish()` gives up the publish in flight as a timeout would, without counting, and clears
+  `timeouts` and the backoff (`PublishReset`).
 
 **RR poke** (spec 5.4). A Stored or Clamped ack of a material publish (a ≥ 2 pp change, a tier change or windDown) runs
 three steps:
@@ -437,25 +444,27 @@ reductions came from:
 | Function | Effect |
 |---|---|
 | `setSlot(i, cfg)` | configures a market and subscribes its 5 Morpho topics (6 with accrue); resets all slots |
-| `resetSlots()` | drops pending labels (RESET), clears x, the ring, uHist, flows and cursors; the next tick initialises. Used at tape changes |
+| `resetSlots()` | drops pending labels (RESET), clears x, the ring, uHist, flows and cursors; the next tick initialises. Used at tape changes. Every scoreboard's gap marker is cleared and a running integrity hold keeps only its remainder, re-anchored on the next (init) tick, so a gap in one tape never drops labels of the next |
 | `setClock(CRON\|TAPE, chain, emitter, topic)` | sets the clock |
 | `setStore(chain, store, gas, timeout, maxTtl)` | sets the store and its ForecastAck subscription |
 | `setAave(chain, emitter, reserve, rfBps)` | sets the Aave feed |
-| `setTierParams(tp)`, `setModelParams(mp)` | a new H or leak shift resets the slots |
+| `setTierParams(tp)`, `setModelParams(mp)` | a new H or leak shift resets the slots. Revert `ConfigIsLocked` after `lockConfig` |
+| `lockConfig()` | one-way: `setTierParams`, `setModelParams` and `initState` revert from now on; emits `ConfigLocked(tierParamsHash, modelParamsHash, weightsHash)` |
+| `resetPublish()` | gives up the publish in flight (as a timeout, not counted), clears `timeouts` and the backoff; the next tick resends |
 | `setFlags(SPLIT\|SYNTH_INDEX\|KEEPER\|FREEZE_BIAS)` | SPLIT (un)subscribes TickContinue and resets |
 | `setKind(kind, reset)` | switches the scoreboard |
 | `setRR(rr, chain, vault, allocator)`, `acceptRrOwnership()` | wire the owned team RR |
 | `rrCall(data, value)` | curator-equivalent pass-through to the owned RR |
-| `initState(expectedHash, st)` | reverts unless keccak256(abi.encode(st)) matches; installs W, F, V, the mirrors, θ and Aave u, and resets the slots |
+| `initState(expectedHash, st)` | reverts unless keccak256(abi.encode(st)) matches (and before `lockConfig`); installs W, F, V, the mirrors, θ and Aave u, and resets the slots |
 | `resyncMirror(i, tsa, tba)` | ops repair; emits `MirrorDrift` |
-| `freezeTwin()` | F := W; both biases frozen from then on |
+| `freezeTwin()` | F := W, θ_F := θ_M per market, every unmatured commitment dropped (RESET); both biases frozen from then on |
 | `pause()` / `resume()` | remove or restore every subscription |
 | `coverDebt()` | anyone may call |
 | `withdrawNative(to, amount)` | sends native funds from the contract |
 | `transferOwnership` / `acceptOwnership` | two-step ownership |
 
 **Views:** `weights()`, `weightsHash()`, `seed()`, `core()`, `pub()`, `tier()`, `scores()`, `slotState(i)`,
-`predictNow(i)`, `ring(i, r)`, `config()`, `aave()`, `filters()`.
+`predictNow(i)`, `ring(i, r)`, `config()`, `aave()`, `filters()`, `configLocked()`.
 
 ## 13. Tests
 

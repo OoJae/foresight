@@ -156,6 +156,26 @@ library TapeFormat {
         return keccak256(abi.encode(prev, chainId, txHash, logIndex, topics, data));
     }
 
+    /// @notice The schedule chain step over one tick (tick 0 at the open included): keccak256(abi.encode(prev, 1,
+    /// tickNo, tapeTime, truth)). Binds the TapeTick truth the reactive side adopts as u_T, and the tick's time.
+    function chainTick(bytes32 prev, uint64 tickNo, uint64 tapeTime, uint256[] calldata truth)
+        internal
+        pure
+        returns (bytes32)
+    {
+        return keccak256(abi.encode(prev, uint8(1), tickNo, tapeTime, truth));
+    }
+
+    /// @notice The schedule chain step over one frame header: keccak256(abi.encode(prev, 2, seq, srcBlock, tapeTime,
+    /// srcTxHash)). Binds when each transaction is replayed relative to the ticks (its tick window).
+    function chainFrame(bytes32 prev, uint64 seq, uint64 srcBlock, uint64 tapeTime, bytes32 srcTxHash)
+        internal
+        pure
+        returns (bytes32)
+    {
+        return keccak256(abi.encode(prev, uint8(2), seq, srcBlock, tapeTime, srcTxHash));
+    }
+
     /// @notice Order in which the four triplets receive a frame's actions: a permutation of (0, 1, 2, 3) chosen by
     /// `uint256(seed) % 24` through the Lehmer code, packed one byte per position (position k at byte k).
     function tripletOrder(bytes32 seed) internal pure returns (uint256 packed) {

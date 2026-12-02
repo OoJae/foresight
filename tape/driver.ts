@@ -30,7 +30,7 @@ import {
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
-import { mergeItems, readEncoded, type EncodedTape, type Item } from "./encode_frames.ts";
+import { mergeItems, readEncoded, scheduleHash, type EncodedTape, type Item } from "./encode_frames.ts";
 import { FRAME_ABI, OPEN_ABI, TICK_ABI, isMain, type Frame, type Tick } from "./tapelib.ts";
 
 /* ---------------------------------------------------------------- TapeDriver ABI (the parts the driver uses) */
@@ -43,6 +43,8 @@ export const TAPE_DRIVER_ABI = [
   view("tapeId", "bytes32"),
   view("tapeHash", "bytes32"),
   view("runningHash", "bytes32"),
+  view("scheduleHash", "bytes32"),
+  view("expectedScheduleHash", "bytes32"),
   view("nextSeq", "uint64"),
   view("nextTickNo", "uint64"),
   view("openedAt", "uint64"),
@@ -70,6 +72,13 @@ export const TAPE_DRIVER_ABI = [
   { type: "function", name: "closeTape", stateMutability: "nonpayable", inputs: [], outputs: [] },
   {
     type: "function",
+    name: "setExpectedSchedule",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "h", type: "bytes32" }],
+    outputs: [],
+  },
+  {
+    type: "function",
     name: "shiftClock",
     stateMutability: "nonpayable",
     inputs: [{ name: "seconds_", type: "uint64" }],
@@ -85,6 +94,15 @@ export const TAPE_DRIVER_ABI = [
       { name: "frames", type: "uint64", indexed: false },
       { name: "logs", type: "uint64", indexed: false },
       { name: "ticks", type: "uint64", indexed: false },
+    ],
+  },
+  {
+    type: "event",
+    name: "TapeAttested",
+    inputs: [
+      { name: "tapeId", type: "bytes32", indexed: true },
+      { name: "scheduleHash", type: "bytes32", indexed: false },
+      { name: "scheduleMatches", type: "bool", indexed: false },
     ],
   },
 ] as const;
@@ -133,7 +151,7 @@ export interface DriverResult {
   applied: number;
   transactions: Hex[];
   done: boolean;
-  closed?: { hashMatches: boolean; runningHash: Hex };
+  closed?: { hashMatches: boolean; runningHash: Hex; scheduleMatches?: boolean; scheduleHash?: Hex };
   state: ChainState;
 }
 
@@ -223,7 +241,11 @@ export async function runDriver(opts: DriverOptions): Promise<DriverResult> {
   const wc = createWalletClient({ account, chain, transport, pollingInterval }) as WalletClient;
   const sender = typeof account === "string" ? account : account.address;
 
-  const send = async (functionName: "openTape" | "advance" | "closeTape" | "shiftClock", args: unknown[], gas?: bigint) => {
+  const send = async (
+    functionName: "openTape" | "advance" | "closeTape" | "shiftClock" | "setExpectedSchedule",
+    args: unknown[],
+    gas?: bigint,
+  ) => {
     const hash = await wc.writeContract({
       address: opts.driver,
       abi: TAPE_DRIVER_ABI,
@@ -244,6 +266,12 @@ export async function runDriver(opts: DriverOptions): Promise<DriverResult> {
       return { applied: 0, transactions: [], done: true, state };
     }
     if (!opts.open) throw new Error("no tape is open on the driver (pass --open)");
+    // The schedule hash (truth + frame timing) this tape must reproduce; the same value is committed in PreRegistry
+    // next to the tape hash. TapeAttested reports the comparison at close.
+    const expected = scheduleHash(tape);
+    log(`expected schedule hash ${expected}`);
+    const set = await send("setExpectedSchedule", [expected]);
+    if (set.receipt.status !== "success") throw new Error(`setExpectedSchedule reverted (${set.receipt.transactionHash})`);
     log(`opening ${tape.open.label}`);
     const { receipt } = await send("openTape", [tape.open], 20_000_000n);
     if (receipt.status !== "success") throw new Error(`openTape reverted (${receipt.transactionHash})`);
@@ -332,7 +360,13 @@ export async function runDriver(opts: DriverOptions): Promise<DriverResult> {
     const ev = parseEventLogs({ abi: TAPE_DRIVER_ABI, logs: receipt.logs, eventName: "TapeClosed" })[0];
     if (ev) {
       closed = { hashMatches: ev.args.hashMatches, runningHash: ev.args.runningHash };
-      log(`closed: running hash ${ev.args.runningHash} ${ev.args.hashMatches ? "matches" : "DOES NOT match"} the committed tape hash`);
+      log(`closed: running hash ${ev.args.runningHash} ${ev.args.hashMatches ? "matches" : "DOES NOT match"} the committed tape hash (logs)`);
+    }
+    const at = parseEventLogs({ abi: TAPE_DRIVER_ABI, logs: receipt.logs, eventName: "TapeAttested" })[0];
+    if (at && closed) {
+      closed.scheduleMatches = at.args.scheduleMatches;
+      closed.scheduleHash = at.args.scheduleHash;
+      log(`closed: schedule hash ${at.args.scheduleHash} ${at.args.scheduleMatches ? "matches" : "DOES NOT match"} the expected one (truth and timing)`);
     }
   }
   state = await readState(pc, opts.driver);

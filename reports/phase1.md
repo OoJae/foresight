@@ -5,16 +5,23 @@ list. Everything here ran locally: Foundry 1.8.3 (solc 0.8.35 resolved for ^0.8.
 (vitest 5.1.2), Python 3.12. **No deployment, transaction or key was used.** Raw logs: `reports/tmp/` (git-ignored;
 regenerate with `make phase1`).
 
+> **Updated after the 2026-12-02 review** ([`docs/reviews/2026-12-review.md`](../docs/reviews/2026-12-review.md)):
+> 21 findings received. 11 are fixed in code with regression tests (R1, R2, R4, R7–R11, R13, R14, R20), 2 in
+> configuration or text (R15, R19), and 6 by correcting false claims (R3 with ops alerts, R5, R6, R16, R17, R21).
+> Deferred in whole or in part, with reasons in the review: the FR-level twin (R12), deployment (R18), the
+> pre-registration choices on gate timing and the v2 config (R17, R11), the key hand-over script (R6) and an RR spend
+> breaker (R3). Every count, gas figure and size below is from the rerun after the fixes.
+
 ## 1. Exact results
 
 | Command | Result |
 |---|---|
 | `forge build` (default profile, every package, scripts included) | compiles; warnings only (lints, and initcode-size notes on test and script contracts, which are never deployed) |
-| `forge test` (default profile, every package; fuzz 512 runs) | **326 passed, 0 failed, 0 skipped**, 36 suites, 26 s wall |
-| `FOUNDRY_FUZZ_RUNS=4096 forge test --match-test testFuzz` (CI depth) | **32 passed, 0 failed**, 9 suites, 174 s (section 3) |
-| `npx vitest run` | **43 passed, 0 failed**, 3 files (tape encoder and driver incl. the anvil end-to-end, brain twin/generator) |
-| `cd research && .venv/bin/python -m unittest discover -s tests` | **24 passed, 0 failed** |
-| `make reproduce` (full KelpDAO day) | passes; 13,107,253,685 Foundry gas, about 45 s; `reports/reproduce.json` |
+| `forge test` (default profile, every package; fuzz 512 runs) | **339 passed, 0 failed, 0 skipped**, 38 suites, 23 s wall (`make phase1`) |
+| `FOUNDRY_FUZZ_RUNS=4096 forge test --match-test testFuzz` (CI depth) | **32 passed, 0 failed**, 9 suites, 126 s (section 3) |
+| `npx vitest run` | **49 passed, 0 failed**, 4 files (tape encoder and driver incl. the anvil end-to-end, brain twin/generator, `ops/health`) |
+| `cd research && .venv/bin/python -m unittest discover -s tests` | **27 passed, 0 failed** |
+| `make reproduce` (full KelpDAO day) | passes; 13,117,735,293 Foundry gas, about 25 s; `reports/reproduce.json` (log hash and schedule hash both match) |
 | `script/verify_team_bytecode.sh` (local half) | 3/3 team contracts MATCH the submodule's standalone build, immutables masked |
 
 `forge test` by package:
@@ -22,26 +29,28 @@ regenerate with `make phase1`).
 | Package | Suites | Tests |
 |---|---|---|
 | brain (`test/brain`) | 4 | 53 |
-| reactive (`test/reactive`) | 11 | 111 |
+| reactive (`test/reactive`) | 12 | 119 |
 | vault (`test/vault`) | 7 | 71 |
-| lab (`test/lab`) | 9 | 71 |
+| lab (`test/lab`) | 10 | 76 |
 | e2e (`test/e2e`, this package) | 3 | 18 |
 | integration (`test/integration`, this package) | 2 | 2 |
-| **Total** | **36** | **326** |
+| **Total** | **38** | **339** |
 
-With vitest (43) and the research suite (24): **393 tests, all passing.**
+With vitest (49) and the research suite (27): **415 tests, all passing.** The 13 new Solidity tests are the review's
+regressions (`test/reactive/ReviewRegressions.t.sol` 8, `test/lab/LockDown.t.sol` 2, `TapeReplay.t.sol` 2,
+`PreRegistryAndToken.t.sol` 1).
 
 ## 2. Phase 1 acceptance (spec section 11)
 
 | Item | Status | Evidence |
 |---|---|---|
 | Tests green | **Met** | Section 1 |
-| 150+ tests | **Met** (393) | Section 1 |
+| 150+ tests | **Met** (415) | Section 1 |
 | 500/500 Equalize parity | **Met** | `test/vault/ForesightStrategyParity.t.sol`: the team's 500 `equalize.json` vectors, read in place, for each fail-safe reason |
 | 2k bit-exact vectors (twin ⇄ ReferenceBrain ⇄ Brain) | **Met** | 2,941 function vectors (step 698, update 692, predict 448, updateLin 404, levelFeatures 397, predictLin 302) + 416 reservoir entries, `test/brain/Differential.t.sol` and `test/ts/brain.test.ts` |
 | Invariants at 4,096 runs | **Met** (32/32 fuzz properties) | Section 3 |
-| Gas gates met | **Met** | Split hops ≤ 300k (max 298,868), every path < 760k; `test/reactive/Gas.t.sol` asserts them (section 5) |
-| Every artifact < 24,576 B | **Met** | `test/reactive/Sizes.t.sol`; largest ForesightReactive 22,925 B (section 6) |
+| Gas gates met | **Met** | Split hops ≤ 300k (max 299,036, hop A after a missing tick: 964 gas of margin), every path < 760k; `test/reactive/Gas.t.sol` asserts them (section 5) |
+| Every artifact < 24,576 B | **Met** | `test/reactive/Sizes.t.sol`; largest ForesightReactive 23,362 B (section 6) |
 | Unhappy-path end-to-end tests pass | **Met** | `test/e2e/UnhappyPaths.t.sol` 8/8 (section 4) |
 | `make reproduce` | **Met** | Section 7 |
 | Mutation score ≥ 90% | **Not done** | gambit is not installed in this environment and was not run; this item remains open |
@@ -50,7 +59,7 @@ With vitest (43) and the research suite (24): **393 tests, all passing.**
 
 Filled from `reports/tmp/fuzz4096.log` (`FOUNDRY_FUZZ_RUNS=4096 forge test --match-test testFuzz`):
 
-**32 passed, 0 failed**, 9 suites, 174 s wall (1,333 s CPU). Every property is a stateful or stateless fuzz test
+**32 passed, 0 failed**, 9 suites, 126 s wall (758 s CPU), after the review's fixes. Every property is a stateful or stateless fuzz test
 (the packages use no `invariant_*` harnesses):
 
 | Suite | Properties at 4,096 runs |
@@ -100,14 +109,17 @@ Reactive (`test/reactive/Gas.t.sol`, cold, intrinsic gas subtracted):
 
 | Path | Gas |
 |---|---|
-| Hop A max / with publish due / gate open / after a missing tick | 291,102 / 289,976 / 297,551 / 298,868 |
-| Hop B max / tier change / downgrade / first training hop B (one-time) | 288,102 / 296,255 / 89,516 / 393,973 |
-| Hop C max / open gate / windDown | 81,299 / 84,054 / 75,283 |
-| Cron100 hop A / hop B (FR-MAIN) | 266,814 / 287,012 |
-| One-hop tick M = 2 / M = 3 / BASELINE M = 3 | 405,553 / 525,424 / 236,795 |
-| Morpho event Borrow / Supply / Withdraw / Repay / Liquidate / first after a tick | 65,597 / 71,338 / 67,516 / 69,389 / 65,949 / 74,180 |
-| Aave update / unrouted log | 27,933 / 5,850 |
-| ForecastAck + synchronous RR poke / ack without poke | 92,402 / 27,007 |
+| Hop A max / with publish due / gate open / after a missing tick | 291,175 / 290,049 / 297,624 / 299,036 |
+| Hop B max / tier change / downgrade / first training hop B (one-time) | 288,174 / 296,327 / 89,588 / 394,045 |
+| Hop C max / open gate / windDown | 81,365 / 84,112 / 75,334 |
+| Cron100 hop A / hop B (FR-MAIN) | 266,887 / 287,084 |
+| One-hop tick M = 2 / M = 3 / BASELINE M = 3 | 405,619 / 525,490 / 236,849 |
+| Morpho event Borrow / Supply / Withdraw / Repay / Liquidate / first after a tick | 65,669 / 71,411 / 67,588 / 69,462 / 66,021 / 74,252 |
+| Aave update / unrouted log | 28,005 / 5,875 |
+| ForecastAck + synchronous RR poke / ack without poke | 92,499 / 27,104 |
+
+The review's fixes cost 50 to 170 gas per reactive path (dispatch and the saturating timeout check); the init tick
+after a reset reads the three scoreboards once more.
 
 Brain (`test/brain/Gas.t.sol`, library frame / warm / cold; target): step 11,673 / 12,805 / 17,291 (12k); predict
 3,166 / 4,500 / 9,047 (8k); update 16,132 / 18,135 / 22,706 (25k); predictLin 1,097; updateLin 4,725; levelFeatures
@@ -123,31 +135,34 @@ Vault (`test/vault/*Gas.t.sol`, live-parameter proxy):
 | Allocator plan with Equalize / with Foresight PREPOSITION | 291,570 / 436,111 |
 | Full rebalance with PREPOSITION through the proxy | 806,655 (limit 3,000,000) |
 
-Lab (`test/lab/LabGas.t.sol`): frame AccrueInterest + Withdraw (4 triplets, hooks) 1,052,363; Aave frame re-emitted /
-filtered 667,713 / 493,419; tick with true-ups, tracking and meter 1,195,434.
+Lab (`test/lab/LabGas.t.sol`): `openTape` 3,930,473; frame AccrueInterest + Withdraw (4 triplets, hooks) 1,057,996;
+Aave frame re-emitted / filtered 673,342 / 499,048; tick with true-ups, tracking and meter 1,201,177; frame with a probe
+request 2,200,028 (the schedule hash adds about 5.6k per frame and 5.7k per tick).
 
 End to end (this package): cold 3-id setForecast through the live-parameter proxy 182,678; FR-LAB warm-up to the tier
-change (175 ticks, every reaction through the system contract) 2.31B Foundry gas; `make reproduce` 13.1B.
+change (175 ticks, every reaction through the system contract) 2.31B Foundry gas; `make reproduce` 13.1B
+(13,117,735,293).
 
 ## 6. Sizes (runtime bytes; limit 24,576)
 
 | Contract | Bytes | Contract | Bytes |
 |---|---|---|---|
-| ForesightReactive | 22,925 | TapeDriver | 21,601 |
-| ForesightAdmin | 21,366 | ReactiveAllocator (team) | 19,053 |
-| ForesightTick | 18,418 | ForesightStrategy | 13,620 |
+| ForesightReactive | 23,362 | TapeDriver | 22,133 |
+| ForesightAdmin | 22,468 | ReactiveAllocator (team) | 19,053 |
+| ForesightTick | 18,580 | ForesightStrategy | 13,620 |
 | ForesightBrain | 11,330 | ReallocationReactive (team) | 12,234 |
 | ForecastStore | 5,492 | ExperimentMeter | 9,292 |
 | ForesightViews | 5,064 | WithdrawProbe | 4,926 |
 | Mirror | 4,761 | EqualizeUtilizationsStrategy (team) | 3,314 |
-| ForesightState | 3,920 | LabToken / PreRegistry / RevivableLock | 2,813 / 2,300 / 738 |
+| ForesightState | 4,156 | LabToken / PreRegistry / RevivableLock | 2,813 / 2,580 / 738 |
 | ReferenceBrain (never deployed) | 4,927 | OracleMock | 106 |
 
 ## 7. `make reproduce`
 
 The KelpDAO day (Ethereum blocks 24,906,625–24,913,823, 2026-04-18/19), 3,813 frames, 1,083 ticks, 5,153 logs; the
 replayed hash equals the committed tape hash `0x9657…d2fa`. Every reaction and callback ran through the real system
-contract (3,054 reactive cycles). Defaults everywhere (tier gate not relaxed). Depositor: 100 requests per vault,
+contract (3,054 reactive cycles), and the driver's schedule hash (every TapeTick truth and frame time) equals the
+encoder's `0x0418e215…1f96`. Defaults everywhere (tier gate not relaxed). Depositor: 100 requests per vault,
 19.02 tWETH of 50, by the disclosed pro-rata rule (`script/reproduce/prepare_tape.ts`; schedule hash
 `0xaeff38fa…56a9`).
 
@@ -159,13 +174,16 @@ contract (3,054 reactive cycles). Defaults everywhere (tier gate not relaxed). D
 | D FR-BASE (RR-D) | 100 / 100 | 0 | 0 | 0 | 0 | 13.42% | 16.25% | 0.295% | 920,627 / 29.80 | 46 / 20 |
 
 - Verdict (pre-registered rule, `ExperimentMeter.verdict`): **B does not win**; rival D (0 stuck minutes, 13.42% idle).
+  This outcome is structural (review R17, R21): FR-LAB's default gate cannot open before tick 412 on a fresh board
+  (`test_gate_defaultEvidenceFloor_firstOpensAtTick412`), D has no gate, and the arms are not idle-matched.
 - FR-LAB: 73 publishes, 73 acks, 2 pokes, 11 skipped (all MIN_GAP: RR-B had just run on its own triggers), 0 timeouts; 4 tier changes, first
   CALIBRATED at tick 503 (23:13 UTC, after the crunch), CLOSED (MISCALIBRATED) at the end. 3,213 labels scored on
   chain: coverage 88.51%, loss ratios model/CP\* 0.6788, model/LIN 0.9958, model/FROZEN 0.6922 (cold start, one tape,
   no CI: not a claim; the research twin, warm-started on July, reports KelpDAO model/CP\* 0.912 [0.686, 1.242]).
 - FR-BASE: 288 publishes, 3 pokes, 38 skipped (all MIN_GAP).
 - FR-LAB `weightsHash` at the end: `0xdbf66334e6a149f4fe2817df93cf23c58088fb20bf6f35fb2b6cd46d537d2f97` (seed
-  `0xd93b84d7e0409e195f45475d3cd2a3b502678c54dfcb830de161978bb09b1832`). Three runs gave identical numbers and hash.
+  `0xd93b84d7e0409e195f45475d3cd2a3b502678c54dfcb830de161978bb09b1832`). Three runs gave identical numbers and hash,
+  and so did the two runs after the review's fixes (none of them changes the tick's arithmetic).
 - The onset slice (`REPRODUCE_WINDOW=onset`: 56 ticks, 561 frames, 13 requests) and the synthetic fixture (the default
   for a plain `forge test`, 2.2B gas, 9.5 s) also replay end to end.
 
@@ -216,7 +234,12 @@ from `broadcast/`, so no record there looks like a deployment.
   persistence initialisation and seed to reconcile them before any claim.
 - The depositor schedule is a stand-in; research must produce the pre-registered most-exposed-vault schedule.
 - C2's static floor (1,100 bps) and D's (a, b) are the research sketch's values, not the bench-tuned ones.
-- PREREG DECIDE-1..4 (research) are open and change FR's defaults and gate.
+- PREREG DECIDE-1..6 (research) are open and change FR's defaults and gate. DECIDE-5 (FR-LAB's gate cannot open
+  before tick 412 on KelpDAO) and DECIDE-6 (the v2 research rerun, with the chain's reservoir and features, tunes H = 8,
+  s = 1) are pre-registration blockers from the review; `research/results/v2/` has the rerun.
+- Review items deferred (docs/reviews/2026-12-review.md): the FR-level bit-exact twin (R12), the key hand-over script
+  before the official window (R6), an RR spend breaker and a scheduler for `ops/health.ts` (R3), every on-chain item
+  (R18).
 
 ## 10. Edits outside this package
 

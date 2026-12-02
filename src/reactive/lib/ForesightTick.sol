@@ -493,6 +493,14 @@ library ForesightTick {
         c.lastTick = uint32(T);
         c.lastTickTs = uint32(block.timestamp);
         Pack.storeCore(s.core, c);
+        // A reset left every integrity hold as the number of ticks it still has to run (ForesightAdmin._rebaseBoards):
+        // re-anchor it on this tick's number, which may restart at 0 (a new tape) or continue (a mid-tape reset).
+        if (T != 0) {
+            for (uint256 k; k < FR.N_KINDS; ++k) {
+                uint256 hold = s.boards[k].b.holdUntil;
+                if (hold != 0) s.boards[k].b.holdUntil = uint40(T + hold);
+            }
+        }
     }
 
     /// @dev Split mode: hop B of the previous tick never ran, and hop A is about to reuse its ring slot.

@@ -83,10 +83,27 @@ required because the adapter enforces it (`IrmMismatch`). Clone market `m = trip
 
 `LabToken` checks its allowlist on **both ends of every balance movement**, mints included. The allowlist holds
 Morpho, the four vaults and their adapters, the TapeDriver, the WithdrawProbe and the owner. Nobody else can hold a
-lab token, so nobody else can supply to, borrow from or flash-loan a clone market (a flash loan transfers to the
-caller, which reverts), and nobody can spam the team's RCs with clone Borrow/Repay events. Approvals are
-unrestricted, because an approval moves nothing. Tested in `test_labTokens_onlyLabAddressesCanHoldThem` and the
-`LabTokenTest` suite.
+lab token, so nobody else can supply to, borrow from, repay or flash-loan a clone market (a flash loan transfers to
+the caller, which reverts), deposit into a vault (even 0 assets: the transfer's sender is not allowlisted), or emit
+clone Borrow/Repay events for the team's RCs. Approvals are unrestricted, because an approval moves nothing. Tested in
+`test_labTokens_onlyLabAddressesCanHoldThem` and the `LabTokenTest` suite.
+
+What the allowlist does **not** stop (review 2026-12, `test/lab/LockDown.t.sol`):
+
+- **Zero-asset vault exits.** `vault.withdraw(0, address(vault), anyone)` moves nothing (`_move(vault, vault, 0)` has
+  an allowlisted address at both ends), burns no share and passes VaultV2's gates, yet emits the vault's `Withdraw`
+  event. Every arm's team RR subscribes to it and pays one reaction per event before dropping it as below
+  `minFlowAssets`; about 0.011 lREACT each at 100 gwei. An outsider looping it can put RR-AC, RR-B or RR-D in debt,
+  which stops that RR's acks and cron and halts its vault's scheduler. No gate of VaultV2 or of the token can block it
+  (the receiver can be the vault itself and a zero-share owner passes a zero-allowance check). Handling: each RR is
+  funded with 15 lREACT (`deploy/lab.json`), `ops/health.ts` alerts on burn spikes, low runway and debt, and the
+  runbooks are `RevivableLock.revive{value}()` (RR-AC) and `depositTo` + `coverDebt()` / `fr.rrCall(resume)` (RR-B,
+  RR-D).
+- **`forceDeallocate` is permissionless** in VaultV2. With the default penalty of 0 its trailing `withdraw(0, …)` needs
+  no share, so anyone could have moved any arm's funds from any clone market into idle. Every lab vault therefore sets
+  `forceDeallocatePenalty(adapter) = 2%` (VaultV2's maximum; `LabDeploy._wireVault`, the lab fixture): any non-zero
+  penalty rounds up to at least 1 wei, which an outsider has no shares to pay, so the call reverts
+  (`test_forceDeallocate_byAnOutsider_revertsOnEveryArm`). The lab itself never force-deallocates.
 
 ## 4. Tape format and encoding
 
@@ -302,13 +319,13 @@ not the vault's position in it, bounds every exit. This is the hazard of §2, me
 
 | Actor | Can | Cannot |
 |---|---|---|
-| TapeDriver owner (operator) | open, advance and close tapes, in order; shift the pacing clock forward; set triplets and hooks between tapes | re-apply or skip a frame or tick; replay a frame early when pacing is on; alter a log (any change breaks the committed hash); touch vault funds |
+| TapeDriver owner (operator) | open, advance and close tapes, in order; shift the pacing clock forward; set triplets and hooks between tapes; supply each TapeTick's truth and each frame's time and source block | re-apply or skip a frame or tick; replay a frame early when pacing is on; alter a log (breaks the tape hash: `TapeClosed.hashMatches`); alter a truth or re-time a frame (breaks the schedule hash: `TapeAttested.scheduleMatches`, against the value set with `setExpectedSchedule` before the open and committed in PreRegistry); touch vault funds |
 | TapeDriver | act as the exogenous lender and borrower on the clones; mint lab tokens | touch any vault position; act outside the 12 clone markets (they are fixed per tape) |
 | WithdrawProbe owner | fund the vaults; append to the schedule before the seal | change the schedule after the seal; trigger attempts (only the driver can) |
 | ExperimentMeter | — | be written by anyone but the driver (checkpoints) and the probe (outcomes) |
 | RevivableLock | `revive()` for anyone: pause then resume RR-AC with the caller's value | anything else: no other function, no fallback, no receive |
-| PreRegistry owner | append commitments; commit a future block | edit or remove a commitment; commit a block that is already mined |
-| Anyone | call `revive()`; reveal a committed seed within 256 blocks of its block | hold lab tokens, so they cannot supply, borrow or flash-loan on the clones or spam the team's RCs |
+| PreRegistry owner | append commitments; commit a future block | edit or remove a commitment; commit a block that is already mined; commit a second seed block (exactly one `SEED_BLOCK` commitment, so no choosing among several revealed seeds: `test_seedBlock_isCommittedOnce_noSecondCandidate`) |
+| Anyone | call `revive()`; reveal a committed seed within 256 blocks of its block; emit a vault `Withdraw` with a zero-asset withdraw (each a paid reaction of that vault's RR: see 3.2) | hold lab tokens, so they cannot supply, borrow, repay or flash-loan on the clones or deposit; `forceDeallocate` an arm's funds (2% penalty, no shares to pay it) |
 
 ## 8. Failure modes
 
@@ -398,9 +415,18 @@ For RR-AC: configure it, then call `rr.transferOwnership(<lock address computed 
   snapshot.
 - **D-L8.** `RevivableLock` accepts the ownership in its constructor. Its only function is `revive()`.
 - **D-L9.** The seed block is committed only while it is still in the future, and anyone can reveal the seed within
-  256 blocks.
+  256 blocks. There is exactly one seed-block commitment (a second one reverts, and the kind cannot be used with a
+  plain `commit`), so the operator cannot commit several future blocks and keep the seed it likes; `seedBlock()` returns
+  the official one. If nobody reveals it in time, the seed is still keccak256(abi.encode(blockhash(X))), checkable
+  off-chain.
 - **D-L10.** The meter values positions at Morpho's stored totals and credits yield at the tape's realized supply
   returns. Clone IRM rates, which are an artifact of the replay, never enter the score.
+- **D-L11 (review 2026-12).** The tape hash binds the logs only. The TapeTick truth (which FR-LAB adopts as u_T, hence
+  labels, CP\*, scores and the tier) and every frame's time and block are operator inputs, so the driver keeps a second
+  chain, the **schedule hash** (`TapeFormat.chainTick` over truth0 and every tick, `chainFrame` over every frame header,
+  in replay order). The encoder computes it (`encoded.meta.json` `scheduleHash`, `tape/encode_frames.ts scheduleHash`);
+  it is committed in PreRegistry next to the tape hash and set with `setExpectedSchedule` before the open; `closeTape`
+  emits `TapeAttested(tapeId, scheduleHash, scheduleMatches)` next to `TapeClosed`. `test_scheduleHash_*`.
 
 ## 13. Limits
 

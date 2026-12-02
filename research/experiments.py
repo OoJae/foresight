@@ -56,12 +56,12 @@ def tape_features(name: str) -> TapeFeatures:
     sha = json.load(open(man_p))["sha256"]
     if os.path.exists(p):
         obj = pickle.load(open(p, "rb"))
-        if obj.get("sha") == sha:
+        if obj.get("sha") == sha and obj.get("v") == Mdl.FEATURES_VERSION:
             return obj["tf"]
     t = load_tape(name)
     ticks, info = build_stream(t)
     tf = features(name, t.ids, ticks, info["u0"], info["aave_u0"])
-    pickle.dump({"sha": sha, "tf": tf}, open(p, "wb"))
+    pickle.dump({"sha": sha, "v": Mdl.FEATURES_VERSION, "tf": tf}, open(p, "wb"))
     return tf
 
 
@@ -279,7 +279,8 @@ def reservoir_states(tfs: list[TapeFeatures], res: Reservoir, scaler: FeatureSca
         if tf.name.startswith("bank-v0/"):  # cheap to recompute; 702 files per run would bloat the cache
             out.append(run_reservoir(tf, res, scaler, s))
             continue
-        p = os.path.join(CACHE, f"X_{tag}_{res.seed[2:10]}_s{s}_{tf.name.replace('/', '_')}.npy")
+        v = f"r{Mdl.RESERVOIR_VERSION}f{Mdl.FEATURES_VERSION}"
+        p = os.path.join(CACHE, f"X_{tag}_{v}_{res.seed[2:10]}_s{s}_{tf.name.replace('/', '_')}.npy")
         if os.path.exists(p):
             out.append(np.load(p))
             continue

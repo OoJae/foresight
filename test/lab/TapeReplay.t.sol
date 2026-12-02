@@ -154,6 +154,77 @@ contract TapeReplayTest is LabFixture {
         driver.closeTape();
     }
 
+    /* ------------------------------------------------------------------------------------------ schedule hash */
+
+    /// @dev The schedule hash of the synthetic fixture, as tape/encode_frames.ts `scheduleHash` computes it
+    /// (tape/encode_frames.test.ts pins the same value): the TS encoder and the Solidity driver agree.
+    bytes32 internal constant FIXTURE_SCHEDULE_HASH = 0xc4bd9e0e733bb583a340f6805f336a1e06cf361c436908136880f46c7bedaf9c;
+
+    /// The schedule chain in Solidity, in the driver's merge order: truth0, then frames and ticks by tape time (a tick
+    /// after every frame at or before its time).
+    function _scheduleOf(Tape memory t) internal pure returns (bytes32 h) {
+        h = keccak256(abi.encode(bytes32(0), uint8(1), uint64(0), t.open.fromTime, t.open.truth0.truth));
+        uint256 i;
+        uint256 k;
+        while (i < t.frames.length || k < t.ticks.length) {
+            if (k < t.ticks.length && (i == t.frames.length || t.ticks[k].tapeTime < t.frames[i].tapeTime)) {
+                Tick memory tk = t.ticks[k++];
+                h = keccak256(abi.encode(h, uint8(1), tk.tickNo, tk.tapeTime, tk.truth));
+            } else {
+                Frame memory f = t.frames[i++];
+                h = keccak256(abi.encode(h, uint8(2), f.seq, f.srcBlock, f.tapeTime, f.srcTxHash));
+            }
+        }
+    }
+
+    /// Review finding: the committed tape hash bound only log content, while the TapeTick truth (adopted by FR-LAB as
+    /// u_T: labels, CP*, scores, tier) and the frame timing were owner-supplied and unhashed. The schedule hash binds
+    /// both and is attested at close against the value set before the open.
+    function test_scheduleHash_bindsTruthAndTiming_andIsAttestedAtClose() public {
+        Tape memory t = _loadTape();
+        bytes32 expected = _scheduleOf(t);
+        assertEq(expected, FIXTURE_SCHEDULE_HASH, "Solidity chain = TS encoder (scheduleHash)");
+
+        vm.prank(stranger);
+        vm.expectRevert(TapeDriver.Unauthorized.selector);
+        driver.setExpectedSchedule(expected);
+        vm.prank(operator);
+        driver.setExpectedSchedule(expected);
+
+        _open(t, F.FLAGS_DEFAULT);
+        vm.prank(operator);
+        vm.expectRevert(TapeDriver.TapeIsOpen.selector);
+        driver.setExpectedSchedule(bytes32(0));
+        _play(t, Cursor(0, 0), END);
+        assertEq(driver.scheduleHash(), expected, "driver chain = committed schedule");
+
+        vm.expectEmit(address(driver));
+        emit TapeDriver.TapeAttested(t.open.tapeId, expected, true);
+        vm.prank(operator);
+        driver.closeTape();
+        assertEq(driver.expectedScheduleHash(), bytes32(0), "cleared at close");
+    }
+
+    /// One wei of edited truth at one tick still replays every committed log (`hashMatches` stays true: the old check
+    /// could not see it), but the schedule hash no longer matches.
+    function test_scheduleHash_editedTruth_isCaughtAtClose() public {
+        Tape memory t = _loadTape();
+        bytes32 expected = _scheduleOf(t);
+        vm.prank(operator);
+        driver.setExpectedSchedule(expected);
+        t.ticks[10].truth[2] += uint256(1) << 128; // M1 supply + 1 wei at tick 11
+
+        _open(t, F.FLAGS_DEFAULT);
+        _play(t, Cursor(0, 0), END);
+        assertEq(driver.runningHash(), t.open.tapeHash, "the log hash cannot see a truth edit");
+        assertTrue(driver.scheduleHash() != expected);
+
+        vm.expectEmit(address(driver));
+        emit TapeDriver.TapeAttested(t.open.tapeId, driver.scheduleHash(), false);
+        vm.prank(operator);
+        driver.closeTape();
+    }
+
     /* ------------------------------------------------------------------------------------------ null vault */
 
     /// @dev Rebalancing off and no depositor: every clone market tracks mainnet utilization within 1 bp at every

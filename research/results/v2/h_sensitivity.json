@@ -1,0 +1,62 @@
+{
+ "8": {
+  "july-train": {
+   "esn/cp": 1.192,
+   "esn/lin": 1.014,
+   "esn/frz": NaN,
+   "cov_esn": 0.899
+  },
+  "july-holdout": {
+   "esn/cp": 1.226,
+   "esn/lin": 1.227,
+   "esn/frz": 0.824,
+   "cov_esn": 0.901
+  },
+  "kelpdao": {
+   "esn/cp": 0.919,
+   "esn/lin": 0.953,
+   "esn/frz": 0.643,
+   "cov_esn": 0.896
+  }
+ },
+ "12": {
+  "july-train": {
+   "esn/cp": 1.101,
+   "esn/lin": 0.975,
+   "esn/frz": NaN,
+   "cov_esn": 0.898
+  },
+  "july-holdout": {
+   "esn/cp": 1.147,
+   "esn/lin": 1.107,
+   "esn/frz": 0.99,
+   "cov_esn": 0.901
+  },
+  "kelpdao": {
+   "esn/cp": 0.826,
+   "esn/lin": 0.921,
+   "esn/frz": 0.732,
+   "cov_esn": 0.894
+  }
+ },
+ "16": {
+  "july-train": {
+   "esn/cp": 1.044,
+   "esn/lin": 0.976,
+   "esn/frz": NaN,
+   "cov_esn": 0.897
+  },
+  "july-holdout": {
+   "esn/cp": 1.105,
+   "esn/lin": 1.042,
+   "esn/frz": 0.944,
+   "cov_esn": 0.901
+  },
+  "kelpdao": {
+   "esn/cp": 0.817,
+   "esn/lin": 0.931,
+   "esn/frz": 0.662,
+   "cov_esn": 0.895
+  }
+ }
+}

@@ -14,7 +14,8 @@ import { SrcLog, Frame, Tick, OpenParams, TapeFormat as F } from "./TapeTypes.so
 /// It does two things with each mainnet transaction of a tape (a "frame"):
 /// 1. It re-emits the transaction's Morpho and Aave logs byte-identical (same topics, same data; the emitter is this
 ///    contract), so that reactive contracts subscribed to (84532, this, topic0, mainnet id) see the real mainnet
-///    stream. Every log also extends a hash chain that must equal the tape hash committed before the run.
+///    stream. Every log also extends a hash chain that must equal the tape hash committed before the run, and every
+///    frame header and TapeTick (truth included) extends a second chain, the schedule hash (see `closeTape`).
 /// 2. It applies each Morpho action to four clone triplets {M1 0.965, M2 0.945, L 0.945} (one per experiment arm),
 ///    in a per-frame keccak-permuted order and inside try/catch, as the "exogenous" lender and borrower, and logs
 ///    what was requested and what the clone could serve (`TapeAction`).
@@ -108,6 +109,11 @@ contract TapeDriver is ITapeDriverView {
     uint64 public lastAaveEmit;
     uint64 public lastAaveU;
     bytes32 public runningHash;
+    /// @notice Hash chain over the schedule: TapeTick 0 at the open, then, in replay order, every frame header (seq,
+    /// srcBlock, tapeTime, srcTxHash) and every TapeTick (tickNo, tapeTime, truth). `runningHash` binds the logs only.
+    bytes32 public scheduleHash;
+    /// @notice The schedule hash the operator committed (PreRegistry) for the next or current tape, compared at close.
+    bytes32 public expectedScheduleHash;
 
     /* MAINNET MIRROR (from the re-emitted logs; checked against truth at every tick) */
 
@@ -170,9 +176,16 @@ contract TapeDriver is ITapeDriverView {
     event TrackingBreach(bytes32 indexed tapeId, uint64 indexed tickNo, uint8 triplet, uint256 errWad);
     /// @notice The carve-out could not reach mainnet totals (e.g. the vault alone holds more than mainnet supply).
     event CarveOutShort(uint8 indexed market, uint256 tsa, uint256 tba, uint256 targetTsa, uint256 targetTba);
+    /// @notice `hashMatches` attests the LOGS only: every log of the committed tape (topics, data, txHash, logIndex)
+    /// went through the driver, in order. It says nothing about the truth or the timing; `TapeAttested` does.
     event TapeClosed(
         bytes32 indexed tapeId, bytes32 runningHash, bool hashMatches, uint64 frames, uint64 logs, uint64 ticks
     );
+    /// @notice At close, next to `TapeClosed`: the schedule hash (every TapeTick truth and time, every frame's tick
+    /// window and source block) and whether it equals `expectedScheduleHash`, set before the open. With both flags
+    /// true, the logs, the truth FR adopts as u_T, and the frame timing are all the committed ones.
+    event TapeAttested(bytes32 indexed tapeId, bytes32 scheduleHash, bool scheduleMatches);
+    event ExpectedScheduleSet(bytes32 scheduleHash);
     event ClockShifted(uint64 seconds_, uint64 clockOffset);
     event HookFailed(address indexed hook, bytes reason);
     event TripletSet(uint8 indexed triplet, bytes32 m1, bytes32 m2, bytes32 l);
@@ -236,6 +249,14 @@ contract TapeDriver is ITapeDriverView {
             LabToken(p[r].collateralToken).approve(address(morpho), type(uint256).max);
         }
         emit TripletSet(j, Id.unwrap(p[0].id()), Id.unwrap(p[1].id()), Id.unwrap(p[2].id()));
+    }
+
+    /// @notice Sets the schedule hash the next tape must reproduce (the value committed in PreRegistry next to the
+    /// tape hash). Only while no tape is open; cleared at every close.
+    function setExpectedSchedule(bytes32 h) external onlyOwner {
+        if (isOpen) revert TapeIsOpen();
+        expectedScheduleHash = h;
+        emit ExpectedScheduleSet(h);
     }
 
     /// @notice The depositor probe and the meter, called after frames (probe) and after frames and ticks (meter).
@@ -312,6 +333,7 @@ contract TapeDriver is ITapeDriverView {
 
         uint256[] calldata truth = p.truth0.truth;
         _checkTruth(truth);
+        scheduleHash = F.chainTick(bytes32(0), 0, p.fromTime, truth);
         lastTickBlock = uint64(truth[0]);
         for (uint256 r; r < F.N_ROLES; ++r) {
             uint256 packed = truth[2 + 2 * r];
@@ -351,11 +373,18 @@ contract TapeDriver is ITapeDriverView {
         }
     }
 
-    /// @notice Closes the tape. `hashMatches` says whether every log of the committed tape went through the driver.
+    /// @notice Closes the tape. `hashMatches` (TapeClosed) says whether every log of the committed tape went through
+    /// the driver; `scheduleMatches` (TapeAttested) whether every TapeTick truth and time and every frame's position
+    /// were the committed ones. The tick truth is owner-supplied: only the second flag attests it.
     function closeTape() external onlyOwner {
         if (!isOpen) revert TapeNotOpen();
         isOpen = false;
-        emit TapeClosed(tapeId, runningHash, runningHash == tapeHash, nextSeq, logCount, nextTickNo);
+        bytes32 id_ = tapeId;
+        bytes32 sh = scheduleHash;
+        bytes32 expected = expectedScheduleHash;
+        emit TapeClosed(id_, runningHash, runningHash == tapeHash, nextSeq, logCount, nextTickNo);
+        emit TapeAttested(id_, sh, expected != bytes32(0) && sh == expected);
+        expectedScheduleHash = bytes32(0);
     }
 
     /// @notice Moves the pacing clock forward by `seconds_`, so the rest of the tape keeps its speed after an
@@ -425,6 +454,7 @@ contract TapeDriver is ITapeDriverView {
         }
         lastTapeTime = f.tapeTime;
         lastSrcBlock = f.srcBlock;
+        scheduleHash = F.chainFrame(scheduleHash, f.seq, f.srcBlock, f.tapeTime, f.srcTxHash);
 
         uint256 order = F.tripletOrder(F.frameSeed(tapeId, f.seq, f.srcTxHash));
         bytes32 h = runningHash;
@@ -634,6 +664,7 @@ contract TapeDriver is ITapeDriverView {
         nextTickNo = tickNo + 1;
         lastTapeTime = t.tapeTime;
         lastTickBlock = uint64(truth[0]);
+        scheduleHash = F.chainTick(scheduleHash, tickNo, t.tapeTime, truth);
 
         bytes32 id_ = tapeId;
         for (uint256 r; r < F.N_ROLES; ++r) {

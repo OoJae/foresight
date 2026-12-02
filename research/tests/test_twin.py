@@ -39,6 +39,25 @@ class TestReservoir(unittest.TestCase):
         self.assertLessEqual(np.abs(self.res.W).sum(1).max(), 0.9 + 1e-12)
         self.assertTrue(np.all(np.isin(self.res.bias, M.BIAS_LEVELS)))
 
+    def test_derivation_equals_the_deployed_brain(self):
+        """Review finding: the research reservoir must be the one the chain instantiates. test/vectors/brain/
+        reservoir.json is written by twin/vectors.ts (deriveReservoir), which is checked bit for bit against
+        ReferenceBrain and ForesightBrain (test/brain/Differential.t.sol, test/ts/brain.test.ts)."""
+        import json
+        path = os.path.join(os.path.dirname(__file__), "..", "..", "test", "vectors", "brain", "reservoir.json")
+        with open(path) as fh:
+            v = json.load(fh)
+        r = M.Reservoir.from_seed(v["seed"])
+        self.assertEqual(r.cols.reshape(-1).tolist(), v["cols"])
+        self.assertEqual((r.signs.reshape(-1) < 0).tolist(), v["negative"])
+        self.assertEqual(r.in_cols.reshape(-1).tolist(), v["inputs"])
+        self.assertEqual((r.in_signs.reshape(-1) < 0).tolist(), v["inputNegative"])
+        self.assertEqual([int(round(x * 10)) for x in r.bias], [int(b) for b in v["bias"]])
+        # Every row has K distinct recurrent columns and K_IN distinct input lanes (no collisions adding up).
+        for row in range(M.N_RES):
+            self.assertEqual(len(set(r.cols[row])), M.K_REC)
+            self.assertEqual(len(set(r.in_cols[row])), M.K_IN)
+
     def test_derivation_is_deterministic(self):
         r2 = M.Reservoir.from_seed(M.PROVISIONAL_SEED)
         self.assertTrue(np.array_equal(self.res.W, r2.W) and np.array_equal(self.res.Win, r2.Win))
@@ -53,6 +72,41 @@ class TestReservoir(unittest.TestCase):
                 fa = a + (M.rtanh(self.res.W @ a + self.res.Win @ e + self.res.bias) - a) * leak
                 fb = b + (M.rtanh(self.res.W @ b + self.res.Win @ e + self.res.bias) - b) * leak
                 self.assertLessEqual(np.abs(fa - fb).max(), (1 - leak + leak * 0.9) * np.abs(a - b).max() + 1e-12)
+
+
+class TestFeaturesMatchTheChain(unittest.TestCase):
+    """Review findings: f5/f6 normalisation and the Aave merge order must be the chain's (Mirror.onMorpho)."""
+
+    @staticmethod
+    def _tick(events, aave, truth):
+        from tape import Tick
+        return Tick(1, 80, events, aave, truth, 0.0)
+
+    def test_f6_is_each_events_assets_over_the_supply_just_before_it(self):
+        from tape import Ev
+        E = 10**18
+        # One withdrawal of half the supply: on chain frac = -0.5 (prior supply 100), not -1.0 (close supply 50).
+        ev = Ev(10, 1, 0, "0xa", 0, "W", 50 * E, 100 * E, 40 * E, 50 * E, 40 * E)
+        tf = M.features("t", ["m"], [self._tick([ev], [], [(50 * E, 40 * E)])], [0.4], 0.0)
+        self.assertAlmostEqual(tf.f[0, 0, 5], 16 * 0.25 * -0.5)
+        # Two borrows of 10 each: 10/100 + 10/100, each over the supply before it (supply unchanged by borrows).
+        b1 = Ev(10, 1, 0, "0xa", 0, "B", 10 * E, 100 * E, 40 * E, 100 * E, 50 * E)
+        b2 = Ev(11, 2, 0, "0xb", 0, "B", 10 * E, 100 * E, 50 * E, 100 * E, 60 * E)
+        tf = M.features("t", ["m"], [self._tick([b1, b2], [], [(100 * E, 60 * E)])], [0.4], 0.0)
+        self.assertAlmostEqual(tf.f[0, 0, 4], 16 * 0.25 * 0.2)
+
+    def test_aave_update_later_in_the_same_block_is_not_seen_by_an_earlier_event(self):
+        from tape import Ev
+        E = 10**18
+        ev = Ev(10, 7, 3, "0xa", 0, "S", E, 100 * E, 40 * E, 101 * E, 40 * E)
+        # Same timestamp and block, but the Aave log comes after the Morpho log (logIndex 9 > 3).
+        later = (10, 0.95, 7, 9)
+        tf = M.features("t", ["m"], [self._tick([ev], [later], [(101 * E, 40 * E)])], [0.4], 0.5)
+        self.assertEqual(tf.events[0][0][1]["ua"], 0.5, "no look-ahead")
+        self.assertEqual(tf.ua[0], 0.95, "the tick close sees it")
+        earlier = (10, 0.95, 7, 1)
+        tf = M.features("t", ["m"], [self._tick([ev], [earlier], [(101 * E, 40 * E)])], [0.4], 0.5)
+        self.assertEqual(tf.events[0][0][1]["ua"], 0.95)
 
 
 class TestFixedPoint(unittest.TestCase):

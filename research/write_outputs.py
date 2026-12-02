@@ -40,7 +40,7 @@ def main():
     cfg = r["config"]
     c, s = r["scaler"]["c"], r["scaler"]["s"]
     config = {
-        "version": "S0.1-v1",
+        "version": "S0.1-v2",
         "status": "draft: frozen at PREREG commit; reservoir seed is provisional until the Lasna seed block is mined",
         "tickSeconds": 80,
         "chosenOn": "july-train (2025-07-14 00:00 .. 07-19 00:00 UTC), prequential, equal budget of 24 configs per family",
@@ -64,10 +64,13 @@ def main():
                   "maturity": "accepted only if T_now - T_commit == H; labels never cross a tape change"},
         "reservoir": {"N": Mdl.N_RES, "K": Mdl.K_REC, "Kin": Mdl.K_IN, "wMagnitude": Mdl.W_MAG, "winMagnitude": Mdl.WIN_MAG,
                       "biasLevels": list(Mdl.BIAS_LEVELS), "provisionalSeed": r["reservoir_seed"],
-                      "derivation": "h = uint256(keccak256(abi.encode(bytes32 seed, string tag, uint256 r, uint256 k))); "
-                                    "tag 'W': column = h % 32, sign = -1 if bit 8 of h is set; tag 'Win': column = h % 8, "
-                                    "sign from bit 8; tag 'b' with k = 0: bias = (-0.1, 0, +0.1)[h % 3]; "
-                                    "collisions add (the row sum of |W| stays <= 0.9)",
+                      "derivation": "ReferenceBrain.reservoirRow: h = uint256(keccak256(abi.encode(bytes32 seed, string "
+                                    "tag, uint256 r, uint256 k))); tag 'W': column = h & 31, then linear probing "
+                                    "(c + 1) mod 32 to the first column not used by the row's earlier slots (4 distinct "
+                                    "columns, row sum of |W| = 0.9), sign = -1 if bit 255 of h is set; tag 'Win': lane = "
+                                    "h & 7 with the same probing over 8 lanes, sign from bit 255; tag 'b' with k = 0: "
+                                    "bias = (-0.1, 0, +0.1)[h % 3]",
+                      "derivationVersion": Mdl.RESERVOIR_VERSION,
                       "update": "x += (rtanh(W x + Win e + b) - x) >> leakShift; rtanh(p) = p(27+p^2)/(27+9p^2), +-1 for |p| >= 3",
                       "steps": "once per exogenous Morpho event (Supply, Withdraw, Borrow, Repay, Liquidate) on the market, "
                                "then once at every tick close; x resets to 0 at every tape change"},
@@ -80,12 +83,14 @@ def main():
                        "aaveDu": "32 * (Aave u now - Aave u at this market's previous step), clipped to +-4",
                        "tickFlag": "1 on the tick step, 0 on event steps (the tick step has size and flags 0)",
                        "format": "int16 Q12"},
-        "features": {"names": Mdl.FEATURE_NAMES,
+        "features": {"names": Mdl.FEATURE_NAMES, "version": Mdl.FEATURES_VERSION,
                      "definitions": {
                          "f1": "4u - 2", "f2": "-0.5 * log2(max(1 - u, 2^-16))",
                          "f3": "32 * EWMA_1/4 of per-tick du (exogenous)", "f4": "32 * EWMA_1/32 of per-tick du",
-                         "f5": "16 * EWMA_1/4(net borrow in tick / tsa), net borrow = Borrow - Repay - Liquidate repaid",
-                         "f6": "16 * EWMA_1/4(net supply in tick / tsa), net supply = Supply - Withdraw (dagger)",
+                         "f5": "16 * EWMA_1/4(sum over the tick of signed borrow flows, each over the supply just "
+                               "before it), Borrow +, Repay and Liquidate repaid - (as Mirror.onMorpho)",
+                         "f6": "16 * EWMA_1/4(sum over the tick of signed supply flows, each over the supply just "
+                               "before it), Supply +, Withdraw - (as Mirror.onMorpho) (dagger)",
                          "f7": "32 * EWMA_1/4(sum of positive per-event du in the tick) (dagger)",
                          "f8": "max over the tick of Withdraw or Borrow assets / prior free liquidity, in [0, 4] (dagger)",
                          "f9": "32 * EWMA_1/4(per-tick du of Aave WETH), Aave u = liquidityRate / (variableBorrowRate (1 - RF))",
@@ -101,7 +106,7 @@ def main():
         "eprocess": {"lanes": "j = T mod H over the evaluation kind's global tick index", "lambdaRange": [0, 0.5],
                      "ons": "lambda_{t+1} = clip(lambda_t + c z_t / A_t, 0, 1/2), z_t = d_t / (1 + lambda_t d_t), A_t = 1 + sum z^2, "
                             "c = 2 / (2 - ln 3), lambda_0 = 0",
-                     "delta": "mean over markets with a matured label of rho(y, q_CP*) - rho(y, q_model), forecasts clamped to [0, 1.5]",
+                     "delta": "mean over markets with a matured label of rho(y, q_CP*) - rho(y, q_model), forecasts clamped to [0, 1]",
                      "threshold": 10, "restartPerKind": True},
         "decision": {"Hrule": "lexicographic on july-train: max recall at q* >= 0.99 with >= 12 min lead, then min false-alarm "
                               "hours, then min L90 ratio to CP*",

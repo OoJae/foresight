@@ -134,6 +134,11 @@ library FR {
     uint8 internal constant P_RESEND = 1 << 5;
     /// @dev Set while the publish in flight is material (delta, tier, windDown): its Stored ack pokes RR.
     uint8 internal constant P_MATERIAL = 1 << 6;
+    /// @dev Set while the publish in flight carried FLAG_WIND_DOWN. A timeout restores P_TIER | P_WIND from it, so the
+    /// resend is a windDown again (spec 4.3, "no snap-back"), with the last q90s for the rest of their TTL.
+    uint8 internal constant P_WIND_SENT = 1 << 7;
+    /// @dev The bits that describe the publish in flight (cleared by its ack or timeout).
+    uint8 internal constant P_INFLIGHT = P_MATERIAL | P_WIND_SENT;
     uint8 internal constant P_TRIGGERS = P_DELTA | P_TIER | P_WIND | P_HEARTBEAT | P_STATUS | P_RESEND;
 
     /* ---- Board.bits ---- */
@@ -326,7 +331,7 @@ struct Pub {
     uint40 epoch; // last epoch used
     uint40 inFlight; // epoch awaiting its ack (0 = none)
     uint40 sentAt; // Reactive block of the in-flight request
-    uint8 timeouts; // consecutive timeouts
+    uint8 timeouts; // consecutive timeouts, saturating at 255 (an ack of the epoch in flight resets it)
     uint8 pending; // P_* triggers waiting for a free slot, plus P_MATERIAL for the in-flight publish
     uint32 lastPubTick;
     uint40 lastPubTs;
@@ -393,6 +398,8 @@ struct Layout {
     mapping(bytes32 routeKey => uint256) route; // slot index + 1
     IForesightReactive.Filter[] filters;
     mapping(bytes32 filterKey => uint256) filterIndex; // index + 1
+    /// @dev One-way: once set (`lockConfig`), tier parameters, model parameters and `initState` are frozen.
+    bool configLocked;
 }
 
 /// @title FRStorage

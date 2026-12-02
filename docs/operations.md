@@ -62,8 +62,10 @@ sequenceDiagram
   Op->>L: DeployLasna: PreRegistry, RR-AC/B/D (Cron1000), FR-LAB, FR-BASE (+ libraries), funded
   Op->>B: Wire PHASE=base: setReactiveSender x3, configureVault B/D (FORECAST), store.setSource x2
   Op->>L: Wire PHASE=lasna: RR setAllocator/addVault/watchMarket; RR-AC -> RevivableLock;<br/>RR-B -> FR-LAB, RR-D -> FR-BASE (acceptRrOwnership); FR slots, clock, store, Aave, split
-  Op->>L: PreRegistry commits: seed block, tape hashes, PREREG, config hash, weights hash, addresses
-  Op->>B: probe.schedule + seal (schedule hash committed), TapeDriver.openTape, tape/driver.ts --speed 1
+  Op->>L: PreRegistry commits: seed block (once), tape hashes + tape schedule hashes, PREREG, config hash, weights hash, addresses
+  Op->>L: FR-LAB / FR-BASE lockConfig() (tier and model parameters, weights frozen)
+  Op->>B: allocator ownership + curatorship to a separate key or multisig, vault timelock > 0
+  Op->>B: probe.schedule + seal (schedule hash committed), TapeDriver.setExpectedSchedule, openTape, tape/driver.ts --speed 1
 ```
 
 ```bash
@@ -84,7 +86,8 @@ RPC_URL=$LASNA_RPC        DEPLOYMENT=reports/deployments/lab-lasna.json script/v
 1. `allocator.registerVault(vault, adapter, Equalize settings)` and `addMarket` x3, **before** the pass-throughs;
 2. with timelock 0, the curator's `addAdapter(adapter)` and `setIsAllocator(allocator, true)` (submit, then execute);
 3. `increaseAbsoluteCap(max)` and `increaseRelativeCap(1e18)` on the adapter id, both collateral ids and the three
-   market ids, **before any deposit**;
+   market ids, **before any deposit**; then `setForceDeallocatePenalty(adapter, 2%)`: with VaultV2's default of 0,
+   anyone holding no share could `forceDeallocate` any arm's funds into idle (review 2026-12; `test/lab/LockDown.t.sol`);
 4. the pass-throughs `allocator.setLiquidityAdapterAndData(vault, adapter, L)` and `setMaxRate`;
 5. the probe deposits 50 tWETH; the operator, as a temporary allocator, sets the common starting split (M1 40%,
    M2 20%, L 40%) and removes its own role;
@@ -122,7 +125,7 @@ The rehearsal of 2026-12-02 is in [`reports/phase1.md`](../reports/phase1.md) se
 | Contract | Pays for | Token | How | Amount (lab) |
 |---|---|---|---|---|
 | FR-LAB, FR-BASE | every reaction: ticks (3 hops), Morpho and Aave events, acks | lREACT | constructor value, or `cast send 0x8888…8888 "depositTo(address)" <fr> --value <x>` | 50 each (`deploy/lab.json`); top up per section 5 |
-| RR-AC, RR-B, RR-D | vault flows, watched clone events, acks, Cron1000 | lREACT | the same | 5 each |
+| RR-AC, RR-B, RR-D | vault flows, watched clone events, acks, Cron1000 | lREACT | the same | 15 each: headroom against zero-asset `Withdraw` spam (≈ 0.011 lREACT per event at 100 gwei; anyone can emit it), watched by `ops/health.ts` |
 | ForecastStore | every delivered setForecast (including Stale and Malformed) | ETH (Base Sepolia) | `cast send <proxy> "depositTo(address)" <store> --value 0.02ether` | 0.02 ETH (spec 5.6) |
 | Allocators AC, B, D | every delivered rebalance | ETH (Base Sepolia) | proxy `depositTo` | 0.05 ETH each |
 | FR-MAIN | as FR-LAB, on Cron100 | REACT | system contract `depositTo` | ≈ 97 REACT/day (architecture 8.3) |
@@ -144,7 +147,11 @@ one-hop tick); rehearsal as the official run. Ask the Reactive team for the gran
 
 ## 5. Monitoring
 
-`ops/health.ts` (every 5 minutes) and the dashboard read these; every value is an `eth_call` or a log.
+`ops/health.ts` (every 5 minutes; read-only) checks the lREACT balance, the system-contract debt and the burn rate of
+FR-LAB, FR-BASE, RR-AC, RR-B and RR-D, and exits non-zero on DEBT, LOW_BALANCE, BURN_SPIKE (an RR above 0.1 lREACT per
+minute, about 9 zero-asset `Withdraw` events a minute) or LOW_RUNWAY (under 2 h for an RR):
+`npx tsx ops/health.ts --rpc $LASNA_RPC --deploy reports/deployments/lab-lasna.json`. The dashboard (not built yet)
+reads the rest; every value is an `eth_call` or a log.
 
 | Signal | Source | Meaning / alert |
 |---|---|---|
@@ -153,6 +160,8 @@ one-hop tick); rehearsal as the official run. Ask the Reactive team for the gran
 | `TierChanged(from, to, reason, ratio, coverage, eMin)` | FR | Alert on flapping (more than 2 changes in 64 labels) |
 | `MirrorDrift`, `IntegrityStrike`, `ReorgSuspected`, `LabelDropped` | FR | Integrity; any strike closes the gate 32 ticks |
 | `ReactFailed(route, reason)` | FR | Must never fire; investigate at once |
+| `TierParamsSet`, `ModelParamsSet`, `StateInitialized`, `ConfigLocked`, `PublishReset` | FR | Admin actions; after the PREREG commit only `ConfigLocked` is expected, and nothing at all inside the official window |
+| `TapeClosed(hashMatches)`, `TapeAttested(scheduleMatches)` | TapeDriver | Both must be true: the logs, and the truth and timing, are the committed ones |
 | `ForecastAck(rc, epoch, status, …)` | store | Stored 0, Cleared 1, Stale 2, Clamped 3, Malformed 4 |
 | `RebalanceProcessed(vault, id, status, moved, reason)` | allocators | Every run; Failed carries the revert reason |
 | `RequestTimedOut`, `RetriesExhausted` | RRs | The team's own retry path |
@@ -167,6 +176,14 @@ one-hop tick); rehearsal as the official run. Ask the Reactive team for the gran
   forecast expires and the vault runs the bot plan (`test_debt_frBaseInDebt_…`).
 - **RR-AC is in debt (control arms).** `RevivableLock.revive{value: x}()`, from anyone: pause then resume with the
   value, which settles the debt and restores every subscription.
+- **An RR burns fast (BURN_SPIKE): zero-asset `Withdraw` spam.** Confirm on Base Sepolia (`Withdraw` events of 0
+  assets from non-lab senders on that vault). Top the RR up before it reaches debt (`depositTo`); if it is already in
+  debt, the debt runbooks above, then for RR-B/RR-D `fr.rrCall(abi.encodeCall(resume, ()), value)` if it was paused.
+  Nothing on chain can stop the events themselves; record the window in the run's report.
+- **The publish loop is stalled (`PublishStalled`, timeouts climbing).** Find the cause first (store or allocator in
+  debt to the proxy, a revoked source, the proxy down). The loop keeps resending every 2^3 ticks by itself and the
+  ticks keep training and scoring (the count saturates at 255); once the cause is fixed, `fr.resetPublish()` (owner)
+  clears the count and the backoff so the next tick resends at once.
 - **The store or an allocator is in debt to the proxy.** `cast send <proxy> "depositTo(address)" <contract>
   --value <x>`; the proxy refuses callbacks (`InDebt`) until then, and FR's resend carries the publish across
   (`test_debt_storeInDebtToTheProxy_…`).
@@ -179,7 +196,11 @@ one-hop tick); rehearsal as the official run. Ask the Reactive team for the gran
 - **Hand an RR back.** `fr.rrCall(abi.encodeCall(transferOwnership, (newOwner)), 0)`, then `acceptOwnership` from the
   new owner; FR's later pokes report `POKE_FAILED`, never revert.
 - **Tape change.** Owner: `setClock(CLOCK_TAPE, 84532, driver, newTapeId)` and `resetSlots()`; weights, θ and scores
-  are kept. Then `openTape` on Base Sepolia.
+  are kept. The gap marker is cleared and a running integrity hold keeps only its remainder, from the next tape's first
+  tick. Then `setExpectedSchedule(<encoded.meta.json scheduleHash>)` and `openTape` on Base Sepolia (`tape/driver.ts
+  --open` does both).
+- **End of warm-up.** `freezeTwin()`: FROZEN = the head, θ_F = θ_model per market, every unmatured commitment dropped
+  (RESET). Then `lockConfig()` once the configuration hash is committed.
 - **Replay a tape at 1×.** `npx tsx tape/encode_frames.ts tape/raw/kelpdao --out <dir> --pace 1`, then
   `npx tsx tape/driver.ts --rpc $BASE_SEPOLIA_RPC --driver <TapeDriver> --tape <dir>/encoded.hex --speed 1 --open
   --close --rebase-after 60` with `TAPE_DRIVER_PK` in the environment (never on the command line). Rerun the same

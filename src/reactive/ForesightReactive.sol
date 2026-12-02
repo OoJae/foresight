@@ -243,11 +243,11 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
         Pub memory p = Pack.loadPub(s.pub);
         uint256 pubBefore = Pack.pubWord(s.pub);
         if (p.inFlight != 0 && block.number >= uint256(p.sentAt) + st.timeoutBlocks) {
-            ++p.timeouts;
+            // Saturating: a run of 255+ unacknowledged publishes (store in debt, proxy outage) must not overflow and
+            // revert every later tick; the backoff is already capped at 2^3 ticks.
+            if (p.timeouts < type(uint8).max) ++p.timeouts;
             emit PublishTimedOut(p.inFlight, p.timeouts);
-            p.inFlight = 0;
-            p.pending |= FR.P_RESEND | (p.pending & FR.P_MATERIAL != 0 ? FR.P_DELTA : 0);
-            p.pending &= ~FR.P_MATERIAL;
+            _requeue(p);
             if (p.timeouts >= FR.MAX_TIMEOUTS_BEFORE_STALL) {
                 uint256 k = p.timeouts - 2;
                 if (k > 3) k = 3;
@@ -276,7 +276,7 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
         if (due && !defer) {
             _publish(s, c, st, p, t, trig, baseline ? FR.TIER_EARNED : tr, baseline);
         } else {
-            p.pending = (p.pending & FR.P_MATERIAL) | trig;
+            p.pending = (p.pending & FR.P_INFLIGHT) | trig;
             uint8 flags = due ? c.flags | FR.F_PUB_DUE : c.flags & ~FR.F_PUB_DUE;
             if (defer && flags != c.flags) {
                 c.flags = flags;
@@ -285,6 +285,17 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
         }
         // Most ticks change nothing here: skip the write.
         if (Pack.packPub(p) != pubBefore) Pack.storePub(s.pub, p);
+    }
+
+    /// @dev The publish in flight is given up (timeout or `resetPublish`): it is resent under a new epoch at the next
+    /// tick. A material one stays material (P_DELTA); a windDown one is resent as a windDown (P_TIER | P_WIND).
+    function _requeue(Pub memory p) private pure {
+        uint8 pend = p.pending;
+        pend |= FR.P_RESEND;
+        if (pend & FR.P_MATERIAL != 0) pend |= FR.P_DELTA;
+        if (pend & FR.P_WIND_SENT != 0) pend |= FR.P_TIER | FR.P_WIND;
+        p.pending = pend & ~FR.P_INFLIGHT;
+        p.inFlight = 0;
     }
 
     /// @dev Split mode, hop C: the publish hop B decided on, for the latest committed tick. The hop code adds the tier
@@ -374,14 +385,15 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
             p.epoch = uint40(epoch);
             p.inFlight = uint40(epoch);
             p.sentAt = uint40(block.number);
-            p.pending = trig & (FR.P_DELTA | FR.P_TIER | FR.P_WIND) != 0 ? FR.P_MATERIAL : 0;
+            p.pending = (trig & (FR.P_DELTA | FR.P_TIER | FR.P_WIND) != 0 ? FR.P_MATERIAL : 0)
+                | (flags & T.FLAG_WIND_DOWN != 0 ? FR.P_WIND_SENT : 0);
             p.lastPubTick = uint32(t);
             p.lastPubTs = uint40(block.timestamp);
             p.lastTtl = uint16(ttl);
             s.lastQ90 = next;
             emit PublishRequested(epoch, flags, uint32(ttl), trig);
         } catch {
-            p.pending = (p.pending & FR.P_MATERIAL) | trig;
+            p.pending = (p.pending & FR.P_INFLIGHT) | trig;
             emit PublishFailed(epoch);
         }
     }
@@ -401,7 +413,7 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
         emit AckReceived(uint64(epoch), status, uint64(Q.word(log.data, 1)), uint64(block.number - p.sentAt));
         p.inFlight = 0;
         p.timeouts = 0;
-        p.pending &= ~FR.P_MATERIAL;
+        p.pending &= ~FR.P_INFLIGHT;
         Pack.storePub(s.pub, p);
         if (material && (status == FR.ACK_STORED || status == FR.ACK_CLAMPED)) _poke(s, uint64(epoch));
     }
@@ -494,7 +506,8 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
     }
 
     /// @notice Clears x, the ring, uHist, flows and the cursors, and emits LabelDropped for pending labels. Weights,
-    /// theta and scores are kept. Used at tape changes.
+    /// theta and scores are kept. Used at tape changes. The tick numbering restarts, so every scoreboard's gap marker is
+    /// cleared and an integrity hold keeps only the ticks it still had to run, counted from the next (init) tick.
     function resetSlots() external onlyOwner {
         ForesightAdmin.resetSlots();
     }
@@ -516,8 +529,30 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
         ForesightAdmin.setAave(chainId, emitter, reserve, reserveFactorBps);
     }
 
+    /// @dev Reverts with ConfigIsLocked after `lockConfig`.
     function setTierParams(TierParams calldata tp) external onlyOwner {
         ForesightAdmin.setTierParams(tp);
+    }
+
+    /// @notice One-way: from now on `setTierParams`, `setModelParams` and `initState` revert, so the gate's thresholds,
+    /// the learning rates and the weights can no longer be changed by the owner (call it once the configuration hash is
+    /// committed in PreRegistry). Emits the hashes of what was locked.
+    function lockConfig() external onlyOwner {
+        ForesightAdmin.lockConfig();
+    }
+
+    /// @notice Ops escape hatch for the publish loop: the publish in flight (if any) is given up as a timeout would
+    /// (material and windDown triggers kept), without counting; the timeout count and the backoff are cleared, so the
+    /// next tick resends under a new epoch.
+    function resetPublish() external onlyOwner {
+        Layout storage s = FRStorage.load();
+        Pub memory p = Pack.loadPub(s.pub);
+        uint64 e = uint64(p.inFlight);
+        if (e != 0) _requeue(p);
+        p.timeouts = 0;
+        p.backoffUntil = 0;
+        Pack.storePub(s.pub, p);
+        emit PublishReset(e);
     }
 
     function setModelParams(ModelParams calldata mp) external onlyOwner {
@@ -567,7 +602,8 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
         ForesightState.resyncMirror(i, tsa, tba);
     }
 
-    /// @notice End of warm-up: FROZEN := the current head, and both head biases are frozen from now on.
+    /// @notice End of warm-up: FROZEN := the current head with theta_F := theta_M per market (the end-of-warm-up model,
+    /// theta included), every unmatured commitment is dropped (RESET), and both head biases are frozen from now on.
     function freezeTwin() external onlyOwner {
         ForesightState.freezeTwin();
     }
@@ -614,6 +650,11 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
 
     function pendingOwner() external view returns (address) {
         return FRStorage.load().pendingOwner;
+    }
+
+    /// @notice True once `lockConfig` ran.
+    function configLocked() external view returns (bool) {
+        return FRStorage.load().configLocked;
     }
 
     /// @notice The q90 head W, its FROZEN copy F and LIN's V, in brain-api packing.

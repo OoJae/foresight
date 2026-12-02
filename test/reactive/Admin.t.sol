@@ -21,7 +21,7 @@ contract AdminTest is FRTestBase {
     }
 
     function test_owner_everySetterIsOwnerOnly() public {
-        bytes[] memory calls = new bytes[](19);
+        bytes[] memory calls = new bytes[](21);
         calls[0] = abi.encodeCall(fr.setSlot, (0, I.SlotConfig(1, driver, ids[0], pubIds[0], address(0), false)));
         calls[1] = abi.encodeCall(fr.resetSlots, ());
         calls[2] = abi.encodeCall(fr.setClock, (FR.CLOCK_CRON, 0, address(0), FR.CRON100));
@@ -42,6 +42,8 @@ contract AdminTest is FRTestBase {
         calls[16] = abi.encodeCall(fr.resume, ());
         calls[17] = abi.encodeCall(fr.withdrawNative, (payable(address(1)), 1));
         calls[18] = abi.encodeCall(fr.transferOwnership, (address(1)));
+        calls[19] = abi.encodeCall(fr.lockConfig, ());
+        calls[20] = abi.encodeCall(fr.resetPublish, ());
         vm.startPrank(makeAddr("stranger"));
         for (uint256 i; i < calls.length; ++i) {
             (bool ok, bytes memory ret) = address(fr).call(calls[i]);
@@ -184,7 +186,12 @@ contract AdminTest is FRTestBase {
     }
 
     function test_freezeTwin_copiesTheHeadAndFreezesBothBiases() public {
+        _run(30, 2);
         fr.freezeTwin();
+        for (uint8 m; m < 3; ++m) {
+            int32[4] memory th = fr.slotState(m).thetaQ24;
+            assertEq(th[3], th[0], "FROZEN keeps the model's end-of-warm-up theta");
+        }
         (uint256[6] memory w0, uint256[6] memory f0, uint256[2] memory v0) = fr.weights();
         assertEq(keccak256(abi.encode(w0)), keccak256(abi.encode(f0)), "FROZEN = the head at freeze");
         assertTrue(_core().flags & FR.F_FREEZE_BIAS != 0);

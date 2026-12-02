@@ -22,12 +22,14 @@ Blue. Licenses: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 | Key / actor | Can | Cannot |
 |---|---|---|
-| FR-LAB's owner | Configure FR-LAB; `rrCall` on RR-B (curator-equivalent over vault B's scheduler only); pause it | Touch vaults A, C2, D or their schedulers; move funds; change any cap; make vault B less liquid than the bot's executable plan |
+| FR-LAB's owner | Configure FR-LAB, **including the tier gate's thresholds, the learning rates and the weights** (`setTierParams`, `setModelParams`, `initState`: each emits a public event) until the one-way `lockConfig()`; `rrCall` on RR-B (curator-equivalent over vault B's scheduler only); pause it | Through FR-LAB: touch vaults A, C2, D or their schedulers; move funds; change any cap; make vault B less liquid than the bot's executable plan. After `lockConfig()`: open the gate without evidence. (In the lab every role is one key: see the last row) |
 | FR-LAB itself (the network) | Publish clamped q90s for B's three markets (TTL ≤ 15 min); after a Stored ack, poke RR-B **only if RR-B is idle** (no request in flight, no failures or attempts, its min gap passed) | Choose amounts or markets; skip the allocator's cooldown, maxMove, reserve or headroom; pre-position liquidity unless EARNED (never reached, see Results) |
 | `ForecastStore` owner | Allow or revoke a source (revocation = the bot plan at the next run); set `maxTtl` ≤ 1 day | Write or edit a forecast (only the callback proxy carrying an allowed rvmId) |
 | RR-AC (control arms A, C2) | Nothing but the team's own triggers: it is owned by `RevivableLock`, whose only function, `revive()`, settles its debt (anyone may call it) | Be reconfigured or steered by anyone |
 | The allocators' owner (curator) | Everything in the team's table (their `docs/architecture.md` 6.1) | — |
-| Anyone | Move mainnet features with real, costly flows; `revive()`, `coverDebt()` | Hold lab tokens (so: spam the clone markets or the team's RCs); call `setForecast`, `poke` or `rebalance` |
+| Anyone | Move mainnet features with real, costly flows; `revive()`, `coverDebt()`. **Emit a lab vault's `Withdraw` event for free** (`withdraw(0, vault, self)` needs no token and no share), each a paid reaction of the team RR scheduling that vault: enough of them drain an RR into debt. Bounded by RR headroom, `ops/health.ts` burn-rate and debt alerts, and the revive / coverDebt runbooks | Hold lab tokens (so: supply, borrow or repay on the clone markets, or deposit); `forceDeallocate` an arm's funds (non-zero penalty on every lab vault); call `setForecast`, `poke` or `rebalance` |
+| The callback proxy's owner and operators | Deliver callbacks, and therefore (they submit the rvmId word, and the owner can upgrade the proxy) write as any allowed source or trigger a run as RR-B/RR-D | Exceed what a source can do: the strategy's caps, the TTL and revocation still bind (as in the team's own trust table) |
+| The lab operator key (`--account deployer`) | **Holds every lab role today**: FR-LAB and FR-BASE owner, ForecastStore owner, owner of all three allocators, curator of every vault (timelock 0), TapeDriver and PreRegistry owner; so it can change caps or strategies of A, C2, D and steer the replay | Act unseen: every admin action is an on-chain event, and "zero admin events inside the official window" (spec section 6) is the control. Before the official window, allocator ownership and curatorship move to a separate key or multisig with a non-zero vault timelock (docs/operations.md) |
 
 Worst case from a wrong or hostile forecast: TRIM withholds the bot's allocations (yield drag only). Liquidity after
 every run is at least the bot's executable outcome (fuzzed through the team's real `_shape` and `execute` on real
@@ -108,12 +110,18 @@ first predictor.
 | Model / CP\* (the best simple rule) | 1.254 [1.236, 1.273] | 1.120 [1.052, 1.194] | 0.912 [0.686, 1.242] | **No edge.** 25% worse on the bank, in all 31 markets |
 | Model / FROZEN (online learning) | 0.870 [0.860, 0.881] | 0.917 [0.873, 0.962] | 0.666 [0.520, 0.888] | **Online beats frozen** (across seeds, η and H) |
 | Model / LIN (recurrence) | 1.169 [1.156, 1.182] | 1.098 [1.048, 1.153] | 1.001 [0.829, 1.191] | Recurrence does not help |
-| Coverage of q90 | 0.895–0.901 pooled on every tape | | | Calibrated (under-covers in the 4 ticks after a large flow: 0.77–0.84) |
+| Coverage of q90 | 0.895–0.901 pooled on every tape | | | Calibrated, **as every ACI-wrapped predictor is** (CP\*, LIN and FROZEN also sit at 0.90): a property of the wrapper, not evidence about the network. The model under-covers in the 4 ticks after a large flow (0.77–0.84) |
 | E-process reaches 10 (EARNED) | never above 1 on any set | | | Not reachable as specified (0% power) |
 
-The honest headline is therefore **online learning beats its own frozen copy, the forecasts are calibrated, and the
-forward record will be published**; not skill against the best rule. Much of the online gain is the model re-fitting
-away from July weights that do not transfer (FROZEN is 1.22–1.44 × CP\*).
+The honest headline is therefore **online learning beats its own frozen copy, and the forward record will be
+published**; not skill against the best rule (calibration holds for every predictor by construction). Much of the
+online gain is the model re-fitting away from July weights that do not transfer (FROZEN is 1.22–1.44 × CP\*).
+
+> **These twin numbers are v1.** The 2026-12 review found that S0.1 ran with a reservoir the chain cannot instantiate
+> (different column and sign rule) and with f5/f6 and the Aave merge defined differently from the chain. `research/` now
+> matches the chain bit for bit on the reservoir (tested). The v2 rerun keeps every verdict above but re-tunes to H = 8,
+> s = 1 and moves the effect sizes (bank model/FROZEN 0.704 at the new choice, 0.925 at H = 12); adopting it is a
+> pre-registration blocker (`research/results/v2/README.md`, [`docs/reviews/2026-12-review.md`](docs/reviews/2026-12-review.md)).
 
 **Disclosure.** Features f6, f7, f8 and f10 were designed after studying KelpDAO. Dropping them *improves* the model
 on every set (−6.8% loss on July-train itself), so they are not why KelpDAO looks good; PREREG decision DECIDE-1 is
@@ -132,9 +140,15 @@ lenders' withdrawals on the three markets.
 | B: Foresight, FR-LAB (RR-B) | 2 | 8 | 6.45% | 9.59% | 19 / 46 |
 | D: CP\* + Aave rule, FR-BASE (RR-D) | 0 | 0 | 13.42% | 16.25% | 46 / 20 |
 
-Pre-registered verdict rule: **B does not win** (rival D: 0 stuck minutes). FR-LAB's gate first opened at tick 503
-(23:13 UTC, after the crunch), so B ran the bot plan through the crunch; its difference from A comes from scheduling
-(2 pokes, RR-B serving one vault), not from the network. On chain, FR-LAB scored 3,213 labels: coverage 88.5%,
+Pre-registered verdict rule: **B does not win** (rival D: 0 stuck minutes). **This outcome is structural, not
+empirical.** With the default evidence floor (n/H ≥ 100, H = 12, three markets) FR-LAB's gate cannot open on a fresh
+scoreboard before tick 412 (21:11 UTC; Aave hits 99% at tick 347 and the markets lock at 358 and 367;
+`test_gate_defaultEvidenceFloor_firstOpensAtTick412`); here it first opened at tick 503 (23:13 UTC), so B ran the bot
+plan through the crunch. D (FR-BASE, BASELINE) has **no gate** and publishes with PREPOSITION from tick 1. The arms are
+also not alike: D held 13.42% idle against B's 6.45% (the pre-registered matched-idle tuning has not been done), and A
+and C2 share one scheduler (RR-AC) while B and D each have their own. B's difference from A comes from scheduling
+(2 pokes, RR-B serving one vault), not from the network. How the official run avoids this is an open pre-registration
+decision (PREREG DECIDE-5). On chain, FR-LAB scored 3,213 labels: coverage 88.5%,
 model/CP\* 0.68, model/FROZEN 0.69, model/LIN 1.00 (one tape, cold start, no CI: not comparable to the twin and not a
 claim). Full table and every count: `reports/reproduce.json`; run it yourself with `make reproduce`.
 
@@ -150,7 +164,7 @@ claim). Full table and every count: `reports/reproduce.json`; run it yourself wi
 | FR-MAIN per day (estimate) | ≈ 97 REACT |
 | Official lab run (estimate) | ≈ 160 lREACT; the July warm-up ≈ 420 lREACT |
 
-Sizes: every artifact is under 24,576 bytes (largest: ForesightReactive 22,925 B). Full tables:
+Sizes: every artifact is under 24,576 bytes (largest: ForesightReactive 23,362 B). Full tables:
 [`docs/architecture.md`](docs/architecture.md) section 8 and [`reports/phase1.md`](reports/phase1.md).
 
 ## Limits

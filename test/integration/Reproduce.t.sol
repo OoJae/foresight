@@ -110,6 +110,11 @@ contract ReproduceTest is LabStack {
         // Integrity of the run itself.
         bool full = maxItems == 0;
         if (full) assertEq(driver.runningHash(), open_.tapeHash, "every log of the committed tape was replayed");
+        // The truth and timing too (review 2026-12): the driver's schedule hash equals the encoder's.
+        bytes32 expectedSchedule = _expectedSchedule();
+        if (full && expectedSchedule != bytes32(0)) {
+            assertEq(driver.scheduleHash(), expectedSchedule, "every TapeTick truth and frame time of the tape was replayed");
+        }
         assertEq(reactFailed[0] + reactFailed[1], 0, "no FR handler failed");
         assertGt(publishes[0], 0, "FR-LAB published");
         assertGt(publishes[1], 0, "FR-BASE published");
@@ -396,6 +401,8 @@ contract ReproduceTest is LabStack {
         vm.serializeBytes32(root, "tapeHash", open_.tapeHash);
         vm.serializeBool(root, "fullTape", full);
         vm.serializeBool(root, "hashMatches", driver.runningHash() == open_.tapeHash);
+        vm.serializeBytes32(root, "tapeScheduleHash", driver.scheduleHash());
+        vm.serializeBool(root, "scheduleMatches", driver.scheduleHash() == _expectedSchedule());
         vm.serializeUint(root, "itemsPlayed", items);
         vm.serializeUint(root, "reactiveCycles", steps);
         vm.serializeBytes32(root, "probeScheduleHash", probe.scheduleHash());
@@ -415,5 +422,13 @@ contract ReproduceTest is LabStack {
             b = bytes.concat("0", b);
         }
         return string(b);
+    }
+
+    /// @dev The encoder's schedule hash of the replayed tape (encoded.meta.json), or 0 if the meta predates it.
+    function _expectedSchedule() internal view returns (bytes32) {
+        string memory meta = vm.readFile(
+            string.concat(bytes(tapeDir).length == 0 ? "tape/fixtures/synthetic" : tapeDir, "/encoded.meta.json")
+        );
+        return vm.keyExistsJson(meta, ".scheduleHash") ? vm.parseJsonBytes32(meta, ".scheduleHash") : bytes32(0);
     }
 }

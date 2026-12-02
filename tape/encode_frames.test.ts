@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { keccak256, toBytes, type Hex } from "viem";
 import { describe, expect, it } from "vitest";
 
-import { decodeHex, encodeHex, encodeTape, mergeItems, readEncoded } from "./encode_frames.ts";
+import { decodeHex, encodeHex, encodeTape, mergeItems, readEncoded, scheduleHash } from "./encode_frames.ts";
 import { makeFixture } from "./make_fixture.ts";
 import { TOPIC, ZERO32, chainStep, frameSeed, loadRawTape, tapeIdOf, tripletOrder, truthArray, type RawTape } from "./tapelib.ts";
 
@@ -49,6 +49,16 @@ describe("encode_frames", () => {
     expect(meta.tapeHash).toBe(h);
     expect(meta.rawHash).toBe(h);
     expect(encoded.open.tapeHash).toBe(h);
+  });
+
+  it("computes the TapeDriver schedule hash (truth0, frame headers, ticks in replay order)", () => {
+    // Pinned in test/lab/TapeReplay.t.sol (FIXTURE_SCHEDULE_HASH), which recomputes it in Solidity and checks the
+    // driver's on-chain chain after a full replay.
+    expect(meta.scheduleHash).toBe("0xc4bd9e0e733bb583a340f6805f336a1e06cf361c436908136880f46c7bedaf9c");
+    expect(scheduleHash(encoded)).toBe(meta.scheduleHash);
+    const edited = structuredClone(encoded);
+    edited.ticks[10].truth[2] += 1n << 128n;
+    expect(scheduleHash(edited)).not.toBe(meta.scheduleHash);
   });
 
   it("replays the mirror rules from truth row 0 to every later row, to the wei", () => {

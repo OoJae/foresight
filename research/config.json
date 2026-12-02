@@ -1,6 +1,6 @@
 {
   "version": "S0.1-v1",
-  "status": "draft: frozen at PREREG commit; reservoir seed is provisional until the Lasna seed block is mined",
+  "status": "SUPERSEDED (v1). Produced with the pre-fix reservoir derivation (h % 32 with collisions adding, sign bit 8: not the chain's) and pre-fix f5/f6 and Aave-merge definitions. Do not commit this file's hash. research/ now matches the chain (v2); the v2 rerun is research/results/v2/config.json (docs/reviews/2026-12-review.md, PREREG DECIDE-6).",
   "tickSeconds": 80,
   "chosenOn": "july-train (2025-07-14 00:00 .. 07-19 00:00 UTC), prequential, equal budget of 24 configs per family",
   "H": 12,
@@ -68,7 +68,8 @@
     "provisionalSeed": "0x5718ce975eefc2bef2e5aa53df6077f3b8420f6d454bc8fed0a371d97c215435",
     "derivation": "h = uint256(keccak256(abi.encode(bytes32 seed, string tag, uint256 r, uint256 k))); tag 'W': column = h % 32, sign = -1 if bit 8 of h is set; tag 'Win': column = h % 8, sign from bit 8; tag 'b' with k = 0: bias = (-0.1, 0, +0.1)[h % 3]; collisions add (the row sum of |W| stays <= 0.9)",
     "update": "x += (rtanh(W x + Win e + b) - x) >> leakShift; rtanh(p) = p(27+p^2)/(27+9p^2), +-1 for |p| >= 3",
-    "steps": "once per exogenous Morpho event (Supply, Withdraw, Borrow, Repay, Liquidate) on the market, then once at every tick close; x resets to 0 at every tape change"
+    "steps": "once per exogenous Morpho event (Supply, Withdraw, Borrow, Repay, Liquidate) on the market, then once at every tick close; x resets to 0 at every tape change",
+    "derivationNote": "v1 only: this derivation is NOT ReferenceBrain.reservoirRow; see research/results/v2/config.json"
   },
   "eventInput": {
     "order": [
@@ -184,7 +185,7 @@
       0.5
     ],
     "ons": "lambda_{t+1} = clip(lambda_t + c z_t / A_t, 0, 1/2), z_t = d_t / (1 + lambda_t d_t), A_t = 1 + sum z^2, c = 2 / (2 - ln 3), lambda_0 = 0",
-    "delta": "mean over markets with a matured label of rho(y, q_CP*) - rho(y, q_model), forecasts clamped to [0, 1.5]",
+    "delta": "mean over markets with a matured label of rho(y, q_CP*) - rho(y, q_model), forecasts clamped to [0, 1]",
     "threshold": 10,
     "restartPerKind": true
   },

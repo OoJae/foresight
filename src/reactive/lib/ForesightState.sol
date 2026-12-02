@@ -25,9 +25,10 @@ library ForesightState {
     }
 
     function initState(bytes32 expectedHash, I.InitState calldata st) external {
+        Layout storage s = FRStorage.load();
+        if (s.configLocked) revert I.ConfigIsLocked();
         bytes32 h = keccak256(abi.encode(st));
         if (h != expectedHash) revert I.HashMismatch(expectedHash, h);
-        Layout storage s = FRStorage.load();
         ForesightAdmin.resetSlots();
         s.W = st.w;
         s.F = st.f;
@@ -58,9 +59,21 @@ library ForesightState {
         mk.tba = uint104(tba > type(uint104).max ? type(uint104).max : tba);
     }
 
+    /// @notice End of warm-up: FROZEN := the end-of-warm-up model, theta included (research/experiments.py: "FROZEN =
+    /// the end-of-warm-up model, theta included"; PREREG). Per active market theta_F := theta_M, since during warm-up
+    /// theta_F was calibrating the persistence init, not W. Every commitment that has not matured is dropped (RESET,
+    /// not an integrity drop): a FROZEN commitment made before the freeze would otherwise be scored with the new F,
+    /// trained on outcomes inside that label's own window. Both head biases are frozen from now on.
     function freezeTwin() external {
         Layout storage s = FRStorage.load();
+        ForesightAdmin.dropPending();
         s.F = s.W;
+        uint256 mask = s.core.activeMask;
+        for (uint256 m; m < FR.MAX_SLOTS; ++m) {
+            if ((mask >> m) & 1 == 0) continue;
+            Market storage mk = s.mk[m];
+            mk.th.tF = mk.th.tM;
+        }
         s.core.flags |= FR.F_FREEZE_BIAS;
         emit I.TwinFrozen(keccak256(abi.encode(s.W)));
     }

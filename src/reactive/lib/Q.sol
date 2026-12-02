@@ -143,8 +143,9 @@ library Q {
 
     /// @notice ln(1 + x) for |x| <= 1/2, with x in Q48, returned in Q24 rounded down.
     /// @dev ln(1 + x) = 2 atanh(t), t = x / (2 + x), |t| <= 1/3; the odd series is summed in Q64 to t^23 (truncation
-    /// below 2^-36 for |x| <= 0.45, the e-process range), then floored to Q24. Deterministic integer arithmetic: the
-    /// TypeScript twin reproduces it bit for bit.
+    /// below 2^-36 for |x| <= 0.45, the e-process range), then floored to Q24. Deterministic integer arithmetic, checked
+    /// against a high-precision reference in test/reactive/Score.t.sol. No off-chain twin reproduces it yet: the
+    /// TypeScript twin covers the brain kernels only (docs/reviews/2026-12-review.md).
     function ln1pQ24(int256 xQ48) internal pure returns (int256 r) {
         assembly ("memory-safe") {
             let x := shl(16, xQ48) // Q64

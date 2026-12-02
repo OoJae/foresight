@@ -7,6 +7,8 @@ import { IForesightReactive as I } from "./IForesightReactive.sol";
 /// @notice The documented default deployment of ForesightReactive. `research/config.json` was not present when this was
 /// written, so the values come from the `config` and `scaler` blocks of `research/results/main.json` (spike S0.1,
 /// tuned on july-train). Every value is a constructor argument or has an owner setter; deploy scripts start from here.
+/// These are the S0.1 v1 values. The 2026-12 review's v2 rerun (research/results/v2/, research now using the chain's
+/// reservoir and feature definitions) tunes H = 8, s = 1 and new feature constants; adopting it is PREREG DECIDE-6.
 /// - H = 12 ticks, leak shift s = 2, eta = 0.01, LIN eta = 0.005, gamma (model, LIN, CP*, FROZEN) = 0.001;
 ///   hand rule a = 0.94, b = 0.01. (The build brief's fallback was H = 12, eta = 0.02, gamma = 0.002, s = 1; the
 ///   research result supersedes it.)

@@ -92,6 +92,34 @@ contract PreRegistryTest is Test {
         reg.revealSeed(i);
     }
 
+    /// Review finding: several future-block commitments let the operator reveal them all and pick the seed it likes.
+    /// There is exactly one seed-block commitment; the official seed is its seed, even if a later block is committed
+    /// under another kind.
+    function test_seedBlock_isCommittedOnce_noSecondCandidate() public {
+        bytes32 kind = reg.KIND_SEED_BLOCK();
+        vm.expectRevert(abi.encodeWithSelector(PreRegistry.NoEntry.selector, kind));
+        reg.seedBlock();
+        vm.startPrank(owner);
+        reg.commit(reg.KIND_TAPE(), keccak256("tape"), "");
+        uint256 i = reg.commitFutureBlock(kind, 1_010, "the seed block");
+        vm.expectRevert(abi.encodeWithSelector(PreRegistry.SeedBlockAlreadyCommitted.selector, i));
+        reg.commitFutureBlock(kind, 1_020, "a second candidate");
+        vm.expectRevert(PreRegistry.NotAFutureBlockCommitment.selector);
+        reg.commit(kind, bytes32(uint256(1_030)), "nor as a plain commitment");
+        reg.commitFutureBlock(reg.KIND_CONFIG(), 1_040, "other kinds may still commit future blocks");
+        vm.stopPrank();
+
+        (uint256 idx, uint64 x, bytes32 seed) = reg.seedBlock();
+        assertEq(idx, i);
+        assertEq(x, 1_010);
+        assertEq(seed, bytes32(0), "not revealed yet");
+        vm.roll(1_011);
+        vm.setBlockhash(1_010, keccak256("block 1010"));
+        bytes32 revealed = reg.revealSeed(i);
+        (,, seed) = reg.seedBlock();
+        assertEq(seed, revealed, "the official seed is the one commitment's");
+    }
+
     function test_revealSeed_rejectsOrdinaryCommitments() public {
         bytes32 kind = reg.KIND_TAPE();
         vm.prank(owner);

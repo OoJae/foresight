@@ -182,11 +182,21 @@ to end.
 **Publish (per FR).** `pub = {epoch, inFlight, sentAt, timeouts, pending, lastPubTick, lastPubTs, lastTtl,
 backoffUntil}`. At most one publish in flight. Triggers: |Δq90| ≥ 2 pp (gate open, or BASELINE); heartbeat at TTL/2
 (gate open); status every 30 ticks (CLOSED); tier change; wind-down; resend after a timeout (20 Lasna blocks, 40 on
-mainnet). Material = Δ, tier or wind-down; only a Stored or Clamped ack of a material publish pokes.
+mainnet). Material = Δ, tier or wind-down; only a Stored or Clamped ack of a material publish pokes. A resend keeps
+what the lost publish was: a material one stays material, and a wind-down is resent as a wind-down with the last q90s
+for the rest of their TTL (`P_WIND_SENT`). The consecutive-timeout count saturates at 255 (the backoff is capped at
+2^3 ticks), so an outage of any length never stops the ticks; an ack of the epoch in flight resets it, and the owner's
+`resetPublish()` clears it and the backoff at once.
 
 **Tier (per data kind).** CLOSED → CALIBRATED needs integrity (no strike hold, < 10% dropped labels), evidence
 (8 complete blocks of 64 labels, n/H ≥ 100, reference loss ≥ floor), ratio ≤ 1.05 and coverage in [0.86, 0.94];
 it stays while ratio ≤ 1.10 and coverage in [0.83, 0.97]. EARNED needs ln min_j E_j ≥ ln 10 and closes below ln 5.
+The evidence floor alone means that on a fresh scoreboard with H = 12 and three markets the gate cannot open before
+tick 412 (3 (T − 12) ≥ 1,200), about 9 h 9 min of tape: on the KelpDAO tape that is 21:11 UTC, after the crunch
+(`test_gate_defaultEvidenceFloor_firstOpensAtTick412`). Integrity state survives tape changes correctly: at
+`resetSlots` the gap marker is cleared and a running hold keeps only the ticks it had left, re-anchored on the next
+tape's first tick (`test_tapeChange_*`). After `lockConfig()` the tier and model parameters and `initState` can no
+longer change.
 
 **RR (team, per vault).** Unchanged: `dirty`, `inFlight`, `attempts`, `failures`, min gap `minGapBlocks << failures`,
 `ackTimeoutBlocks`, heartbeat. FR reads it and never writes it except through `poke`.
@@ -195,16 +205,17 @@ it stays while ratio ≤ 1.10 and coverage in [0.83, 0.97]. EARNED needs ln min_
 
 | Actor | Can | Cannot |
 |---|---|---|
-| FR-LAB and its owner | Publish clamped forecasts for B's ids (≤ 8 ids, q90 ≤ 100%, TTL ≤ `maxTtl`); poke RR-B (at most one run per min gap and allocator cooldown); `rrCall` on RR-B (curator-equivalent over B's scheduler only) | Touch A, C2, D or their RCs; exceed the strategy's caps; leave B less liquid than the bot's executable outcome; choose amounts or markets; take custody |
+| FR-LAB and its owner | Publish clamped forecasts for B's ids (≤ 8 ids, q90 ≤ 100%, TTL ≤ `maxTtl`); poke RR-B (at most one run per min gap and allocator cooldown); `rrCall` on RR-B (curator-equivalent over B's scheduler only). The owner can also change the tier gate's thresholds (`setTierParams`), the learning rates (`setModelParams`) and the weights (`initState`), each with a public event (`TierParamsSet`, `ModelParamsSet`, `StateInitialized`), until it calls the one-way `lockConfig()` | Through FR-LAB itself: touch A, C2, D or their RCs; exceed the strategy's caps; leave B less liquid than the bot's executable outcome; choose amounts or markets; take custody. After `lockConfig()`: change the gate, the rates or the weights. (In the lab runbook the same key also holds every other role: see "One operator key" below) |
 | FR-BASE and its owner | The same, for D | The same |
 | `RevivableLock` (owns RR-AC) | `revive()`: pause then resume RR-AC with the caller's value (settles debt, restores subscriptions); anyone may call it | Anything else: no other function, no fallback, no receive. The control arms' scheduler is frozen at the hand-over |
 | FR-MAIN and its owner | Publish to the Base mainnet store | Steer any vault (no strategy reads that store) |
 | `ForecastStore` owner | Allow or revoke sources (revocation is an immediate kill switch); prime slots; set `maxTtl` ≤ 1 day; keeper targets; withdraw its balance | Write or alter a forecast (only the proxy with an allowed rvmId); move vault funds |
-| Callback proxy, its owner and operators | Charge the store and allocators for delivered callbacks (`pay`) | Write as a source that is not allowed; pass an rvmId the network did not inject |
+| Callback proxy, its owner and operators | Charge the store and allocators for delivered callbacks (`pay`). Because the rvmId is the first word of a payload the operators submit (`deliverCallback … onlyOperators`) and the owner can replace the implementation (`upgradeImpl`), they can also write as any allowed source (FR-LAB, FR-BASE) and trigger allocator runs as RR-B or RR-D, as the team's own trust table says of the proxy (team docs/architecture.md, 6.1) | Exceed what a source could do: forecasts stay bounded by the strategy's caps, the TTL (`maxTtl`) and revocation (`setSource(fr, false)`), and every run is still the team's allocator with its cooldown, maxMove and the bot-dominance guarantee. Mitigation: the store owner's revocation, and an ops check (to add to the dashboard) that every stored epoch matches a `PublishRequested` of the same epoch on Lasna |
 | `ForesightStrategy` (no owner, no state) | Under a valid open forecast: cut the bot's allocations outside L (TRIM); with PREPOSITION, add capped deallocations to idle within the bot's unused move room | Allocate where or more than the bot does; deallocate less than the bot's executable amount; act on an expired, closed or unreadable forecast (bot plan exactly); revert where the bot does not |
 | Allocator owners (curator) | Everything in the team's table (team architecture.md 6.1), plus choosing ForesightStrategy and its params per vault | — |
-| TapeDriver owner (lab operator) | Open, advance, close tapes in order; shift pacing forward | Re-apply or skip a frame; alter a log (breaks the committed hash); touch vault funds |
-| Anyone | Move mainnet features with real, costly flows; `revive()`; `coverDebt()`; fund contracts | Hold lab tokens (so: spam the clones or the team RCs); call `setForecast`, `poke` or `rebalance` |
+| TapeDriver owner (lab operator) | Open, advance, close tapes in order; shift pacing forward; supply the TapeTick truth and each frame's time and block (these are inputs, not logs) | Re-apply or skip a frame; alter a log (`TapeClosed.hashMatches` binds every log); alter a TapeTick truth or re-time a frame unnoticed (`TapeAttested.scheduleMatches` binds truth0, every tick's truth and time and every frame header against the schedule hash set before the open and committed in PreRegistry); touch vault funds |
+| Anyone | Move mainnet features with real, costly flows; `revive()`; `coverDebt()`; fund contracts. **Emit a lab vault's `Withdraw` event at will** with a zero-asset `withdraw(0, vault, self)` (no token, no share needed; it passes VaultV2's gates): every such event is a paid reaction of the team RR that schedules that vault, so a looping caller can drain RR-AC, RR-B or RR-D into debt (`test_lockDown_zeroAssetWithdrawByAnOutsider_isNotBlocked_knownLimit`) | Hold lab tokens, so: supply, borrow, repay or flash-loan on the clone markets, or deposit into the vaults; `forceDeallocate` an arm's funds (every lab vault has a non-zero penalty, which an outsider has no shares to pay: `test_forceDeallocate_byAnOutsider_revertsOnEveryArm`); call `setForecast`, `poke` or `rebalance`. The RR drain is bounded operationally: RR balances with headroom (15 lREACT each), `ops/health.ts` burn-rate and debt alerts, the `revive()` / `depositTo` + `coverDebt()` / `rrCall(resume)` runbooks |
+| One operator key (lab runbook, `--account deployer`) | Holds every lab role at once: FR-LAB and FR-BASE owner, ForecastStore owner, owner of the three allocators, curator of every vault with timelock 0, TapeDriver and PreRegistry owner. It can therefore change any vault's caps or strategy, `configureVault` or `executePlan` on A, C2 and D, and steer the replay | Do any of it silently: every such action is an on-chain admin event, and the spec's dashboard check ("zero admin events inside the official window", spec section 6; the dashboard is not built yet) is the control. Before the official window, hand allocator ownership and curatorship to a separate key or multisig with a non-zero vault timelock (docs/operations.md section 2) |
 
 **Worst case from a wrong or hostile forecast.** TRIM only withholds the bot's allocations (yield drag on what stays
 idle). PREPOSITION's additions stay within max(0, maxMove × total assets − bot deallocations) per run (≤ 20% with the
@@ -221,7 +232,8 @@ unit-level coverage is in the package documents.
 |---|---|---|---|---|
 | Lost setForecast callback | sentAt + 20 blocks | Resend under a new epoch; materiality kept | Automatic | `test_lostCallback_timesOutAndResendsUnderANewEpoch` |
 | Lost callback delivered late | store epoch ≥ e | `ForecastAck(Stale)` → `LateAck`, no poke | None needed | `test_lostCallback_lateDelivery_isAckedStale_andNeverPokes` |
-| Repeated timeouts | 3 in a row | `PublishStalled`, backoff 2^k ticks; Base TTL returns the bot plan | Automatic | `test_threeTimeouts_stall_andBaseExpiryReturnsTheBotPlan` |
+| Repeated timeouts | 3 in a row | `PublishStalled`, backoff 2^k ticks (k ≤ 3); Base TTL returns the bot plan; the count saturates at 255, so ticks keep training and scoring through any outage | Automatic on the next ack; `resetPublish()` (owner) clears count and backoff | `test_threeTimeouts_stall_andBaseExpiryReturnsTheBotPlan`, `test_timeoutCounter_saturatesAt255_andTicksKeepCommitting` |
+| Wind-down publish lost | sentAt + 20 blocks | Resent as a wind-down: same last q90s, rest of their TTL, gate closed | Automatic | `test_windDownResend_keepsWindDownAndTheLastQ90` |
 | Callback below its gas need | proxy keeps extraGas + maxChargeGas back | `CallbackFailure`, nothing stored, no ack | Timeout and resend | `test_coldSetForecast_tooLittleGas_failsCleanly_andTheResendLands` |
 | Integrity strike (lost log, drift, gap, reorg) | TapeTick truth ≠ mirror | Gate CLOSED for 32 ticks; wind-down publish; mirror resynced | Automatic in the lab; `resyncMirror` on mainnet | `test_windDown_afterAnIntegrityStrike_trimOnlyUntilTtlThenBotPlan` |
 | Same-block logs with zeroed coordinates | cursor (block, logIndex, hash) | Later logs look duplicate; the tick catches the drift | `F_SYNTH_INDEX` until the test-lib fix | `test_sameBlockFrames_withoutSynthIndex_laterLogsAreDropped_andTheTickCatchesIt` |
@@ -231,6 +243,8 @@ unit-level coverage is in the package documents.
 | Store in debt to the proxy | proxy debt | Every later callback refused (`InDebt`) | `depositTo(store)`; FR's resend lands | `test_debt_storeInDebtToTheProxy_refusesCallbacks_untilDepositTo` |
 | Forged callback (wrong rvmId) | store / allocator auth | Revert inside the proxy: `CallbackFailure`, no ack | None needed | `test_fullLoop_callbacksAuthenticateTheirSender` |
 | RR-AC in debt | system contract debt | Control arms stop rebalancing | `RevivableLock.revive{value}()` (anyone) | `test/lab/RevivableLock.t.sol` |
+| An RR drained by zero-asset `Withdraw` spam | `ops/health.ts` BURN_SPIKE / LOW_RUNWAY / DEBT | The RR pays one reaction per event; in debt it stops acks and cron, its vault's scheduler halts, FR's pokes skip (IN_FLIGHT) | Top up (`depositTo`), `coverDebt()`; RR-AC: `revive{value}()`; RR-B/D: `fr.rrCall(resume)` | `test/lab/LockDown.t.sol`, `test/e2e/UnhappyPaths.t.sol` (debt) |
+| Tape change after an integrity strike | — | Gap marker cleared; a running hold keeps only its remainder from the next tape's first tick | Automatic | `test_tapeChange_gapAndHoldDoNotCarryIntoTheNextTape`, `test_tapeChange_runningHoldKeepsOnlyItsRemainder` |
 | A handler reverts or runs out of gas | try/catch in `react` | `ReactFailed`, rolled back, log consumed | Investigate (never seen: fuzz and the full KelpDAO replay) | `Reproduce.t.sol` asserts 0 |
 | Store or strategy context unreadable | gas-capped staticcalls | Bot plan, never a revert | None needed | `test/vault/ForesightStrategy.t.sol` (hostile store, allocator, vault) |
 
@@ -240,15 +254,15 @@ unit-level coverage is in the package documents.
 
 | Path | Gas | Fee (REACT) |
 |---|---|---|
-| Split hop A (close, step, predict, commit, decide), lab max | 291,102 | 0.039 |
-| Hop B (mature, score, learn, tier), max | 288,102 (296,255 with a tier change) | 0.039 |
-| Hop C (publish) | 81,299 | 0.018 |
-| Cron100 hop A / hop B (FR-MAIN) | 266,814 / 287,012 | 0.037 / 0.039 |
-| One-hop tick, M = 3 (why the split exists) | 525,424 | — |
-| BASELINE one-hop tick, M = 3 | 236,795 | 0.034 |
-| Morpho event (Borrow / Supply / Withdraw) | 65.6k / 71.3k / 67.5k | ≈ 0.017 |
-| Aave `ReserveDataUpdated` | 27,933 | 0.013 |
-| ForecastAck + synchronous RR poke | 92,402 | 0.019 |
+| Split hop A (close, step, predict, commit, decide), lab max | 291,175 (299,036 after a missing tick) | 0.039 |
+| Hop B (mature, score, learn, tier), max | 288,174 (296,327 with a tier change) | 0.039 |
+| Hop C (publish) | 81,365 | 0.018 |
+| Cron100 hop A / hop B (FR-MAIN) | 266,887 / 287,084 | 0.037 / 0.039 |
+| One-hop tick, M = 3 (why the split exists) | 525,490 | — |
+| BASELINE one-hop tick, M = 3 | 236,849 | 0.034 |
+| Morpho event (Borrow / Supply / Withdraw) | 65.7k / 71.4k / 67.6k | ≈ 0.017 |
+| Aave `ReserveDataUpdated` | 28,005 | 0.013 |
+| ForecastAck + synchronous RR poke | 92,499 | 0.019 |
 
 Budget per gate: split hop ≤ 300k (met), one-hop ≤ 456k (M = 2 only), every path < 760k (met).
 
@@ -266,7 +280,7 @@ Budget per gate: split hop ≤ 300k (met), one-hop ≤ 456k (M = 2 only), every 
 
 | Item | Measured |
 |---|---|
-| `openTape` (seed 12 clone markets) / frame / tick / frame with a probe request | 3.91M / 1.05M / 1.20M / 2.19M gas |
+| `openTape` (seed 12 clone markets) / frame / tick / frame with a probe request | 3.93M / 1.06M / 1.20M / 2.20M gas |
 | KelpDAO day on Base Sepolia (≈ 3,800 frames, 1,083 ticks) | ≈ 4B gas (testnet) |
 | `make reproduce`, full KelpDAO day, every reaction and callback through the real system contract | 13.1B Foundry gas, 44.5 s, 4,896 tape items, 3,054 reactive cycles |
 | lREACT for the official KelpDAO run (estimate from 8.1) | FR-LAB ≈ 99, FR-BASE ≈ 52, RRs ≈ 10 |

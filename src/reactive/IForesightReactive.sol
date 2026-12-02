@@ -231,6 +231,10 @@ interface IForesightReactive {
     event KindSet(uint8 kind);
     event StateInitialized(bytes32 stateHash, bytes32 weightsHash);
     event TwinFrozen(bytes32 weightsHash);
+    /// @notice `lockConfig`: the tier parameters, model parameters and head weights are frozen from now on.
+    event ConfigLocked(bytes32 tierParamsHash, bytes32 modelParamsHash, bytes32 weightsHash);
+    /// @notice `resetPublish`: the publish in flight `epoch` (0 = none) was given up; timeouts and backoff cleared.
+    event PublishReset(uint64 epoch);
     event PausedSet(bool paused);
     event OwnershipTransferStarted(address indexed newOwner);
     event OwnershipTransferred(address indexed newOwner);
@@ -242,5 +246,7 @@ interface IForesightReactive {
     error Unauthorized();
     error InvalidParams();
     error HashMismatch(bytes32 expected, bytes32 actual);
+    /// @notice `lockConfig` ran: tier parameters, model parameters and `initState` can no longer change.
+    error ConfigIsLocked();
     error CallFailed(bytes reason);
 }

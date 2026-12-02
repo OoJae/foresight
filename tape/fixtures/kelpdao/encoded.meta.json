@@ -2,6 +2,7 @@
   "tape": "kelpdao",
   "tapeId": "0xc30e13b9d768cb5290506c700e556d5188d1545f02c836944a6b78e894b1310b",
   "tapeHash": "0x9657519aa234558d7255bef42ff4013f2102fca2a6f7b3414b2d6dbb4999d2fa",
+  "scheduleHash": "0x0418e2151e1c299f676aea169be867a23aae96031fec4aec6bf4dd1e5c1c1f96",
   "rawHash": "0x9657519aa234558d7255bef42ff4013f2102fca2a6f7b3414b2d6dbb4999d2fa",
   "frames": 3813,
   "logs": 5153,
