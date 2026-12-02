@@ -1,0 +1,29 @@
+{
+  "tape": "fixture-synthetic",
+  "tapeId": "0xdbaf5da62cdd5882b024f346c86679508297ee04f547e74079e86c266fc5ab7f",
+  "tapeHash": "0x4d3e009b3569b78d59804083e60585159ec91b51e39f30cd150755c8964686ad",
+  "rawHash": "0x4d3e009b3569b78d59804083e60585159ec91b51e39f30cd150755c8964686ad",
+  "frames": 921,
+  "logs": 1427,
+  "ticks": 90,
+  "maxLogsPerFrame": 50,
+  "morphoLogs": {
+    "AccrueInterest": 548,
+    "Repay": 79,
+    "Supply": 288,
+    "Withdraw": 125,
+    "Borrow": 61,
+    "Liquidate": 1
+  },
+  "aaveLogs": 325,
+  "droppedBeforeSnapshot": 0,
+  "droppedAfterLastTick": 0,
+  "probeRequests": 22,
+  "probeTotal": "7377074581000000000",
+  "mirrorCheck": {
+    "rows": 90,
+    "mismatches": 0
+  },
+  "firstTapeTime": 1776538824,
+  "lastTapeTime": 1776546000
+}

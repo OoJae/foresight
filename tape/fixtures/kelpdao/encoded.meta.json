@@ -1,0 +1,28 @@
+{
+  "tape": "kelpdao",
+  "tapeId": "0xc30e13b9d768cb5290506c700e556d5188d1545f02c836944a6b78e894b1310b",
+  "tapeHash": "0x9657519aa234558d7255bef42ff4013f2102fca2a6f7b3414b2d6dbb4999d2fa",
+  "rawHash": "0x9657519aa234558d7255bef42ff4013f2102fca2a6f7b3414b2d6dbb4999d2fa",
+  "frames": 3813,
+  "logs": 5153,
+  "ticks": 1083,
+  "maxLogsPerFrame": 8,
+  "morphoLogs": {
+    "AccrueInterest": 1037,
+    "Supply": 178,
+    "Withdraw": 384,
+    "Borrow": 99,
+    "Repay": 56
+  },
+  "aaveLogs": 3399,
+  "droppedBeforeSnapshot": 0,
+  "droppedAfterLastTick": 0,
+  "probeRequests": 0,
+  "probeTotal": "0",
+  "mirrorCheck": {
+    "rows": 1083,
+    "mismatches": 0
+  },
+  "firstTapeTime": 1776513935,
+  "lastTapeTime": 1776600335
+}

@@ -1,0 +1,43 @@
+{
+  "tape": "fixture-synthetic",
+  "chainId": 1,
+  "fromBlock": 24000001,
+  "toBlock": 24000600,
+  "fromTime": 1776538800,
+  "toTime": 1776546000,
+  "morpho": "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb",
+  "markets": [
+    {
+      "role": "M1",
+      "id": "0xb7a5ee6a4b5b81f326001d3916e75bd1e2f3b7418c7c6829834b7b97ede48e6a",
+      "lltv": "965000000000000000",
+      "loanToken": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+      "collateralToken": "0x7f39C581F595B53c5cb19bD0b3f8dA6c935E2Ca0"
+    },
+    {
+      "role": "M2",
+      "id": "0x38c7d7fac064f13865c0f63fd8c42b4db8af64f540250a46e3869c2ce036b0fa",
+      "lltv": "945000000000000000",
+      "loanToken": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+      "collateralToken": "0xCd5fE23C85820F7B72D0926FC9b05b43E359b7ee"
+    },
+    {
+      "role": "L",
+      "id": "0xe3977b5ed7819d9d70d5fd8896b37ec3832553fa08333e8954347cb8032ec7e5",
+      "lltv": "945000000000000000",
+      "loanToken": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+      "collateralToken": "0x7f39C581F595B53c5cb19bD0b3f8dA6c935E2Ca0"
+    }
+  ],
+  "aave": {
+    "pool": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+    "asset": "WETH",
+    "reserve": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+    "reserveFactorBps": 1500
+  },
+  "tickSeconds": 80,
+  "sha256": {
+    "logs": "305246a62471c090eccd5de499bdb7e9dbc495fcaf300e78e01419ef5a677f1b",
+    "truth": "f0e82abe18ba476989e0cc812bf73031a5232b1489d637220d575cfcfced0251"
+  }
+}

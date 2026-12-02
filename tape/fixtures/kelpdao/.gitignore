@@ -1,0 +1,4 @@
+# Derived from tape/raw/kelpdao; regenerate with:
+#   npx tsx tape/encode_frames.ts tape/raw/kelpdao --out tape/fixtures/kelpdao --chunks 250
+encoded.hex
+chunks/
