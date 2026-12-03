@@ -30,7 +30,7 @@ This document covers the package `src/reactive/` and its tests in `test/reactive
 | `lib/FRStorage.sol` | Constants, structs and the ERC-7201 namespaced layout | internal |
 | `lib/Pack.sol` | One-word load and store of the hot structs | internal |
 | `lib/Q.sol` | Fixed-point helpers: half-to-even shifts and divisions, lanes, `ln1p` | internal |
-| `../brain/ForesightBrain.sol` | The generated numerics library (brain package) | 11,330 B |
+| `../brain/ForesightBrain.sol` | The generated numerics library (brain package) | 11,359 B (D11 seed) |
 
 `test/reactive/Sizes.t.sol` checks that every artifact is under 24,576 bytes; the largest is ForesightReactive at
 23,362 B (1,214 B of headroom after the 2026-12 review's `lockConfig`, `resetPublish` and `configLocked`). The size test has already caught one regression: a one-line change in `setFlags` made the via-IR optimizer

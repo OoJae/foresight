@@ -229,13 +229,20 @@ also under the allocator's own staticcall. The only reverts are the base strateg
 | Allocator owner (curator) | Everything in the team's table, plus: choose `ForesightStrategy` and its `Params` (store, source, floor, caps) per vault; appoint the store as keeper | |
 | Anyone | Fund the store; call `coverDebt`; read `getMany`, `isSource`, `explain`, `explainVault` | Call `setForecast` or `pay` |
 
-**Worst case from a wrong or hostile forecast.** TRIM only withholds the bot's allocations, which costs yield drag on
-what stays idle. PREPOSITION's additions stay within the move room the bot leaves: max(0, maxMove × total assets −
+**Worst case (spec v1.2 §11, J7; the poke channel).** Per run, at least as liquid as the team's bot from the same
+state. A poke can make the team's strategy run sooner than its own schedule would, at most once per its minimum gap and
+only while the gate is open; our arm E shows that sooner runs of plain Equalize can hurt; B and D apply a 15% floor on
+those runs. A closed gate never pokes. The per-run guarantee compares with the bot's run from the same state, not with
+the bot's own schedule; spec D41's optional property test (after a poke-induced run, is the withdrawable amount at
+least min(before, floor target) under TRIM?) has not been run, so no bound beyond the per-run guarantee is claimed.
+
+**Within a run, from a wrong or hostile forecast.** TRIM only withholds the bot's allocations, which costs yield drag
+on what stays idle. PREPOSITION's additions stay within the move room the bot leaves: max(0, maxMove × total assets −
 bot deallocations), at most 20% of total assets per run with the team defaults. They are also capped per market at
 outflowCap (20%) × free × (1 − liqSafety). The forecast-withdrawable gain each run aims for is capped at maxExtra
-(30%). Liquidity after every run is at least the bot's executable outcome.
-A compromised source or store owner can do no worse than these bounds before the TTL (≤ `maxTtl`) expires or the
-owner revokes it. The native balance at risk is the store's (0.02 ETH).
+(30%). Liquidity after every run is at least the bot's executable outcome. A compromised source or store owner can do
+no worse than these bounds before the TTL (≤ `maxTtl`) expires or the owner revokes it. The native balance at risk is
+the store's (0.02 ETH).
 
 ## 4. Tests
 

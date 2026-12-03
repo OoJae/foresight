@@ -96,11 +96,22 @@ No pinned signature changed. One function was added. The rest pins down details 
 
 | Function | Library frame | Warm call | Cold call | Target |
 |---|---|---|---|---|
-| `step` | 11,673 | 12,805 | 17,291 | ≤ 12k |
+| `step` | 11,884 | 12,805\* | 17,291\* | ≤ 12k |
 | `predict` | 3,166 | 4,500 | 9,047 | ≤ 8k |
 | `update` | 16,132 | 18,135 | 22,706 | ≤ 25k |
 | `predictLin` | 1,097 | 1,820 | 6,338 | (≤ 4k) |
 | `updateLin` | 4,725 | 5,887 | 10,405 | (≤ 8k) |
 | `levelFeatures` | 2,456 | 2,900 | 5,421 | (≤ 5k) |
 
-**Code size:** ForesightBrain is 11,330 bytes of runtime code. ReferenceBrain is 4,927 bytes and is never deployed.
+\* Measured under the development seed, before the D11 seed (2026-12-03, M0 `625f2cc`). With the D11 seed the `step`
+library frame went from 11,673 to 11,884 gas, because the reservoir's immediates are longer; the warm and cold `step`
+calls rise by about the same 211 gas and were not re-measured. The other functions do not read the seed.
+
+**Code size:** ForesightBrain is 11,359 bytes of runtime code with the D11 seed (11,330 under the development seed).
+ReferenceBrain is 4,927 bytes and is never deployed.
+
+**v1.2 feature mask (`FEAT_MASK`).** v1.2 feeds the brain only the core features f1–f5 and f9 (spec v1.2 §3.1). The
+reactive contract keeps the feature lanes inside ring word 2 and passes `w2 & FEAT_MASK` to every brain call on a
+ring word, with `FEAT_MASK = ((1 << 80) − 1) | (0xffff << 128)` (`src/reactive/lib/FRStorage.sol`; spec v1.2 §7.2).
+So f6, f7, f8 and f10 reach the brain as 0 and, because NLMS moves only along non-zero inputs, their weights stay at
+their initial 0. The brain's API is unchanged: the mask is applied by the caller.

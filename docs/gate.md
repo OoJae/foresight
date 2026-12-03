@@ -1,0 +1,118 @@
+# The gate, in plain words
+
+**Status, 2026-12-03:** the v1.2 design (spec v1.2 §4). The v1.2 reactive contract is not deployed. Every number below
+is from the float research twin on data that earlier studies had already seen, and carries its study label (S0.1c,
+S0.1e). This page replaces the pitch's `ReferenceGate`; the normative text is
+[`docs/spec-v1.2.md`](spec-v1.2.md) §4.1–§4.5, and the Solidity is `evaluateV12` and `closeBlockV12` in
+[`src/reactive/lib/ForesightScore.sol`](../src/reactive/lib/ForesightScore.sol) (in build).
+
+## In one paragraph
+
+The forecast may act on a vault only while it holds a **license**: over its most recent 512 scored outcomes, the
+share that fell at or under the published 90% forecast (its *coverage*) must sit in a band around 90%, with enough
+outcomes, a market that is moving at all, and no data-integrity problem. The license is **revocable**: it closes as
+soon as coverage leaves a wider band, and a closed gate never pokes. It is **not evidence of skill**: every predictor
+wrapped in a conformal correction passes it, the tuned rule's own gate agrees with ours 84–90% of the time, and it
+mostly tracks the market regime (S0.1e). It **gives no warning**: across 398 bank crunches it was open at the onset
+less often than on ordinary ticks (41.5% against 63%, S0.1e).
+
+## What the gate controls
+
+| Gate | The forecaster (FR-LAB for the ensemble, FR-BASE for the tuned rule) | The vault's run (`ForesightStrategy`) |
+|---|---|---|
+| **Closed** (`CLOSED`) | Keeps training and scoring; publishes nothing material; **never pokes** the team's scheduler | The team bot's plan, exactly, on the team's own schedule |
+| **Open** (`CALIBRATED`) | A material change (the forecast moved by ≥ 2 pp since the last publish, or the tier changed) is published; after a stored acknowledgement it pokes the team's scheduler if that scheduler is idle and past its minimum gap | TRIM: cuts the bot's allocations outside the liquidity market until the forecast withdrawable amount reaches the floor; after every run the vault is at least as liquid as the team's bot would have left it from the same state |
+| **Downgrade** (open → closed) | Publishes a wind-down: the last forecast stays in force, TRIM only, until its TTL | TRIM only until the TTL, then the bot's plan |
+| `EARNED` (a second tier) | Needs `CALIBRATED` plus an anytime-valid e-process of the published forecast against the tuned rule at 10 | May also add capped deallocations (PREPOSITION). It means only "conditionally better than the tuned rule at some times"; it is never evidence that the forecast beats that rule (spec D33) |
+
+A trigger-only instance (arm E, Foundry only) has no gate: it pokes on every material change. It is the control for
+"reacting alone".
+
+## Pseudo-code
+
+The tick is 80 s; the horizon H is 8 ticks (10.7 minutes). Each tick matures the forecasts made H ticks ago into
+labels (one per market), scores them, then evaluates the gate on the scoreboard of the current kind (a replay of a
+seen tape, the Mini or the mainnet record each keep their own).
+
+```text
+# Rolled at every completed block of 64 labels (all markets pooled):
+window      = the last 8 completed blocks              # 512 labels
+coverage    = covered(window) / labels(window)         # of the PUBLISHED forecast (FR-BASE: the tuned rule)
+moving      = tunedRuleLoss(window) / labels(window) >= 0.0005    # a loss floor: a flat market proves nothing
+inOpenBand  = 0.86 <= coverage <= 0.94
+inStayBand  = 0.83 <= coverage <= 0.97
+
+# At every scored tick T:
+if T < holdUntil or dropped > 10% of (labels + dropped):        # a data-integrity strike holds it 32 ticks
+    tier = CLOSED; reason = INTEGRITY
+elif blocksDone < 8 or labels < 100 * H or not moving:            # 800 labels at H = 8
+    tier = CLOSED; reason = NO_EVIDENCE
+elif not (inOpenBand if tier == CLOSED else inStayBand):          # hysteresis: open narrow, stay wide
+    tier = CLOSED; reason = MISCALIBRATED
+else:
+    tier = CALIBRATED (or EARNED, see above); reason = OK
+
+# At every publish decision (ensemble and tuned-rule instances alike):
+material = tier >= CALIBRATED and (|q90 - lastPublished| >= 2 pp or tierChanged or windDown)
+on a Stored or Clamped ack of a material publish:
+    if teamScheduler.idle and teamScheduler.minGapPassed: poke(teamScheduler)
+    else: emit RRPokeSkipped(reason)                              # the team's schedule is never overridden
+```
+
+Every tier change emits `TierChanged(from, to, reason, ratio, coverage, e)`, and a downgrade publishes the wind-down.
+The ratio of the published forecast's loss to the tuned rule's is reported there and plays no part in the gate.
+
+## What it is, and what it is not (spec §4.5)
+
+- **A license, not evidence of skill.** Every predictor with a conformal correction is calibrated by construction
+  (S0.1c §5: coverage 0.903–0.905 on every out-of-sample set).
+- **A weak test.** Window coverage over 512 labels has a 5th–95th percentile range of 0.80–0.98 even for a calibrated
+  forecaster (S0.1c §7a).
+- **It flaps.** It switches 4–8 times a day on every set; on KelpDAO with July's coverage window carried it switches
+  8.0 times a day and is open 37% of the tape (S0.1c §7a, S0.1e §5). The team scheduler's own minimum gap throttles
+  the runs that follow.
+- **It mostly tracks the market regime.** The 512-label window coverage varies 7–47 times more than a binomial would
+  (bank-clean ×13, July holdout ×24, KelpDAO ×38). A calibrated stream with independent misses and the holdout's label
+  counts would be open 96% of the time with 0.14 switches a day; ours was open 64% with 5.0. The ensemble's gate and
+  the tuned rule's agree 84–90% of the time (S0.1e §5). "License" is therefore close to "the market is in a regime the
+  window has seen".
+- **It does not open ahead of crunches.** Across 398 bank-clean crunch onsets, the ensemble's gate was open at the
+  onset 41.5% of the time (week-block CI 35.9% to 47.4%) and 40.9% in the hour before, against 63.0% over the same
+  episodes; the tuned rule's gate 47.5%. 26% of onsets fell while coverage was above 0.94, which keeps a closed gate
+  shut (S0.1e §5). On KelpDAO it opens because coverage falls from calm over-coverage into the band as the forecaster
+  starts to miss (window coverage 0.957, 0.912, 0.863, 0.814 over the onset), and it closes as misses pile up. The
+  thresholds were set knowing KelpDAO's timeline.
+- **It buys no lead time.** H = 8 ticks (10.7 minutes) is shorter than the team's 12-minute minimum gap, so at most one
+  run follows a forecast, and only if the team's scheduler has not just run; 633 of 701 bank crunches go from below
+  95% to at least 99% utilization inside one gap (S0.1). The forecast's only role in a run is how much the run holds
+  back, and the floor study found no gain from that over current utilization (S0.1d).
+
+## On the KelpDAO replay (float twin; the replay check R-GATE has not run)
+
+Times are UTC on 2026-04-18. Aave's WETH market reached 99% at 19:45:23; two Morpho markets locked at 19:59 and 20:11.
+
+| Gate (S0.1e §5) | Open intervals around the crunch | Open at all three moments | Share of the tape open |
+|---|---|---|---|
+| The ensemble, July's coverage window carried (disclosed) | 13:45–17:03 and 19:26–20:22 | yes | 0.37 |
+| The tuned rule, July's coverage window carried | 15:10–17:31 and 19:26–20:22 | yes | 0.27 |
+| The ensemble, fresh board | 19:18–20:15 | yes | 0.24 |
+
+These intervals describe the replay; they are not a claim. Across 398 bank crunches the same gate was open at the
+onset 41.5% of the time, less than on ordinary ticks (63%). Once `make reproduce` runs the v1.2 bytecode, R-GATE checks
+that the fixed-point gate reproduces these intervals on the same tape (spec §5.4); if it does not, nothing is tuned and
+the result is reported.
+
+## Thresholds (`TierParams` v1.2, identical for every instance; spec §4.4)
+
+| Field | Value | Meaning |
+|---|---|---|
+| `covOpenLo`, `covOpenHi` | 0.86, 0.94 | coverage band to open |
+| `covCloseLo`, `covCloseHi` | 0.83, 0.97 | coverage band to stay open |
+| `minLabelsPerH` | 100 | label floor: 800 labels at H = 8 |
+| `lossMin` | 0.0005 per label | the tuned rule's mean pinball loss in the window must reach this |
+| `dropMaxBps` | 1000 | at most 10% of labels dropped |
+| `holdTicks` | 32 | ticks the gate stays closed after an integrity strike |
+| `eOpen`, `eClose` | ln 10, ln 5 | the second tier's e-process thresholds |
+
+After `lockConfig()` nobody can change these or open the gate by hand; every earlier change is a public event
+(`TierParamsSet`).
