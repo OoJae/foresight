@@ -313,10 +313,11 @@ describe("whole pages", () => {
     expect(t).toContain("In the v1.2 design, five learners train or adapt inside");
   });
 
-  it("the pre-registration page shows the draft status, every DECLARE hash and the warm-start label", () => {
+  it("the pre-registration page shows the frozen status (F1) with its sha256, every DECLARE hash and the warm-start label", () => {
     const t = text(html(<PreregPage data={real} />));
-    expect(t).toContain("Status: draft");
-    expect(t).toContain("pending F1");
+    expect(t).toContain("Status: frozen (F1)");
+    expect(t).not.toContain("pending F1");
+    expect(t).toContain(real.prereg.frozenSha256!);
     for (const d of real.declare) expect(t).toContain(d.sha256);
     expect(t).toContain("In-sample Foundry replay of the tuning set");
     expect(t).toContain(real.warmstart!.instances[0].stateHash);

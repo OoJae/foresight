@@ -256,7 +256,8 @@ forecast's recent coverage sits in a band around 90%, with enough labels and a m
 (an anytime-valid e-process of the ensemble against the tuned rule reaches 10) may also PREPOSITION capped liquidity.
 FR-BASE runs the identical gate on the tuned rule alone. A downgrade winds down; an expired, closed or unreadable
 forecast is the bot's plan, exactly. Spec: [`docs/spec-v1.2.md`](docs/spec-v1.2.md) (over
-[`docs/spec.md`](docs/spec.md) v1.1); pre-registration draft: [`docs/PREREG.v1.2.draft.md`](docs/PREREG.v1.2.draft.md).
+[`docs/spec.md`](docs/spec.md) v1.1); pre-registration, frozen at F1 (`eedcf1e`, 2026-12-03): [`docs/PREREG.v1.2.md`](docs/PREREG.v1.2.md), its sha256 in
+[`reports/prereg/v1.2.sha256`](reports/prereg/v1.2.sha256).
 
 ## Internal names
 

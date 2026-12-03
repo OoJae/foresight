@@ -76,9 +76,9 @@ describe("on the repository as committed", () => {
     expect(real.declare.find((d) => d.file.endsWith("DECLARE-2.md"))?.postHoc).toBe(true);
   });
 
-  it("hashes the PREREG draft as sha256sum would and leaves the frozen hash pending", () => {
-    const sha = createHash("sha256").update(readFileSync(join(REPO_DIR, FILES.preregDraft))).digest("hex");
-    expect(real.prereg).toEqual({ draftFile: FILES.preregDraft, draftSha256: sha, frozenFile: null, frozenSha256: null });
+  it("after F1 reads the frozen PREREG's sha256 from reports/prereg/v1.2.sha256, and it matches the frozen file", () => {
+    const sha = createHash("sha256").update(readFileSync(join(REPO_DIR, "docs/PREREG.v1.2.md"))).digest("hex");
+    expect(real.prereg).toEqual({ draftFile: null, draftSha256: null, frozenFile: FILES.preregFrozen, frozenSha256: sha });
   });
 
   it("copies the warm-start hashes", () => {
