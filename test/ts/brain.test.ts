@@ -37,6 +37,12 @@ describe("seed derivation", () => {
     expect(B.DEV_SEED).toBe(keccak256(toBytes("foresight-dev-seed")));
   });
 
+  it("commits the D11 research seed, keccak256('foresight/research/provisional-seed-v1'), as BRAIN_SEED", () => {
+    expect(B.RESEARCH_SEED).toBe(keccak256(toBytes("foresight/research/provisional-seed-v1")));
+    expect(B.RESEARCH_SEED).toBe("0x5718ce975eefc2bef2e5aa53df6077f3b8420f6d454bc8fed0a371d97c215435");
+    expect(SEED).toBe(B.RESEARCH_SEED);
+  });
+
   it("hashes abi.encode(seed, string tag, r, k): a 192-byte preimage, rebuilt here by hand", () => {
     for (const tag of ["W", "Win", "b"] as const) {
       const preimage = concat([
@@ -255,7 +261,7 @@ describe("readout and NLMS", () => {
     }
     expect(Math.abs(covered / n - 0.9)).toBeLessThan(0.04);
     expect(Math.abs(coveredLin / n - 0.9)).toBeLessThan(0.04);
-  });
+  }, 30_000); // 6,000 bigint NLMS steps: about 5 s on a loaded laptop
 
   it("keeps a frozen bias and the unused lanes bit for bit, and clips every live lane to +-8", () => {
     const w = B.pack32([...new Array(42).fill(1n << 30n), 99n << 24n], 6);

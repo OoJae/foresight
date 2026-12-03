@@ -15,7 +15,7 @@ import { encodeAbiParameters, encodePacked, keccak256, toFunctionSelector, type 
 
 import {
   D,
-  DEV_SEED,
+  RESEARCH_SEED,
   FREE_MIN_WAD,
   FREEZE_BIAS,
   ETA_MAX,
@@ -381,7 +381,7 @@ export interface ReservoirFile {
   bias: number[];
 }
 
-export function buildVectors(seed: Hex = DEV_SEED): Record<string, VectorFile | ReservoirFile> {
+export function buildVectors(seed: Hex = RESEARCH_SEED): Record<string, VectorFile | ReservoirFile> {
   const res = deriveReservoir(seed);
   const files: Record<string, VectorFile | ReservoirFile> = {
     "step.json": stepVectors(res).file(seed),
@@ -406,7 +406,7 @@ export function buildVectors(seed: Hex = DEV_SEED): Record<string, VectorFile | 
 export const serialize = (f: unknown): string => JSON.stringify(f, null, 1) + "\n";
 
 function main(argv: string[]): void {
-  let seed: Hex = DEV_SEED;
+  let seed: Hex = RESEARCH_SEED;
   let check = false;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--seed") seed = (argv[++i] ?? "").toLowerCase() as Hex;

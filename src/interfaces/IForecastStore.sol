@@ -25,6 +25,9 @@ library ForesightTypes {
     uint8 internal constant KIND_MAIN_FORWARD = 0;
     uint8 internal constant KIND_TAPE = 1;
     uint8 internal constant KIND_DEMO = 2;
+    /// @dev v1.2 (docs/spec-v1.2.md D28): the KelpDAO showcase tape's scoreboard (TAPE-TEST), which `initState` may
+    /// start from the July coverage board. Fits KIND_MASK; the vault side does not read the kind.
+    uint8 internal constant KIND_TAPE_TEST = 3;
 
     // ---- ack statuses ------------------------------------------------------------------------------------------------
     uint8 internal constant STATUS_STORED = 0;

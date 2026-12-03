@@ -208,4 +208,27 @@ library Q {
             v := signextend(2, shr(o, w))
         }
     }
+
+    /* ---------------------------------------------------------------------------------------------------------- */
+    /*         v1.2 library boundary (spec-v1.2 7.10): signatures frozen in M0; P2 owns the bodies                */
+    /* ---------------------------------------------------------------------------------------------------------- */
+
+    /// @notice A v1.2 stub was called before its body landed.
+    error NotImplemented();
+
+    /// @notice e^{-x} in Q24 for x >= 0 in Q24 (spec-v1.2 3.4): 0 from x >= 17 * 2^24; otherwise k = floor(x / LN2),
+    /// r = (x - k LN2) << 24, Horner n = 10..1 in Q48, then rshift_halfEven(t, 24 + k).
+    /// @dev M0 stub: reverts. Nothing in v1.1 calls it.
+    function expNegQ24(uint256 xQ24) internal pure returns (uint256) {
+        xQ24;
+        revert NotImplemented();
+    }
+
+    /// @notice n / d, unsigned, rounded half to even (spec-v1.2 3.4), d > 0.
+    /// @dev M0 stub: reverts. Nothing in v1.1 calls it.
+    function udivHE(uint256 n, uint256 d) internal pure returns (uint256) {
+        n;
+        d;
+        revert NotImplemented();
+    }
 }

@@ -310,4 +310,42 @@ library ForesightScore {
             sb.lanes[i] = init;
         }
     }
+
+    /* ---------------------------------------------------------------------------------------------------------- */
+    /*   v1.2 library boundary (spec-v1.2 7.10): signatures frozen in M0 by P1; P2 owns the bodies. `score` keeps  */
+    /*   its signature above. Each stub reverts, and nothing in v1.1 calls one.                                    */
+    /* ---------------------------------------------------------------------------------------------------------- */
+
+    /// @notice A v1.2 stub was called before its body landed.
+    error NotImplemented();
+
+    /// @notice The ensemble mix of spec-v1.2 3.5, used by `_commit` and `predictNow`: with the cached weights m_i of
+    /// `hx` (FR.HX_*) and the committed, clamped Q15 expert lanes of `w2` (FR.LANE_*),
+    /// q*_ENS = q15Clamped(udivHE((sum_i m_i q_i) << 9, sum_i m_i) + thetaEnsQ24).
+    function mixQ15(uint256 hx, uint256 w2, int256 thetaEnsQ24) internal pure returns (uint256 qEnsQ15) {
+        hx;
+        w2;
+        thetaEnsQ24;
+        qEnsQ15;
+        revert NotImplemented();
+    }
+
+    /// @notice A fresh Hedge book: v_i = 0, m_i = 32,768 (uniform). Used by `setSlot` and `initState`.
+    function hedgeInit() internal pure returns (uint256 hx) {
+        hx;
+        revert NotImplemented();
+    }
+
+    /// @notice `hx` with its m cache rebuilt from its log-weights: m_i = rshift_halfEven(expNegQ24(-v_i), 9).
+    function hedgeRebuildCache(uint256 hx) internal pure returns (uint256) {
+        hx;
+        revert NotImplemented();
+    }
+
+    /// @notice Sets every e-process lane and the shadow word of `sb` to their initial values (E = 1) and eMinQ10 to 0;
+    /// the coverage board is kept (b-cov, spec-v1.2 5.2).
+    function resetLanes(ScoreBoard storage sb) internal {
+        sb.shadow = sb.shadow; // a no-op that keeps the signature's (writing) mutability until the body lands
+        revert NotImplemented();
+    }
 }

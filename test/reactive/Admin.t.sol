@@ -221,10 +221,14 @@ contract AdminTest is FRTestBase {
         assertEq(fr.scores().nLabels, 0, "a new kind starts at E = 1 with no labels");
         fr.setKind(1, false);
         assertEq(fr.scores().nLabels, n, "kinds are never pooled");
+        // v1.2 (spec-v1.2 D28): kind 3 (TAPE_TEST) has a scoreboard of its own; 4 is out of range.
+        fr.setKind(3, false);
+        assertEq(fr.scores().kind, 3);
+        assertEq(fr.scores().nLabels, 0, "TAPE_TEST is not pooled with TAPE");
         fr.setKind(1, true);
         assertEq(fr.scores().nLabels, 0);
         vm.expectRevert(I.InvalidParams.selector);
-        fr.setKind(3, false);
+        fr.setKind(4, false);
     }
 
     function test_pauseAndResume_removeAndRestoreEverySubscription() public {
@@ -290,12 +294,21 @@ contract AdminTest is FRTestBase {
         fr.setFlags(FR.F_PAUSED);
     }
 
-    function test_constructor_rejectsBadModeOrKind() public {
+    // Each expectRevert + `new` is the last call of its test: a reverting constructor ends the test body otherwise.
+    function test_constructor_rejectsBadMode() public {
         I.Deployment memory d = ForesightDefaults.deployment(2, 1);
         vm.expectRevert(I.InvalidParams.selector);
         new ForesightReactive(d);
-        d = ForesightDefaults.deployment(0, 3);
+    }
+
+    function test_constructor_rejectsKind4() public {
+        I.Deployment memory d = ForesightDefaults.deployment(0, 4);
         vm.expectRevert(I.InvalidParams.selector);
         new ForesightReactive(d);
+    }
+
+    function test_constructor_acceptsKind3_TapeTest() public {
+        ForesightReactive f = new ForesightReactive(ForesightDefaults.deployment(0, 3)); // D28: TAPE-TEST
+        assertEq(f.scores().kind, 3);
     }
 }

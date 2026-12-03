@@ -43,8 +43,12 @@ export const INT16_MIN = -32768n;
 export type Word2 = readonly [bigint, bigint];
 export type Word6 = readonly [bigint, bigint, bigint, bigint, bigint, bigint];
 
-/** The default development seed: keccak256("foresight-dev-seed"). */
+/** The old development seed: keccak256("foresight-dev-seed"). */
 export const DEV_SEED: Hex = keccak256(toBytes("foresight-dev-seed"));
+
+/** The seed v1.2 deploys (spec-v1.2 D11): research's fixed provisional seed, keccak256("foresight/research/provisional-seed-v1").
+ * The S0.1c/S0.1d twin results were computed with this reservoir, so the deployed brain runs the reservoir that was studied. */
+export const RESEARCH_SEED: Hex = keccak256(toBytes("foresight/research/provisional-seed-v1"));
 
 /** Mirrors the Solidity custom errors: `InvalidLeakShift(uint256)` and `EtaTooLarge(uint256)`. */
 export class BrainError extends Error {
