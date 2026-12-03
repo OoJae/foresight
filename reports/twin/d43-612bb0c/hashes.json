@@ -1,0 +1,36 @@
+{
+  "frBase": {
+    "file": "fr-base.initstate.json",
+    "freezeBias": false,
+    "hasBoard": true,
+    "modelHash": "0x49e87d971079d18bb69e0ccfd395ff9e4ab755d7759474c71bb5e066735e787b",
+    "stateHash": "0x6479bcedcaa876d4627668140cc20be596fdf524510b667386c550e6b13f16b7",
+    "weightsHash": "0x1e42f5da3061331c258b84be84b0a911017ffaa16336f8f9df850b3045d92007"
+  },
+  "frE": {
+    "file": "fr-e.initstate.json",
+    "freezeBias": false,
+    "hasBoard": false,
+    "modelHash": "0x49e87d971079d18bb69e0ccfd395ff9e4ab755d7759474c71bb5e066735e787b",
+    "stateHash": "0xed715158ded94c7686b792032a780c2adfe37633d4c762bee6a25b5da0c588f7",
+    "weightsHash": "0x1e42f5da3061331c258b84be84b0a911017ffaa16336f8f9df850b3045d92007"
+  },
+  "frLab": {
+    "file": "fr-lab.initstate.json",
+    "freezeBias": true,
+    "hasBoard": true,
+    "modelHash": "0x8cf1a032de7dbc9d3a995240773474b068cee621cd6ca3c275d8d2c9dc76ffb7",
+    "stateHash": "0x2b86cb5099d87b6c43bb8b8db0f280891d207a9958e67eb4c1b1668740b1be43",
+    "weightsHash": "0x16882df73eb02c87c902c4e291474aa112a218a26edc1342f15cc41501b0abdb"
+  },
+  "modelParamsHash": "0x7e6915646be1504c47492227994820471fc148d562d947c742e68d02dff82d77",
+  "note": "make warmstart (spec-v1.2 5.2, D10): july-train replayed in Foundry (reactive-test-lib, identical bytecode), kind 1, from the persistence init with deploy/fr-params.json; FR-LAB froze its twin at the end. stateHash = keccak256(abi.encode(InitState)) = initState's expectedHash; modelHash = keccak256(abi.encode(w, f, v, theta, hedge, freezeBias)) (D30); weightsHash = keccak256(abi.encode(w)). REPLAY in Foundry, not live.",
+  "params": "deploy/fr-params.json",
+  "seed": "0x5718ce975eefc2bef2e5aa53df6077f3b8420f6d454bc8fed0a371d97c215435",
+  "tape": "REPLAY of Ethereum mainnet july-train, blocks 22913695-22949536. NOT LIVE.",
+  "tapeHash": "0x9d74fabf6ce04b8acdaab3205aa9efa7b29a9735259386b59850147a1cbd41c6",
+  "tapeId": "0x8a79ef12af502656ee0367a89e41ef41ad751e0ace45e832631b15f280b41911",
+  "tapeScheduleHash": "0x19bb7860762b229322261e1cd908b5aa785d643dd80682a67545029d6853c6d1",
+  "ticks": 5400,
+  "tierParamsHash": "0x10f84ab2ea4b85b71030ff01e634a95c7ec8fbf389e37463505bd705dec3fc7c"
+}

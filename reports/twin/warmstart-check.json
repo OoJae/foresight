@@ -1,0 +1,544 @@
+{
+  "note": "twin/warmStart.ts --check: make warmstart replayed by the FR-level twin (TypeScript, spec-v1.2 10) in both semantics modes, every hash compared with that mode's Foundry reference. REPLAY of july-train, not live. d44 (the default; spec D44, POST HOC, disclosed) scores min(lane, 2^15) and puts q*_FRZ on the wide grid; d43 is the code as committed at 612bb0c. equal: null means the reference holds no such value. The tape hashes come from tape/encode_frames.ts and the seed from src/brain/BrainSeed.sol, not from the FR twin; summary.json's publishes and pokes count the publish state machine's events, which the twin does not cover.",
+  "generator": "npx tsx twin/warmStart.ts --check",
+  "tape": "REPLAY of Ethereum mainnet july-train, blocks 22913695-22949536. NOT LIVE.",
+  "allEqual": true,
+  "modes": {
+    "d44": {
+      "mode": "d44",
+      "d44": {
+        "scoreCap": true,
+        "frzWide": true
+      },
+      "reference": "reports/warmstart/{hashes,summary}.json and the three initstate files: make warmstart rerun on the D44 core (P4, REPLAY in Foundry)",
+      "ticks": 5400,
+      "top": {
+        "tierParamsHash": {
+          "twin": "0x10f84ab2ea4b85b71030ff01e634a95c7ec8fbf389e37463505bd705dec3fc7c",
+          "reference": "0x10f84ab2ea4b85b71030ff01e634a95c7ec8fbf389e37463505bd705dec3fc7c",
+          "equal": true
+        },
+        "modelParamsHash": {
+          "twin": "0x7e6915646be1504c47492227994820471fc148d562d947c742e68d02dff82d77",
+          "reference": "0x7e6915646be1504c47492227994820471fc148d562d947c742e68d02dff82d77",
+          "equal": true
+        },
+        "seed": {
+          "twin": "0x5718ce975eefc2bef2e5aa53df6077f3b8420f6d454bc8fed0a371d97c215435",
+          "reference": "0x5718ce975eefc2bef2e5aa53df6077f3b8420f6d454bc8fed0a371d97c215435",
+          "equal": true
+        },
+        "tapeId": {
+          "twin": "0x8a79ef12af502656ee0367a89e41ef41ad751e0ace45e832631b15f280b41911",
+          "reference": "0x8a79ef12af502656ee0367a89e41ef41ad751e0ace45e832631b15f280b41911",
+          "equal": true
+        },
+        "tapeHash": {
+          "twin": "0x9d74fabf6ce04b8acdaab3205aa9efa7b29a9735259386b59850147a1cbd41c6",
+          "reference": "0x9d74fabf6ce04b8acdaab3205aa9efa7b29a9735259386b59850147a1cbd41c6",
+          "equal": true
+        },
+        "tapeScheduleHash": {
+          "twin": "0x19bb7860762b229322261e1cd908b5aa785d643dd80682a67545029d6853c6d1",
+          "reference": "0x19bb7860762b229322261e1cd908b5aa785d643dd80682a67545029d6853c6d1",
+          "equal": true
+        }
+      },
+      "instances": {
+        "frLab": {
+          "stateHash": {
+            "twin": "0xcb9141ae63eed4796ff8d8e362d1c11b5c1abffdffed81b038c2908ba55815ec",
+            "reference": "0xcb9141ae63eed4796ff8d8e362d1c11b5c1abffdffed81b038c2908ba55815ec",
+            "equal": true
+          },
+          "modelHash": {
+            "twin": "0x207dcc9349e982d016b6e939fab54682a0639fffdcf31eb56fbae64c0a188e41",
+            "reference": "0x207dcc9349e982d016b6e939fab54682a0639fffdcf31eb56fbae64c0a188e41",
+            "equal": true
+          },
+          "weightsHash": {
+            "twin": "0x16882df73eb02c87c902c4e291474aa112a218a26edc1342f15cc41501b0abdb",
+            "reference": "0x16882df73eb02c87c902c4e291474aa112a218a26edc1342f15cc41501b0abdb",
+            "equal": true
+          },
+          "initStateBytes": {
+            "words": 68,
+            "equal": true
+          },
+          "stateInitialized": {
+            "stateHash": {
+              "twin": "0xcb9141ae63eed4796ff8d8e362d1c11b5c1abffdffed81b038c2908ba55815ec",
+              "reference": "0xcb9141ae63eed4796ff8d8e362d1c11b5c1abffdffed81b038c2908ba55815ec",
+              "equal": true
+            },
+            "modelHash": {
+              "twin": "0x207dcc9349e982d016b6e939fab54682a0639fffdcf31eb56fbae64c0a188e41",
+              "reference": "0x207dcc9349e982d016b6e939fab54682a0639fffdcf31eb56fbae64c0a188e41",
+              "equal": true
+            },
+            "weightsHash": {
+              "twin": "0x16882df73eb02c87c902c4e291474aa112a218a26edc1342f15cc41501b0abdb",
+              "reference": "0x16882df73eb02c87c902c4e291474aa112a218a26edc1342f15cc41501b0abdb",
+              "equal": true
+            }
+          },
+          "configLocked": {
+            "reference": "hashes.json <instance>.configLocked (the ConfigLocked event in Foundry)",
+            "tierParamsHash": {
+              "twin": "0x10f84ab2ea4b85b71030ff01e634a95c7ec8fbf389e37463505bd705dec3fc7c",
+              "reference": "0x10f84ab2ea4b85b71030ff01e634a95c7ec8fbf389e37463505bd705dec3fc7c",
+              "equal": true
+            },
+            "modelParamsHash": {
+              "twin": "0x7e6915646be1504c47492227994820471fc148d562d947c742e68d02dff82d77",
+              "reference": "0x7e6915646be1504c47492227994820471fc148d562d947c742e68d02dff82d77",
+              "equal": true
+            },
+            "stateHash": {
+              "twin": "0xcb9141ae63eed4796ff8d8e362d1c11b5c1abffdffed81b038c2908ba55815ec",
+              "reference": "0xcb9141ae63eed4796ff8d8e362d1c11b5c1abffdffed81b038c2908ba55815ec",
+              "equal": true
+            }
+          },
+          "installFixedPoint": true,
+          "twinTrace": {
+            "traceHash": "0xcd5e64134954d32afbbc4f538a64b8175ce90c87e0f7508fe6103b1d0ec41df0",
+            "events": 43210
+          },
+          "summary": {
+            "compared": 48,
+            "equal": 48,
+            "differing": [],
+            "notTwinned": [
+              "pokes",
+              "publishes"
+            ]
+          }
+        },
+        "frBase": {
+          "stateHash": {
+            "twin": "0x6479bcedcaa876d4627668140cc20be596fdf524510b667386c550e6b13f16b7",
+            "reference": "0x6479bcedcaa876d4627668140cc20be596fdf524510b667386c550e6b13f16b7",
+            "equal": true
+          },
+          "modelHash": {
+            "twin": "0x49e87d971079d18bb69e0ccfd395ff9e4ab755d7759474c71bb5e066735e787b",
+            "reference": "0x49e87d971079d18bb69e0ccfd395ff9e4ab755d7759474c71bb5e066735e787b",
+            "equal": true
+          },
+          "weightsHash": {
+            "twin": "0x1e42f5da3061331c258b84be84b0a911017ffaa16336f8f9df850b3045d92007",
+            "reference": "0x1e42f5da3061331c258b84be84b0a911017ffaa16336f8f9df850b3045d92007",
+            "equal": true
+          },
+          "initStateBytes": {
+            "words": 68,
+            "equal": true
+          },
+          "stateInitialized": {
+            "stateHash": {
+              "twin": "0x6479bcedcaa876d4627668140cc20be596fdf524510b667386c550e6b13f16b7",
+              "reference": "0x6479bcedcaa876d4627668140cc20be596fdf524510b667386c550e6b13f16b7",
+              "equal": true
+            },
+            "modelHash": {
+              "twin": "0x49e87d971079d18bb69e0ccfd395ff9e4ab755d7759474c71bb5e066735e787b",
+              "reference": "0x49e87d971079d18bb69e0ccfd395ff9e4ab755d7759474c71bb5e066735e787b",
+              "equal": true
+            },
+            "weightsHash": {
+              "twin": "0x1e42f5da3061331c258b84be84b0a911017ffaa16336f8f9df850b3045d92007",
+              "reference": "0x1e42f5da3061331c258b84be84b0a911017ffaa16336f8f9df850b3045d92007",
+              "equal": true
+            }
+          },
+          "configLocked": {
+            "reference": "hashes.json <instance>.configLocked (the ConfigLocked event in Foundry)",
+            "tierParamsHash": {
+              "twin": "0x10f84ab2ea4b85b71030ff01e634a95c7ec8fbf389e37463505bd705dec3fc7c",
+              "reference": "0x10f84ab2ea4b85b71030ff01e634a95c7ec8fbf389e37463505bd705dec3fc7c",
+              "equal": true
+            },
+            "modelParamsHash": {
+              "twin": "0x7e6915646be1504c47492227994820471fc148d562d947c742e68d02dff82d77",
+              "reference": "0x7e6915646be1504c47492227994820471fc148d562d947c742e68d02dff82d77",
+              "equal": true
+            },
+            "stateHash": {
+              "twin": "0x6479bcedcaa876d4627668140cc20be596fdf524510b667386c550e6b13f16b7",
+              "reference": "0x6479bcedcaa876d4627668140cc20be596fdf524510b667386c550e6b13f16b7",
+              "equal": true
+            }
+          },
+          "installFixedPoint": true,
+          "twinTrace": {
+            "traceHash": "0x76a6be4d54b27f42b402c16dbf18c441bb03d542331ddbd9216928b11033d129",
+            "events": 27009
+          },
+          "summary": {
+            "compared": 48,
+            "equal": 48,
+            "differing": [],
+            "notTwinned": [
+              "pokes",
+              "publishes"
+            ]
+          }
+        },
+        "frE": {
+          "stateHash": {
+            "twin": "0xed715158ded94c7686b792032a780c2adfe37633d4c762bee6a25b5da0c588f7",
+            "reference": "0xed715158ded94c7686b792032a780c2adfe37633d4c762bee6a25b5da0c588f7",
+            "equal": true
+          },
+          "modelHash": {
+            "twin": "0x49e87d971079d18bb69e0ccfd395ff9e4ab755d7759474c71bb5e066735e787b",
+            "reference": "0x49e87d971079d18bb69e0ccfd395ff9e4ab755d7759474c71bb5e066735e787b",
+            "equal": true
+          },
+          "weightsHash": {
+            "twin": "0x1e42f5da3061331c258b84be84b0a911017ffaa16336f8f9df850b3045d92007",
+            "reference": "0x1e42f5da3061331c258b84be84b0a911017ffaa16336f8f9df850b3045d92007",
+            "equal": true
+          },
+          "initStateBytes": {
+            "words": 68,
+            "equal": true
+          },
+          "stateInitialized": {
+            "stateHash": {
+              "twin": "0xed715158ded94c7686b792032a780c2adfe37633d4c762bee6a25b5da0c588f7",
+              "reference": "0xed715158ded94c7686b792032a780c2adfe37633d4c762bee6a25b5da0c588f7",
+              "equal": true
+            },
+            "modelHash": {
+              "twin": "0x49e87d971079d18bb69e0ccfd395ff9e4ab755d7759474c71bb5e066735e787b",
+              "reference": "0x49e87d971079d18bb69e0ccfd395ff9e4ab755d7759474c71bb5e066735e787b",
+              "equal": true
+            },
+            "weightsHash": {
+              "twin": "0x1e42f5da3061331c258b84be84b0a911017ffaa16336f8f9df850b3045d92007",
+              "reference": "0x1e42f5da3061331c258b84be84b0a911017ffaa16336f8f9df850b3045d92007",
+              "equal": true
+            }
+          },
+          "configLocked": {
+            "reference": "hashes.json <instance>.configLocked (the ConfigLocked event in Foundry)",
+            "tierParamsHash": {
+              "twin": "0x10f84ab2ea4b85b71030ff01e634a95c7ec8fbf389e37463505bd705dec3fc7c",
+              "reference": "0x10f84ab2ea4b85b71030ff01e634a95c7ec8fbf389e37463505bd705dec3fc7c",
+              "equal": true
+            },
+            "modelParamsHash": {
+              "twin": "0x7e6915646be1504c47492227994820471fc148d562d947c742e68d02dff82d77",
+              "reference": "0x7e6915646be1504c47492227994820471fc148d562d947c742e68d02dff82d77",
+              "equal": true
+            },
+            "stateHash": {
+              "twin": "0xed715158ded94c7686b792032a780c2adfe37633d4c762bee6a25b5da0c588f7",
+              "reference": "0xed715158ded94c7686b792032a780c2adfe37633d4c762bee6a25b5da0c588f7",
+              "equal": true
+            }
+          },
+          "installFixedPoint": null,
+          "twinTrace": {
+            "traceHash": "0x3c5f165a2f1c7c24801b604a60e1eb6b3c82b4903c45463097993cb233944fac",
+            "events": 26985
+          },
+          "summary": {
+            "compared": 48,
+            "equal": 48,
+            "differing": [],
+            "notTwinned": [
+              "pokes",
+              "publishes"
+            ]
+          }
+        }
+      },
+      "foundryTrace": {
+        "fixture": "reports/twin/foundry-trace-julytrain-d44.json",
+        "sources": "612bb0c plus the uncommitted D44 core of 2026-12-03 (src/reactive: ForesightScore, ForesightTick, ForesightViews, Q, FRStorage, ForesightReactive, IForesightReactive; the tree P4's D44 make warmstart ran on), test/e2e/helpers/LabStack.sol and test/lab/helpers/LabFixture.sol as at 612bb0c; test/twin/FRTraceWarmStart.t.sol; prepared tape tapeHash 0x9d74fabf6ce04b8acdaab3205aa9efa7b29a9735259386b59850147a1cbd41c6",
+        "lines": {
+          "twin": "16203",
+          "reference": "16203",
+          "equal": true
+        },
+        "chainHash": {
+          "twin": "0xa8a8fa0ebf7d6bc2192b3a927d7d9a31ace250601f9578fd48073344a753edac",
+          "reference": "0xa8a8fa0ebf7d6bc2192b3a927d7d9a31ace250601f9578fd48073344a753edac",
+          "equal": true
+        }
+      },
+      "allEqual": true
+    },
+    "d43": {
+      "mode": "d43",
+      "d44": {
+        "scoreCap": false,
+        "frzWide": false
+      },
+      "reference": "reports/twin/d43-612bb0c: reports/warmstart/{hashes,summary}.json and the three initstate files as committed at 612bb0c (D43), byte for byte (git show 612bb0c:reports/warmstart/<file>)",
+      "ticks": 5400,
+      "top": {
+        "tierParamsHash": {
+          "twin": "0x10f84ab2ea4b85b71030ff01e634a95c7ec8fbf389e37463505bd705dec3fc7c",
+          "reference": "0x10f84ab2ea4b85b71030ff01e634a95c7ec8fbf389e37463505bd705dec3fc7c",
+          "equal": true
+        },
+        "modelParamsHash": {
+          "twin": "0x7e6915646be1504c47492227994820471fc148d562d947c742e68d02dff82d77",
+          "reference": "0x7e6915646be1504c47492227994820471fc148d562d947c742e68d02dff82d77",
+          "equal": true
+        },
+        "seed": {
+          "twin": "0x5718ce975eefc2bef2e5aa53df6077f3b8420f6d454bc8fed0a371d97c215435",
+          "reference": "0x5718ce975eefc2bef2e5aa53df6077f3b8420f6d454bc8fed0a371d97c215435",
+          "equal": true
+        },
+        "tapeId": {
+          "twin": "0x8a79ef12af502656ee0367a89e41ef41ad751e0ace45e832631b15f280b41911",
+          "reference": "0x8a79ef12af502656ee0367a89e41ef41ad751e0ace45e832631b15f280b41911",
+          "equal": true
+        },
+        "tapeHash": {
+          "twin": "0x9d74fabf6ce04b8acdaab3205aa9efa7b29a9735259386b59850147a1cbd41c6",
+          "reference": "0x9d74fabf6ce04b8acdaab3205aa9efa7b29a9735259386b59850147a1cbd41c6",
+          "equal": true
+        },
+        "tapeScheduleHash": {
+          "twin": "0x19bb7860762b229322261e1cd908b5aa785d643dd80682a67545029d6853c6d1",
+          "reference": "0x19bb7860762b229322261e1cd908b5aa785d643dd80682a67545029d6853c6d1",
+          "equal": true
+        }
+      },
+      "instances": {
+        "frLab": {
+          "stateHash": {
+            "twin": "0x2b86cb5099d87b6c43bb8b8db0f280891d207a9958e67eb4c1b1668740b1be43",
+            "reference": "0x2b86cb5099d87b6c43bb8b8db0f280891d207a9958e67eb4c1b1668740b1be43",
+            "equal": true
+          },
+          "modelHash": {
+            "twin": "0x8cf1a032de7dbc9d3a995240773474b068cee621cd6ca3c275d8d2c9dc76ffb7",
+            "reference": "0x8cf1a032de7dbc9d3a995240773474b068cee621cd6ca3c275d8d2c9dc76ffb7",
+            "equal": true
+          },
+          "weightsHash": {
+            "twin": "0x16882df73eb02c87c902c4e291474aa112a218a26edc1342f15cc41501b0abdb",
+            "reference": "0x16882df73eb02c87c902c4e291474aa112a218a26edc1342f15cc41501b0abdb",
+            "equal": true
+          },
+          "initStateBytes": {
+            "words": 68,
+            "equal": true
+          },
+          "stateInitialized": {
+            "stateHash": {
+              "twin": "0x2b86cb5099d87b6c43bb8b8db0f280891d207a9958e67eb4c1b1668740b1be43",
+              "reference": "0x2b86cb5099d87b6c43bb8b8db0f280891d207a9958e67eb4c1b1668740b1be43",
+              "equal": true
+            },
+            "modelHash": {
+              "twin": "0x8cf1a032de7dbc9d3a995240773474b068cee621cd6ca3c275d8d2c9dc76ffb7",
+              "reference": "0x8cf1a032de7dbc9d3a995240773474b068cee621cd6ca3c275d8d2c9dc76ffb7",
+              "equal": true
+            },
+            "weightsHash": {
+              "twin": "0x16882df73eb02c87c902c4e291474aa112a218a26edc1342f15cc41501b0abdb",
+              "reference": "0x16882df73eb02c87c902c4e291474aa112a218a26edc1342f15cc41501b0abdb",
+              "equal": true
+            }
+          },
+          "configLocked": {
+            "reference": "no configLocked in this hashes.json: compared with its tierParamsHash, modelParamsHash and the instance's stateHash",
+            "tierParamsHash": {
+              "twin": "0x10f84ab2ea4b85b71030ff01e634a95c7ec8fbf389e37463505bd705dec3fc7c",
+              "reference": "0x10f84ab2ea4b85b71030ff01e634a95c7ec8fbf389e37463505bd705dec3fc7c",
+              "equal": true
+            },
+            "modelParamsHash": {
+              "twin": "0x7e6915646be1504c47492227994820471fc148d562d947c742e68d02dff82d77",
+              "reference": "0x7e6915646be1504c47492227994820471fc148d562d947c742e68d02dff82d77",
+              "equal": true
+            },
+            "stateHash": {
+              "twin": "0x2b86cb5099d87b6c43bb8b8db0f280891d207a9958e67eb4c1b1668740b1be43",
+              "reference": "0x2b86cb5099d87b6c43bb8b8db0f280891d207a9958e67eb4c1b1668740b1be43",
+              "equal": true
+            }
+          },
+          "installFixedPoint": true,
+          "twinTrace": {
+            "traceHash": "0x0c14ed56929a644a57fd786f197509e6a907421f16c7b629cf90691e8817ab22",
+            "events": 43210
+          },
+          "summary": {
+            "compared": 48,
+            "equal": 48,
+            "differing": [],
+            "notTwinned": [
+              "pokes",
+              "publishes"
+            ]
+          }
+        },
+        "frBase": {
+          "stateHash": {
+            "twin": "0x6479bcedcaa876d4627668140cc20be596fdf524510b667386c550e6b13f16b7",
+            "reference": "0x6479bcedcaa876d4627668140cc20be596fdf524510b667386c550e6b13f16b7",
+            "equal": true
+          },
+          "modelHash": {
+            "twin": "0x49e87d971079d18bb69e0ccfd395ff9e4ab755d7759474c71bb5e066735e787b",
+            "reference": "0x49e87d971079d18bb69e0ccfd395ff9e4ab755d7759474c71bb5e066735e787b",
+            "equal": true
+          },
+          "weightsHash": {
+            "twin": "0x1e42f5da3061331c258b84be84b0a911017ffaa16336f8f9df850b3045d92007",
+            "reference": "0x1e42f5da3061331c258b84be84b0a911017ffaa16336f8f9df850b3045d92007",
+            "equal": true
+          },
+          "initStateBytes": {
+            "words": 68,
+            "equal": true
+          },
+          "stateInitialized": {
+            "stateHash": {
+              "twin": "0x6479bcedcaa876d4627668140cc20be596fdf524510b667386c550e6b13f16b7",
+              "reference": "0x6479bcedcaa876d4627668140cc20be596fdf524510b667386c550e6b13f16b7",
+              "equal": true
+            },
+            "modelHash": {
+              "twin": "0x49e87d971079d18bb69e0ccfd395ff9e4ab755d7759474c71bb5e066735e787b",
+              "reference": "0x49e87d971079d18bb69e0ccfd395ff9e4ab755d7759474c71bb5e066735e787b",
+              "equal": true
+            },
+            "weightsHash": {
+              "twin": "0x1e42f5da3061331c258b84be84b0a911017ffaa16336f8f9df850b3045d92007",
+              "reference": "0x1e42f5da3061331c258b84be84b0a911017ffaa16336f8f9df850b3045d92007",
+              "equal": true
+            }
+          },
+          "configLocked": {
+            "reference": "no configLocked in this hashes.json: compared with its tierParamsHash, modelParamsHash and the instance's stateHash",
+            "tierParamsHash": {
+              "twin": "0x10f84ab2ea4b85b71030ff01e634a95c7ec8fbf389e37463505bd705dec3fc7c",
+              "reference": "0x10f84ab2ea4b85b71030ff01e634a95c7ec8fbf389e37463505bd705dec3fc7c",
+              "equal": true
+            },
+            "modelParamsHash": {
+              "twin": "0x7e6915646be1504c47492227994820471fc148d562d947c742e68d02dff82d77",
+              "reference": "0x7e6915646be1504c47492227994820471fc148d562d947c742e68d02dff82d77",
+              "equal": true
+            },
+            "stateHash": {
+              "twin": "0x6479bcedcaa876d4627668140cc20be596fdf524510b667386c550e6b13f16b7",
+              "reference": "0x6479bcedcaa876d4627668140cc20be596fdf524510b667386c550e6b13f16b7",
+              "equal": true
+            }
+          },
+          "installFixedPoint": true,
+          "twinTrace": {
+            "traceHash": "0x76a6be4d54b27f42b402c16dbf18c441bb03d542331ddbd9216928b11033d129",
+            "events": 27009
+          },
+          "summary": {
+            "compared": 48,
+            "equal": 48,
+            "differing": [],
+            "notTwinned": [
+              "pokes",
+              "publishes"
+            ]
+          }
+        },
+        "frE": {
+          "stateHash": {
+            "twin": "0xed715158ded94c7686b792032a780c2adfe37633d4c762bee6a25b5da0c588f7",
+            "reference": "0xed715158ded94c7686b792032a780c2adfe37633d4c762bee6a25b5da0c588f7",
+            "equal": true
+          },
+          "modelHash": {
+            "twin": "0x49e87d971079d18bb69e0ccfd395ff9e4ab755d7759474c71bb5e066735e787b",
+            "reference": "0x49e87d971079d18bb69e0ccfd395ff9e4ab755d7759474c71bb5e066735e787b",
+            "equal": true
+          },
+          "weightsHash": {
+            "twin": "0x1e42f5da3061331c258b84be84b0a911017ffaa16336f8f9df850b3045d92007",
+            "reference": "0x1e42f5da3061331c258b84be84b0a911017ffaa16336f8f9df850b3045d92007",
+            "equal": true
+          },
+          "initStateBytes": {
+            "words": 68,
+            "equal": true
+          },
+          "stateInitialized": {
+            "stateHash": {
+              "twin": "0xed715158ded94c7686b792032a780c2adfe37633d4c762bee6a25b5da0c588f7",
+              "reference": "0xed715158ded94c7686b792032a780c2adfe37633d4c762bee6a25b5da0c588f7",
+              "equal": true
+            },
+            "modelHash": {
+              "twin": "0x49e87d971079d18bb69e0ccfd395ff9e4ab755d7759474c71bb5e066735e787b",
+              "reference": "0x49e87d971079d18bb69e0ccfd395ff9e4ab755d7759474c71bb5e066735e787b",
+              "equal": true
+            },
+            "weightsHash": {
+              "twin": "0x1e42f5da3061331c258b84be84b0a911017ffaa16336f8f9df850b3045d92007",
+              "reference": "0x1e42f5da3061331c258b84be84b0a911017ffaa16336f8f9df850b3045d92007",
+              "equal": true
+            }
+          },
+          "configLocked": {
+            "reference": "no configLocked in this hashes.json: compared with its tierParamsHash, modelParamsHash and the instance's stateHash",
+            "tierParamsHash": {
+              "twin": "0x10f84ab2ea4b85b71030ff01e634a95c7ec8fbf389e37463505bd705dec3fc7c",
+              "reference": "0x10f84ab2ea4b85b71030ff01e634a95c7ec8fbf389e37463505bd705dec3fc7c",
+              "equal": true
+            },
+            "modelParamsHash": {
+              "twin": "0x7e6915646be1504c47492227994820471fc148d562d947c742e68d02dff82d77",
+              "reference": "0x7e6915646be1504c47492227994820471fc148d562d947c742e68d02dff82d77",
+              "equal": true
+            },
+            "stateHash": {
+              "twin": "0xed715158ded94c7686b792032a780c2adfe37633d4c762bee6a25b5da0c588f7",
+              "reference": "0xed715158ded94c7686b792032a780c2adfe37633d4c762bee6a25b5da0c588f7",
+              "equal": true
+            }
+          },
+          "installFixedPoint": null,
+          "twinTrace": {
+            "traceHash": "0x3c5f165a2f1c7c24801b604a60e1eb6b3c82b4903c45463097993cb233944fac",
+            "events": 26985
+          },
+          "summary": {
+            "compared": 48,
+            "equal": 48,
+            "differing": [],
+            "notTwinned": [
+              "pokes",
+              "publishes"
+            ]
+          }
+        }
+      },
+      "foundryTrace": {
+        "fixture": "reports/twin/foundry-trace-julytrain.json",
+        "sources": "612bb0c (src, test/e2e/helpers/LabStack.sol, test/lab/helpers/LabFixture.sol); test/twin/FRTraceWarmStart.t.sol; prepared tape tapeHash 0x9d74fabf6ce04b8acdaab3205aa9efa7b29a9735259386b59850147a1cbd41c6",
+        "lines": {
+          "twin": "16203",
+          "reference": "16203",
+          "equal": true
+        },
+        "chainHash": {
+          "twin": "0xfacd43dff9de5464282d9e5d2a759dcc3c35d10eeec04f2c4e39e96c13692891",
+          "reference": "0xfacd43dff9de5464282d9e5d2a759dcc3c35d10eeec04f2c4e39e96c13692891",
+          "equal": true
+        }
+      },
+      "allEqual": true
+    }
+  }
+}
