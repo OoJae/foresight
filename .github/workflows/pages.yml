@@ -1,0 +1,80 @@
+# The site under app/ (spec v1.2 D36) on GitHub Pages (red-team Pass 6, J6-4), with GitHub's official Pages actions:
+# configure-pages, upload-pages-artifact and deploy-pages. It runs on a push to main (and by hand from the Actions tab),
+# builds the site from committed files only (no keys, RPC or submodules; repository paths in the prose link to the
+# pushed commit) and deploys app/dist. It does nothing until the repository is public and Pages is set to deploy from
+# GitHub Actions (Settings > Pages > Build and deployment > Source: GitHub Actions); app/README.md says how. The
+# `app` workflow tests and builds the site on every push either way.
+name: pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  # Pages must be on, with GitHub Actions as its source; otherwise every later job is skipped.
+  check:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.pages.outputs.enabled }}
+    steps:
+      - id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          build_type="$(gh api "repos/$REPO/pages" --jq .build_type 2>/dev/null || true)"
+          if [ "$build_type" = "workflow" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "GitHub Pages is not set to deploy from GitHub Actions here; nothing is deployed (app/README.md)."
+          fi
+
+  build:
+    needs: check
+    if: needs.check.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            app/package-lock.json
+      - uses: actions/configure-pages@v5
+      - name: Root dependencies
+        run: npm ci
+      - name: App dependencies
+        run: npm --prefix app ci
+      - name: App tests
+        run: npm --prefix app test
+      - name: App build
+        env:
+          FORESIGHT_REPO_URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}
+        run: npm --prefix app run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

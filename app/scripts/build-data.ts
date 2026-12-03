@@ -248,8 +248,8 @@ export interface ReadmeResultsParts {
 }
 
 /**
- * The README's "What we found (…)" section, from its heading to the next heading (or the top-section end): the text
- * around its first table and the table's cells, with a Label column in front (every row carries the label named in the
+ * The README's "What we found (…)" section, from its heading to the next heading (or the top-section end): the
+ * paragraph just before its first table, the text after it and the table's cells, with a Label column in front (every row carries the label named in the
  * heading's parentheses, except the fixed-point row, which carries its study label: `rowLabel`).
  */
 export function extractReadmeResults(readme: string): ReadmeResultsParts | null {
@@ -277,10 +277,12 @@ export function extractReadmeResults(readme: string): ReadmeResultsParts | null 
     const cells = tableCells(r);
     return [rowLabel(cells, label), ...cells];
   });
+  // Only the paragraph that introduces the table: the README's detail bullets above it stay in the README.
+  const intro = body.slice(0, tStart).join("\n").trim().split(/\n\s*\n/);
   return {
     heading,
     label,
-    before: body.slice(0, tStart).join("\n").trim(),
+    before: (intro[intro.length - 1] ?? "").trim(),
     after: body.slice(tEnd).join("\n").trim(),
     header,
     rows,
@@ -354,7 +356,13 @@ export function loadMiniWindow(read: Reader): MiniWindow | null {
   return fromTick !== null && toTick !== null && toTick >= fromTick ? { fromTick, toTick } : null;
 }
 
-export function loadMini(read: Reader): { base: MiniBase | null; lasna: MiniLasna | null; window: MiniWindow | null } {
+/** FR-LAB's longest forecast validity in the Mini, in seconds (deploy/mini.json `.fr.maxTtl`). */
+export function loadMiniMaxTtl(read: Reader): number | null {
+  const t = num(obj(obj(readJson(read, FILES.deployMini))?.fr)?.maxTtl);
+  return t !== null && t > 0 ? t : null;
+}
+
+export function loadMini(read: Reader): SiteData["mini"] {
   const b = obj(readJson(read, FILES.miniBase));
   let base: MiniBase | null = null;
   if (b) {
@@ -382,7 +390,7 @@ export function loadMini(read: Reader): { base: MiniBase | null; lasna: MiniLasn
   const lasna: MiniLasna | null = frLab
     ? { file: FILES.miniLasna, frLab, rrA: addr(l?.rrAC), rrB: addr(l?.rrB), registry: addr(l?.registry) }
     : null;
-  return { base, lasna, window: loadMiniWindow(read) };
+  return { base, lasna, window: loadMiniWindow(read), maxTtl: loadMiniMaxTtl(read) };
 }
 
 export function loadSpike(read: Reader, miniBase: MiniBase | null): SpikeS02 | null {

@@ -19,7 +19,7 @@ shows:
 - the window coverage of the published forecast, with the number of scored outcomes behind it;
 - how long ago the network last trained (its last `TrainStep`);
 - its debt to the Reactive system contract, which should stay zero;
-- the network's marginal effect in basis points, computed here from the contract's views;
+- the marginal effect of the network, with the linear head, in basis points, computed here from the contract's views;
 - MAIN-FORWARD's first verdict date: seven days after `lockConfig`;
 - explorer links, and three `cast call` commands to check the tier, the coverage and the forecast yourself.
 
@@ -59,7 +59,7 @@ value is shown beside it.
 **The network's marginal effect** is the published forecast minus the same mix without the network and the linear
 head, both cut at 1, in basis points. Your browser computes it from `predictNow` and `slotState` with the chain's own
 rounding (spec section 7.8). The threshold for acting is two percentage points. For scale: in our bank simulation the
-network moves the forecast by a median 7.5 bp (S0.1e, float twin).
+network, with the linear head, moves the forecast by a median 7.5 bp (S0.1e, float twin).
 
 <!-- @section casts -->
 Check it yourself with Foundry's `cast` (no key needed). The first returns the tier, its reason, the strikes, the
@@ -77,7 +77,8 @@ through the team's unmodified allocator in its shipped config: vault A runs the 
 Its forecaster (FR-LAB, on Lasna) is not deployed yet: the repository has no
 `reports/deployments/mini-lasna.json`, and the run waits for the pre-registration freeze. It is a short testnet
 replay of a day every study had seen, and no claims are drawn from it. Once it is deployed, this panel shows the
-forecaster's tier, coverage, last training step, debt and the network's marginal effect, read from Lasna.
+forecaster's tier, coverage, last training step, debt and the marginal effect of the network, with the linear head,
+read from Lasna.
 
 <!-- @section mini-intro -->
 The Mini replays the KelpDAO crunch window on Lasna and Base Sepolia, KelpDAO ticks {{window}}, through the team's

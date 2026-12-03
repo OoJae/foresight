@@ -22,7 +22,9 @@ Where this revision and spec v1.2 differ, the spec wins. Three changes touch the
   it. The Mini, and `make mini` and `make demo` in Foundry, replay ticks 250–370 (17:35–20:16 UTC, 121 ticks) from that
   state: the window is prepared as `--ticks 249-370`, whose row 249 is the opening snapshot, and an adjacency assertion
   checks that the two windows meet at tick 249. A windowed tape has its own tape id, which FR-LAB's clock reads from
-  `reports/mini/tape.json`. FR-LAB runs kind DEMO (2): no claim is drawn from the Mini.
+  `reports/mini/tape.json`. FR-LAB runs kind DEMO (2): no claim is drawn from the Mini. What each step writes
+  (`reports/mini-state/`, `reports/mini/`, `reports/demo/demo.json`), the synthetic-fixture targets and
+  `make demo-loop` are listed in [`docs/operations.md`](operations.md) section 0.4.
 - **The Mini's RRs on `watchMarkets: []`** (spec v1.2 D34). RR-A and RR-B run the team's shipped configuration, with
   no clone-market watches (`"watchClones": false` in `deploy/mini.json`), so the Mini shows the team's allocator as
   shipped. Every claim venue keeps the watch-on comparator of spec v1.2 D26 (`deploy/lab.json`).

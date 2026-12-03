@@ -2,96 +2,58 @@
 
 **Foresight watches the supply runs that the Reactive team's unmodified Morpho Vault V2 allocator never reacts to, and
 can poke the team's own scheduler; an on-chain learner will be scored against a tuned rule, in public, on Reactive
-mainnet.**
+mainnet.** In the sketch, the arm that helped is our own strategy contract (ForesightStrategy) in its static mode, with
+no forecast and no AI (lab arm C2). It had the least stuck time in our simulations while holding 0.8 to 1.0 pp more
+idle cash than the team's bot, which is not a win by our pre-declared rule (S0.1c).
 
-The team's allocator never reacts to other lenders leaving its markets (their design decision
-[D9](https://github.com/Reactive-Network/morpho-vault-v2-reallocation/blob/bf6f162/docs/architecture.md)); with its
-shipped config it reacts to the vault's own flows and a 4.8 h heartbeat. Foresight watches those withdrawals with a
-self-influence guard and pokes the team's own scheduler without changing its code. This part needs no AI.
+> **On chain today (On-chain test, S0.2):** our test contract, inside its own `react()`, pokes the team's unmodified
+> scheduler, whose callback reaches the team's allocator. Loop 1:
+> [ping, Base Sepolia](https://sepolia.basescan.org/tx/0xec16008f9ad0655fdcb57b55fe7f6fd5281c8f65e9c0b328ef32500efb20f754) → [poke and the scheduler's request, Lasna](https://lasna.reactscan.net/tx/0xc6bf1ec28b500895470afd05b019f84ca1241b38b4f7bc2f2f373917633c6476) → [the allocator's callback, Base Sepolia](https://sepolia.basescan.org/tx/0xd6a1f9a6c2555097779a87b05c4848e166f8fb02b7b5bcb045de3e8d20443d7c) → [the scheduler's ack, Lasna](https://lasna.reactscan.net/tx/0x647f959a174a713696fb82afbeeaf7a664f1ad9106dfe5ed4d766d282d13d053).
+> The team allocator answered `NoOp` or `Cooldown`, so no funds moved; 7 of 7 poked loops passed (pass mark: 10 of 10).
 
-What we found, in our simulations (Twin: S0.1c, S0.1d): reacting alone did not reduce depositors' stuck time; a
-withdrawable floor had less of it, at a cost in idle cash; and our learner is not distinguishable from a well-tuned
-rule on the July holdout and bank-clean.
-
-> **Status, 2026-12-03: v1.2 is being built.** On chain today: our vault side and the team's allocator on Base
-> Sepolia, and a nested-poke test on Lasna → Base Sepolia (S0.2, below). Not deployed yet: the v1.2 reactive contract,
-> the on-chain replay and the mainnet instance. Every row below says where its result comes from. The v1.1 build and
-> its results are kept under [Earlier configuration (v1)](#earlier-configuration-v1-2026-12-02).
+**Status at `9246f12` (2026-12-03).** The v1.2 contracts and their Foundry suites are in this repo and pass, the full
+loop on v1.2 and the closed-gate tests among them ([Build, test, check](#build-test-check) has the counts). The
+TypeScript twin reproduces the warm start's hashes; its publish path is not covered yet. On chain: our vault side and
+the team's allocator on Base Sepolia, and the test above. Not deployed yet: the v1.2 reactive contract, the on-chain
+replay and the mainnet instance. Every row below says where its result comes from. The v1.1 build and its results are
+kept under [Earlier configuration (v1)](#earlier-configuration-v1-2026-12-02).
 
 ## Run it
 
-**COMING:** `make demo` is not runnable yet (it waits for the pre-registration freeze and exits with a message until
-then). It will replay the KelpDAO crunch window in Foundry from the committed state and print the event chain and every
-plan difference; no wallet, no RPC, no tokens.
-
 ```bash
-make demo
+make demo-loop
 ```
 
-Until it lands:
+`make demo-loop` runs one whole loop in Foundry with no wallet, RPC or tokens (forecast → store → ack → poke of the
+team's unmodified scheduler → the team's allocator → `RebalanceProcessed`) and prints the loop's event hash chain
+under the header "synthetic fixture, relaxed gate: a harness check, not the Mini's configuration": a synthetic tape
+with the gate relaxed so that it opens (`DemoOpenGateFixtureTest` in `test/integration/Demo.t.sol`). It needs the
+submodules (`git submodule update --init --recursive`), and the first `forge build` takes several minutes (via-IR);
+later runs reuse it. Then:
 
 ```bash
-npx tsx ops/loops.ts
-make warmstart
-make warmstart-check
 make test
 ```
 
-- `npx tsx ops/loops.ts` reads every S0.2 loop on Lasna and Base Sepolia, with each transaction hash (read-only).
-- `make warmstart` replays the July tuning tape in Foundry through the three lab instances and writes their warm-start
-  files to `reports/warmstart/` (no key, no RPC); `make warmstart-check` runs it again and checks that every file
-  comes out byte for byte the same. What it prints is an in-sample Foundry replay of the tuning set, not a result.
-- `make test` runs the Solidity and TypeScript suites (after `git submodule update --init --recursive` and `npm ci`).
+`make test` runs the Solidity and TypeScript suites (after `npm ci`). After the pre-registration freeze, `make demo`
+replays the KelpDAO crunch window in Foundry from the committed state and prints the event chain and every plan
+difference; until then it exits with a message. Also read-only or local: `npx tsx ops/loops.ts` reads every S0.2 loop
+on Lasna and Base Sepolia with each transaction hash, and `make warmstart` replays the July tuning tape in Foundry and
+writes the three warm-start files (`make warmstart-check` reruns it and compares them byte for byte; what it prints is
+an in-sample replay of the tuning set, not a result).
 
 ## In one minute
 
-- **The gap.** The team's allocator never reacts to other lenders leaving its markets (D9). With its shipped config
-  it reacts to the vault's own flows and a 4.8 h heartbeat, and runs at most once per 12-minute minimum gap (the
-  team's [`deploy/example.json`](https://github.com/Reactive-Network/morpho-vault-v2-reallocation/blob/bf6f162/deploy/example.json):
-  `heartbeatBlocks: 21600`, `minGapBlocks: 900`).
-- **Closing the gap (no AI needed; only while the gate is open).** Foresight watches those withdrawals with a
-  self-influence guard (the vault's own moves are filtered out, which is the loop D9 avoids) and pokes the team's own
-  scheduler, unmodified. The gate is a coverage check: the forecast may act only while its recent coverage sits in a
-  band around 90% ([`docs/gate.md`](docs/gate.md)). In the v1.2 design a closed gate never pokes, and once the last
-  forecast's wind-down has expired at its short time-to-live, the vault runs exactly as the team designed it.
-- **What the simulations showed for depositors** (Twin: S0.1c, S0.1d, S0.1e; a rough sketch on data every study had
-  seen; the bank sets and terms are defined under the results table):
-  - Poking the team's rebalancing strategy (Equalize, which moves liquidity from markets below the vault's target
-    utilization to markets above it) on supply runs, with no withdrawable floor, did not reduce stuck time: +199
-    stuck-minutes (95% CI −76 to +501; 3 of the 8 episodes that differed favoured the poke), bank-clean 1× (S0.1c).
-    Equalize moves the vault's liquidity into the market being drained.
-  - How soon the vault runs (no AI; S0.1e §10, §11): in our simulation, Foresight's trigger ran the team's vault about
-    a minute after a market's utilization crossed 95% (median 1.3 minutes, against 61 with the team's shipped config,
-    a figure set by the simulated depositors' own withdrawals); in 85% of crunches the first run still came after the
-    market reached 99%, and reacting sooner did not reduce stuck time (+152 stuck-minutes, 3 of the 8 episodes that
-    differed favoured the poke, p = 0.73). The trigger acts after the move; it is no forecast and no protection. This
-    is the ungated trigger, as in the lab's trigger-only arm; in the gated vaults a poke also needs an open gate, open
-    at 41.5% of bank onsets (S0.1e §5).
-  - A static withdrawable floor that can also pull liquidity back from other markets had the least stuck time: 47
-    against the team bot's 331 stuck-minutes at 1× (paired difference −284, 95% CI −560 to −53) and 625 against 1,000
-    at 5× withdrawals (−375, CI −724 to −64; less than the bot in 9 of the 10 episodes that differed, exact sign test
-    p = 0.021), holding 1.0 and 0.8 pp more idle (S0.1c). Stuck time sits in only 2–22 of 398 tapes (at 1×: 2 for
-    the floor, 7 for the bot), so these intervals are wide, and at 1× an exact sign test over the episodes that
-    differed is not significant (6 of 7, p = 0.125; S0.1e §10). Our pre-declared rule allows 0.5 pp of extra idle, so
-    by that rule the floor is not a win over the bot.
-  - Sizing that floor by our forecast, by the tuned rule's forecast or by current utilization showed no benefit over a
-    static floor of the same idle (S0.1d).
-- **The AI** (the v1.2 design; its numbers are Twin, S0.1c). Five learners train or adapt inside `react()`: three
-  conformal rules, an echo-state network and a linear head. An on-chain Hedge combines them every tick and publishes
-  its weights; at the rate chosen on July data it behaves as an equal average (the network's weight stayed at about
-  0.20). The ensemble is calibrated and learns online, but in the twin it is not distinguishable from the tuned rule
-  on the July holdout and bank-clean. It gives no warning: it looks 8 ticks of 80 s ahead (10.7 minutes), less than
-  the team's 12-minute minimum gap between runs (S0.1c), and 633 of 701 bank crunches are faster than one gap (S0.1).
-- **What the network changes, measured** (Twin, S0.1e: float, seen data, descriptive). In the bank twin it moves the
-  published forecast by a median 7.5 bp (p95 49, max 418), against a 2 pp threshold for acting. On the KelpDAO replay
-  the median is 0.5 bp (p95 77, max 210), low because about half of KelpDAO's market-ticks are locked at 100%, where
-  the effect is 0 by clamping; without them the median is 16 bp (post hoc). Removing the network changes 14 of 3,206
-  run plans on the bank twin and 0 of 26 on the KelpDAO replay; next to that, 643 of 2,248 and 5 of 22 material
-  publishes flip, counted against the last published value, which includes the network (144 of 2,248 against its own
-  last value, post hoc). Before the KelpDAO locks it pulled the forecast down on two of the three markets (median −16
-  and −9 bp).
-- **Cost** (estimate, spec §9.3): about 119 REACT a day on mainnet for the ensemble instance; a rule-only instance
-  would cost about 51. In our bank simulation the network moves the forecast by a median 7.5 bp (S0.1e).
+- **The gap.** The team's allocator never reacts to other lenders leaving its markets (D9); with its shipped config it
+  reacts to the vault's own flows and a 4.8 h heartbeat.
+- **The fix, with no AI.** Foresight watches those withdrawals with a self-influence guard and pokes the team's own
+  scheduler, unmodified, at most once per its 12-minute minimum gap; in the v1.2 design a closed gate never pokes.
+- **What the sketch showed** (S0.1c). Reacting alone did not reduce stuck time. Our strategy contract's static floor,
+  with no forecast, had the least, at 1.0 pp more idle cash: not a win by our pre-declared rule.
+- **What the AI changes** (S0.1c, S0.1e). The ensemble is not distinguishable from the tuned rule; in our bank
+  simulation the network, with the linear head, moves the published forecast by a median 7.5 bp.
+- **Cost** (estimate, spec §9.3). About 119 REACT a day on mainnet for the ensemble instance, more than twice what a
+  rule-only instance would cost.
 
 ## Where each result comes from
 
@@ -108,7 +70,7 @@ seen).
 | Live | The mainnet instance: a forward record nobody can tune on | Not deployed yet | — |
 | On-chain replay | The Mini: KelpDAO, 2026-04-18 17:35–20:16 UTC, vault A (the team's bot) against vault B (Foresight) | Base Sepolia side deployed; run pending | [`reports/deployments/mini-base.json`](reports/deployments/mini-base.json), [Addresses](#addresses) |
 | On-chain test | S0.2: a reactive contract, inside its own `react()`, pokes the team's unmodified scheduler (RR); the RR's callback reaches the team's allocator on Base Sepolia | Of 8 pings, 7 of 7 poked loops closed with a passing status and 1 ping was skipped by our test poker's own min-gap gate (SpikePoker; pass mark: 10 of 10); the allocator answered "nothing to do" or "cooling down" (`NoOp`, `Cooldown`), so no funds moved (S0.2) | [`reports/s02-loops.json`](reports/s02-loops.json), `npx tsx ops/loops.ts`; loop 1 below |
-| Foundry | The full loop: forecast → store → ack → poke of the team's scheduler → team allocator → `RebalanceProcessed` | Passed on the v1.1 build (Phase 1, 2026-12-02); v1.2 in build | `forge test --match-path 'test/e2e/*'`, [`reports/phase1.md`](reports/phase1.md) |
+| Foundry | The full loop: forecast → store → ack → poke of the team's scheduler → team allocator → `RebalanceProcessed` | Passes on v1.2 at `9246f12`: the full loop (`test/e2e/FullLoop.t.sol`) and the closed-gate tests (`test/reactive/ClosedGatePoke.t.sol`: no poke at the send, at the ack or on a resend once the gate is closed), in the default suite; counts under [Build, test, check](#build-test-check) | `make demo-loop`, `forge test --match-path 'test/e2e/*'` |
 | Foundry | Per run, the vault is at least as liquid as the team's bot would have left it from the same state | A fuzz property through the team's real `_shape` and `execute`, within the test's rounding allowance (`ROUNDING = 12` wei); it runs at the repo's default fuzz depth in `make test`, and no deeper run is recorded | [`docs/vault.md`](docs/vault.md) §2.3, `test/vault/ForesightDominance.t.sol` |
 | Foundry | The team's contracts run unmodified | Bytecode equals the pinned submodule's own build (immutables masked); on-chain diff pending | `test/integration/TeamBytecode.t.sol` |
 | Twin | The research results below | Done; every number carries its study | [S0.1c](docs/research/S0.1c-ensemble-report.md), [S0.1d](docs/research/S0.1d-floor-report.md), [S0.1e](docs/research/S0.1e-v12-tooling.md) |
@@ -118,12 +80,56 @@ S0.2 loop 1 (all seven are printed by `npx tsx ops/loops.ts` and recorded in
 - Base Sepolia, ping:
   [`0xec16008f9ad0655fdcb57b55fe7f6fd5281c8f65e9c0b328ef32500efb20f754`](https://sepolia.basescan.org/tx/0xec16008f9ad0655fdcb57b55fe7f6fd5281c8f65e9c0b328ef32500efb20f754)
 - Lasna, poke and the team RR's request in the same transaction:
-  `0xc6bf1ec28b500895470afd05b019f84ca1241b38b4f7bc2f2f373917633c6476`
+  [`0xc6bf1ec28b500895470afd05b019f84ca1241b38b4f7bc2f2f373917633c6476`](https://lasna.reactscan.net/tx/0xc6bf1ec28b500895470afd05b019f84ca1241b38b4f7bc2f2f373917633c6476)
 - Base Sepolia, the team allocator's `RebalanceProcessed` (`NoOp`: nothing to do):
   [`0xd6a1f9a6c2555097779a87b05c4848e166f8fb02b7b5bcb045de3e8d20443d7c`](https://sepolia.basescan.org/tx/0xd6a1f9a6c2555097779a87b05c4848e166f8fb02b7b5bcb045de3e8d20443d7c)
-- Lasna, the team RR's ack: `0x647f959a174a713696fb82afbeeaf7a664f1ad9106dfe5ed4d766d282d13d053`
+- Lasna, the team RR's ack:
+  [`0x647f959a174a713696fb82afbeeaf7a664f1ad9106dfe5ed4d766d282d13d053`](https://lasna.reactscan.net/tx/0x647f959a174a713696fb82afbeeaf7a664f1ad9106dfe5ed4d766d282d13d053)
 
 ## What we found (Twin)
+
+The details behind "In one minute". The first two are facts about the code; every result after them names its study.
+
+- **The gap, exactly.** The team's allocator runs at most once per 12-minute minimum gap, with a 4.8 h heartbeat (the
+  team's [`deploy/example.json`](https://github.com/Reactive-Network/morpho-vault-v2-reallocation/blob/bf6f162/deploy/example.json):
+  `heartbeatBlocks: 21600`, `minGapBlocks: 900`; design decision
+  [D9](https://github.com/Reactive-Network/morpho-vault-v2-reallocation/blob/bf6f162/docs/architecture.md)).
+- **The gate.** The forecast may act only while its recent coverage sits in a band around 90%
+  ([`docs/gate.md`](docs/gate.md)). In the v1.2 design a closed gate never pokes, and once the last forecast's
+  wind-down has expired at its short time-to-live, the vault runs exactly as the team designed it.
+- **Depositors, in the vault sketch** (S0.1c, S0.1d, S0.1e; a rough sketch on data every study had seen; the bank sets
+  and terms are defined under the table below):
+  - Poking the team's rebalancing strategy (Equalize, which moves liquidity from markets below the vault's target
+    utilization to markets above it) on supply runs, with no withdrawable floor, did not reduce stuck time: +199
+    stuck-minutes (95% CI −76 to +501; 3 of the 8 episodes that differed favoured the poke), bank-clean 1× (S0.1c).
+    Equalize moves the vault's liquidity into the market being drained.
+  - A static withdrawable floor that can also pull liquidity back from other markets had the least stuck time: 47
+    against the team bot's 331 stuck-minutes at 1× (paired difference −284, 95% CI −560 to −53) and 625 against 1,000
+    at 5× withdrawals (−375, CI −724 to −64; less than the bot in 9 of the 10 episodes that differed, exact sign test
+    p = 0.021), holding 1.0 and 0.8 pp more idle (S0.1c). In the lab it is arm C2, our own `ForesightStrategy` in its
+    static mode, with no forecast. Stuck time sits in only 2–22 of 398 tapes (at 1×: 2 for the floor, 7 for the bot),
+    so these intervals are wide, and at 1× an exact sign test over the episodes that differed is not significant (6 of
+    7, p = 0.125; S0.1e §10). Our pre-declared rule allows 0.5 pp of extra idle, so by that rule the floor is not a win
+    over the bot.
+  - Sizing that floor by our forecast, by the tuned rule's forecast or by current utilization showed no benefit over a
+    static floor of the same idle (S0.1d).
+- **The AI** (the v1.2 design; its numbers are Twin, S0.1c). Five learners train or adapt inside `react()`: three
+  conformal rules, an echo-state network and a linear head. An on-chain Hedge combines them every tick and publishes
+  its weights; at the rate chosen on July data it behaves as an equal average (the network's weight stayed at about
+  0.20). The ensemble is calibrated and learns online, but in the twin it is not distinguishable from the tuned rule
+  on the July holdout and bank-clean. It gives no warning: it looks 8 ticks of 80 s ahead (10.7 minutes), less than
+  the team's 12-minute minimum gap between runs (S0.1c), and 633 of 701 bank crunches are faster than one gap (S0.1).
+- **What the network changes, measured** (Twin, S0.1e: float, seen data, descriptive). "The network" here is the
+  network with the linear head: the effect is the published forecast minus the same mix of the three conformal rules
+  alone. In the bank twin it moves the published forecast by a median 7.5 bp (p95 49, max 418), against a 2 pp
+  threshold for acting. On the KelpDAO replay the median is 0.5 bp (p95 77, max 210), low because about half of
+  KelpDAO's market-ticks are locked at 100%, where the effect is 0 by clamping; without them the median is 16 bp (post
+  hoc). Removing the network changes 14 of 3,206 run plans on the bank twin and 0 of 26 on the KelpDAO replay; next to
+  that, 643 of 2,248 and 5 of 22 material publishes flip, counted against the last published value, which includes
+  the network (144 of 2,248 against its own last value, post hoc). Before the KelpDAO locks it pulled the forecast down
+  on two of the three markets (median −16 and −9 bp).
+- **Cost** (estimate, spec §9.3): about 119 REACT a day on mainnet for the ensemble instance; a rule-only instance
+  would cost about 51. In our bank simulation the network moves the forecast by a median 7.5 bp (S0.1e).
 
 Loss ratios compare quantile losses; a ratio below one favours the first predictor, and a 95% CI that includes one is
 a tie. Every row names its study; all are float, on data an earlier study had seen, except the fixed-point row, which
@@ -150,22 +156,23 @@ that do not overlap the July tuning data (398 calendar clusters; overlap-free, n
 195 that start after it (135 clusters). Each study pre-declared its variants and verdict rules before loading its test
 sets, but every set here had been seen by an earlier study; the clean test is the forward mainnet record.
 
-Terms used above, as the studies (S0.1c, S0.1e) use them. **The July holdout**: July 2025 data kept out of tuning.
-**A tape**: one replayed stress episode. **Stuck-minutes**: minutes that depositors' exit requests waited unserved,
-summed over requests and episodes. **1× and 5×**: the simulated depositors' withdrawals as replayed, and scaled five
-times. **A material publish**: a forecast that moved by at least 2 percentage points since the last publish, or a
-change of the gate; only these can lead to a poke, and in the v1.2 design only while the gate is open, both when the
-forecast is published and when the store acknowledges it (the wind-down published as the gate closes is not
-material). **Market-ticks**: one market at one 80-second tick. **The bank simulation (bank twin)**: the research
-simulation run over the bank's episodes.
+Terms used above, as the studies (S0.1c, S0.1e) use them. **The July holdout**: July 2025 data kept out of tuning. **A
+tape**: one replayed stress episode. **Stuck-minutes**: minutes that depositors' exit requests waited unserved, summed
+over requests and episodes. **1× and 5×**: the simulated depositors' withdrawals as replayed, and scaled five times. **A
+material publish**: a forecast that moved by at least 2 percentage points since the last publish, or a change of the
+gate; only these can lead to a poke, and in the v1.2 design only while the gate is open (the trigger-only arm E has no
+gate), both when the forecast is published and when the store acknowledges it (the wind-down published as the gate
+closes is not material). **Market-ticks**: one market at one 80-second tick. **The bank simulation (bank twin)**: the
+research simulation run over the bank's episodes.
 
 ## Read the AI in two minutes
 
 - The network: [`src/brain/ReferenceBrain.sol`](src/brain/ReferenceBrain.sol), the readable reference. The on-chain
-  brain's six kernels match it bit for bit in the differential tests of the v1.1 build; the v1.2 brain is re-checked
-  by the same tests before release.
+  brain's six kernels match it bit for bit in the differential tests (`test/brain/Differential.t.sol`), which pass on
+  the v1.2 build at `9246f12`.
 - The gate, in plain words: [`docs/gate.md`](docs/gate.md).
-- The Hedge update: [`src/reactive/lib/ForesightScore.sol`](src/reactive/lib/ForesightScore.sol) (v1.2 in build).
+- The Hedge update: [`src/reactive/lib/ForesightScore.sol`](src/reactive/lib/ForesightScore.sol) (v1.2; its Foundry
+  tests, `test/reactive/Hedge.t.sol` and `Score.t.sol`, pass at `9246f12`).
 - What a run holds back: our strategy contract (`ForesightStrategy`) cuts the team bot's allocations outside the
   liquidity market until a forecast-based withdrawable amount reaches a floor; after every run the vault is at least
   as liquid as the team's bot would have left it from the same state ([`docs/vault.md`](docs/vault.md) §2.2, §2.3).
@@ -202,6 +209,11 @@ runs. A closed gate never pokes. The per-run guarantee compares with the bot's r
 bot's own schedule; D41's property test has not been run, so no bound beyond the per-run guarantee is claimed. A wrong
 forecast can also make TRIM withhold the bot's allocations, which costs yield; the exposure ends at the forecast's TTL
 or at revocation. Details: [`docs/architecture.md`](docs/architecture.md) §6 and [`docs/vault.md`](docs/vault.md) §3.
+
+**Safety rail** (Foundry, spec D37's sabotage test). If the network breaks, the coverage gate is what stops the vault
+acting on it: in a Foundry test with a broken network the gate left CALIBRATED for CLOSED after 30 ticks, and the
+network's Hedge weight fell below 5% only after 162–189 ticks, depending on the market
+([`reports/sabotage.json`](reports/sabotage.json); a synthetic fixture, not a tape; D37 sets no pass threshold).
 
 ## How it fits together (design; the status table above says what is deployed)
 
@@ -317,14 +329,21 @@ forge build
 forge test
 npx vitest run
 npx tsx ops/claims_lint.ts
+make demo-loop
 make warmstart
 make warmstart-check
 npx tsx twin/warmStart.ts --check --tape reports/tmp/warmstart-july-train
 script/verify_team_bytecode.sh
 ```
 
-- `forge build`: Foundry 1.x, solc 0.8.29+ (0.8.35 resolved), cancun, via_ir. `forge test` runs every package, the
-  end-to-end tests on reactive-test-lib (omni).
+**At `9246f12` (2026-12-03), Foundry and the other suites:** `forge test` (default profile) 539 passed, with 3 skipped
+that need an environment variable; the reactive profile 275 of 275; `npx vitest run` 214 passed, 3 skipped; the app's
+tests (`npm --prefix app test`) 98; the research's v12 Python suite 113; the claims lint 0 findings. Among them: the
+full loop on v1.2 (`test/e2e/FullLoop.t.sol`), the closed-gate tests (`test/reactive/ClosedGatePoke.t.sol`) and the
+brain's differential tests (`test/brain/Differential.t.sol`).
+
+- `forge build`: Foundry 1.x, solc 0.8.29+ (0.8.35 resolved), cancun, via_ir; the first build takes several minutes.
+  `forge test` runs every package, the end-to-end tests on reactive-test-lib (omni).
 - `npx vitest run`: the TypeScript suites (brain kernels bit-exact with ReferenceBrain, the generator, the tape tools,
   ops).
 - `npx tsx ops/claims_lint.ts`: the claims lint (spec v1.2 §11) over the judge-facing text; it also runs in CI.
@@ -333,13 +352,23 @@ script/verify_team_bytecode.sh
   Every number in `reports/warmstart/summary.json` is an in-sample Foundry replay of the tuning set, not a result.
   `make warmstart-check` runs it again into `reports/tmp/` and compares every file byte for byte.
 - `twin/warmStart.ts`, a TypeScript replay of the july-train warm start, gives the same stateHash, modelHash and
-  weightsHash as `make warmstart` for FR-LAB, FR-BASE and FR-E (REPLAY, not live). The command above (about 25 s)
-  reads the tape `make warmstart` prepared and writes its comparison to `reports/twin/warmstart-check.json`, the
-  committed record, which a rerun rewrites unchanged. It does not replay the publish path, so spec §10's FR-level twin check (R12) stays open: the FR state is computed by the identical
-  bytecode in Foundry, and the brain kernels are bit-exact with ReferenceBrain.
-- `make demo` is COMING (see "Run it"); `make mini-state` and `make mini` wait for the same freeze.
+  weightsHash as `make warmstart` for FR-LAB, FR-BASE and FR-E (REPLAY, not live); its publish path is not covered
+  yet. The command above (about 25 s; `make twin-check` prepares the tape itself) reads the tape `make warmstart`
+  prepared and writes its comparison to `reports/twin/warmstart-check.json`, the committed record, which a rerun
+  rewrites unchanged. Since it does not replay the publish path, spec §10's FR-level twin check (R12) stays open: the
+  FR state is computed by the identical bytecode in Foundry, and the brain kernels are bit-exact with ReferenceBrain.
+- `make demo-loop`: the synthetic fixture with a relaxed gate, one whole loop and its event hash chain (see "Run it");
+  a harness check, not the Mini's configuration. `make demo`, `make mini-state` and `make mini` wait for the
+  pre-registration freeze. `make mini-state-fixture`, `make mini-fixture` and `make demo-fixture` run the Mini's
+  pipeline on the synthetic fixture now, into `reports/tmp/fixture-window/`; under the Mini's own gate the fixture's
+  gate stays closed, so they show no loop.
 - `script/verify_team_bytecode.sh`: our build of the team's contracts equals the pinned submodule's standalone build;
   with `RPC_URL` and `DEPLOYMENT` set it compares a deployment instead ([`docs/operations.md`](docs/operations.md)).
+
+**The site** (`app/`: the overview, the live page and the pre-registration page). `npm --prefix app run build`
+writes `app/dist/`, which any static host can serve. `.github/workflows/pages.yml` publishes it to GitHub Pages on a
+push to `main`; it does nothing until the repository is public and Settings → Pages → Build and deployment → Source is
+set to **GitHub Actions** ([`app/README.md`](app/README.md)).
 
 Deployment, funding, monitoring and runbooks: [`docs/operations.md`](docs/operations.md). Design:
 [`docs/architecture.md`](docs/architecture.md). Build plan: [`docs/design/v1.2-build-plan.md`](docs/design/v1.2-build-plan.md).

@@ -211,6 +211,10 @@ describe("Markdown", () => {
     expect(extractReadmeResults("# x\n\n## Other\n\n| a |\n|---|\n| 1 |\n")).toBeNull();
     const r = extractReadmeResults("## What we found (Twin)\n\nIntro.\n\n| Q | A |\n|---|---|\n| q? | No |\n\nAfter.\n## Next\n");
     expect(r).toEqual({ heading: "What we found (Twin)", label: "Twin", before: "Intro.", after: "After.", header: ["Label", "Q", "A"], rows: [["Twin", "q?", "No"]] });
+    // Only the paragraph that introduces the table: the README's detail bullets above it stay in the README.
+    const d = extractReadmeResults("## What we found (Twin)\n\n- **Detail.** More.\n\nIntro.\n\n| Q | A |\n|---|---|\n| q? | No |\n");
+    expect(d?.before).toBe("Intro.");
+    expect(extractReadmeResults(readFileSync(join(REPO_DIR, "README.md"), "utf8"))?.before).toMatch(/^Loss ratios compare quantile losses/);
     const fp = extractReadmeResults("## What we found (Twin)\n\n| Q | Study |\n|---|---|\n| q? | S0.1c |\n| fixed? | S0.1e (chain-semantics recomputation, spec D24, seen data, descriptive) |\n");
     expect(fp?.rows.map((row) => row[0])).toEqual(["Twin", RECOMPUTATION_LABEL]);
   });

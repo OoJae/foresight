@@ -32,12 +32,12 @@ This document covers the package `src/reactive/` and its tests in `test/reactive
 | `lib/Q.sol` | Fixed-point helpers: half-to-even shifts and divisions, lanes, `ln1p` | internal |
 | `../brain/ForesightBrain.sol` | The generated numerics library (brain package) | 11,359 B (D11 seed) |
 
-`test/reactive/Sizes.t.sol` checks that every artifact is under 24,576 bytes; the largest is ForesightReactive at
-23,362 B (1,214 B of headroom after the 2026-12 review's `lockConfig`, `resetPublish` and `configLocked`). The size test has already caught one regression: a one-line change in `setFlags` made the via-IR optimizer
-inline differently and pushed ForesightAdmin from 23.9 KB to 25.2 KB, which is why ForesightState was split out.
-The contract and its linked libraries share one storage layout at
-`keccak256(abi.encode(uint256(keccak256("foresight.reactive.v1")) - 1)) & ~0xff`. The libraries are called by
-DELEGATECALL.
+`test/reactive/Sizes.t.sol` checks that every artifact is under 24,576 bytes; the largest is ForesightReactive at 23,362
+B (1,214 B of headroom after the 2026-12 review's `lockConfig`, `resetPublish` and `configLocked`). The size test has
+already caught one regression: a one-line change in `setFlags` made the via-IR optimizer inline differently and pushed
+ForesightAdmin from 23.9 KB to 25.2 KB, which is why ForesightState was split out. The contract and its linked libraries
+share one storage layout at `keccak256(abi.encode(uint256(keccak256("foresight.reactive.v1")) - 1)) & ~0xff`. The
+libraries are called by DELEGATECALL.
 
 **Linking.** Deploy ForesightBrain, Mirror, ForesightTick, ForesightAdmin, ForesightState and ForesightViews first.
 Then deploy FR with `--libraries` entries for those six libraries. ForesightTick and Mirror link ForesightBrain, and
@@ -250,7 +250,7 @@ data kind has its own scoreboard (`setKind`), so kinds are never pooled.
 ## 7. Publish, ack, timeout, poke
 
 **Triggers** (spec 5.3). Every publish is `setForecast(address(0), ++epoch, ttl, flags, publishIds, q90 WAD,
-keccak256(abi.encode(W)))`, sent with `requestCallbackV_1_0` at a 600k gas limit (3.0M with `F_KEEPER`). TTL =
+keccak256(abi.encode(W)))`, sent with `requestCallbackV_1_0` at a 600k gas limit (3.0M for a keeper publish). TTL =
 min(maxTtl = 900, 8 × the measured tick), measured in seconds on the Reactive chain. The triggers:
 - **≥ 2 pp:** |Δq90| ≥ 2 pp against the last publish, while the gate is open (or in BASELINE).
 - **Heartbeat:** at TTL/2 while the gate is open.
@@ -258,8 +258,8 @@ min(maxTtl = 900, 8 × the measured tick), measured in seconds on the Reactive c
 - **Tier change, and windDown on a downgrade.** A downgrade to CLOSED re-sends the last q90 with WIND_DOWN for the rest
   of its TTL ("no snap-back").
 - **Resend** after a timeout. A windDown is resent as a windDown with the last q90s for the rest of their TTL
-  (`P_WIND_SENT` marks a windDown in flight); a delta publish is resent with its trigger, and its materiality is
-  decided again at the resend.
+  (`P_WIND_SENT` marks a windDown in flight); a publish sent material is resent with `P_DELTA`, and its materiality
+  is decided again at the resend, with the tier at that moment (`_requeue`, then `_publish`).
 
 **Materiality** (spec v1.2 §4.1, phase E). A publish is material (`P_MATERIAL`: its ack may poke) only if a ≥ 2 pp,
 tier or windDown trigger sends it **and** the gate is open at the send (tier ≥ CALIBRATED), or the instance is TRIGGER
@@ -268,6 +268,13 @@ after the gate closed; a downgrade from EARNED to CALIBRATED publishes its windD
 
 The flags are the kind in bits 3–4, GATE_OPEN (tier ≥ CALIBRATED), PREPOSITION (EARNED), WIND_DOWN and KEEPER. At most
 one publish is in flight; triggers that find one wait in `pending`.
+
+**Keeper fallback** (`F_KEEPER`, spec v1.2 §4.1, phase F). With the keeper flag on, the store runs the allocator
+itself, in the callback that writes a publish carrying `FLAG_KEEPER`, so the send's tier is the run's tier. FR
+therefore sets `FLAG_KEEPER` and the 3.0M keeper gas limit only on a material publish: a CLOSED status, a downgrade's
+windDown, a material publish resent after the gate closed and a heartbeat carry neither, while a gate-open material
+publish, EARNED → CALIBRATED's windDown and TRIGGER's material publish carry both. A closed gate makes no keeper run,
+as it makes no RR poke (`test/reactive/ClosedGatePoke.t.sol`).
 
 **Acks.**
 - The epoch in flight clears it, and `timeouts` returns to 0.

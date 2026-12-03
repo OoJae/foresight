@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { buildSiteData, FILES, fsReader, REPO_DIR } from "../../scripts/build-data.ts";
-import { castCommands, FrPanel, FrReadView, TierSentence } from "../components/FrPanel.tsx";
+import { castCommands, FrPanel, FrReadView, TierSentence, ttlMinutes } from "../components/FrPanel.tsx";
 import { HeroSvg } from "../components/HeroChart.tsx";
 import { frMainPanel, miniFrPanel, s02Panel, statusRows } from "../lib/panels.ts";
 import type { FrRead } from "../lib/fr.ts";
@@ -163,7 +163,30 @@ describe("deployed", () => {
     expect(t).toContain("lockConfig : block 11,000,100");
   });
 
-  it("every tier and reason the chain sets has its plain sentence", () => {
+  it("every tier and reason the chain sets has its plain sentence, for either instance", () => {
+    for (const instance of ["main", "mini"] as const) {
+      for (const [tier, reason] of [
+        [0, 1],
+        [0, 2],
+        [0, 4],
+        [1, 0],
+        [1, 6],
+        [2, 5],
+      ]) {
+        const out = html(<TierSentence data={real} tier={tier} reason={reason} instance={instance} />);
+        expect(out.length).toBeGreaterThan(40);
+        expect(out).not.toContain("does not know");
+      }
+      expect(html(<TierSentence data={real} tier={9} reason={9} instance={instance} />)).toContain("does not know");
+    }
+  });
+
+  it("gives FR-MAIN and the Mini their own sentences: FR-MAIN pokes nothing; the Mini's closed gate never pokes (J6-6)", () => {
+    const MAIN = "FR-MAIN steers no vault and pokes nothing in any tier; its tier is a public record.";
+    const MINI_CLOSED =
+      "A closed gate never pokes; once the last forecast's wind-down expires (at most 15 minutes, TRIM only until then), the vault runs as the team designed it.";
+    expect(ttlMinutes(real)).toBe("15"); // deploy/mini.json .fr.maxTtl = 900 s
+    expect(real.mini.maxTtl).toBe(900);
     for (const [tier, reason] of [
       [0, 1],
       [0, 2],
@@ -171,12 +194,60 @@ describe("deployed", () => {
       [1, 0],
       [1, 6],
       [2, 5],
+      [9, 9],
     ]) {
-      const out = html(<TierSentence data={real} tier={tier} reason={reason} />);
-      expect(out.length).toBeGreaterThan(40);
-      expect(out).not.toContain("does not know");
+      const main = text(html(<TierSentence data={real} tier={tier} reason={reason} instance="main" />));
+      expect(main).toContain(MAIN);
+      expect(main).not.toMatch(/poke the team's scheduler|wind-down|TRIM|the vault runs/);
+      const mini = text(html(<TierSentence data={real} tier={tier} reason={reason} instance="mini" />));
+      expect(mini).not.toContain("FR-MAIN");
+      if (tier === 0) expect(mini).toContain(MINI_CLOSED);
+      if (tier === 1 || tier === 2) expect(mini).toMatch(/may poke the team's scheduler/);
     }
-    expect(html(<TierSentence data={real} tier={9} reason={9} />)).toContain("does not know");
+    expect(frMainPanel(real).instance).toBe("main");
+    expect(miniFrPanel(real).instance).toBe("mini");
+    // FrReadView picks the set of the panel it is given.
+    const lockTs = Date.UTC(2026, 11, 4, 10, 0) / 1000;
+    const read: FrRead = {
+      headBlock: 11_200_000n,
+      headTs: lockTs + 3600,
+      mode: 0,
+      kind: 0,
+      H: 8,
+      lastTick: 50,
+      lastTickTs: lockTs + 3500,
+      tier: 0,
+      reason: 4,
+      strikes: 0,
+      holdUntil: 0,
+      eMinQ24: 0n,
+      coverageQ24: 13_421_773n,
+      windowLabels: 512,
+      windowCovered: 410,
+      nLabels: 900,
+      nDropped: 0,
+      blocksDone: 9,
+      lastQ90: 10n ** 18n,
+      lastPubTs: lockTs + 3000,
+      locked: false,
+      lock: null,
+      trainStep: null,
+      trainLookback: 30_000,
+      balance: 10n ** 18n,
+      debt: 0n,
+      markets: [],
+      partial: [],
+    };
+    const mainPanel = frMainPanel(deployed);
+    const miniPanel = miniFrPanel(deployed);
+    if (mainPanel.state !== "deployed" || miniPanel.state !== "deployed") throw new Error("deployed");
+    const onMain = text(html(<FrReadView data={deployed} panel={mainPanel} read={read} />));
+    expect(onMain).toContain(MAIN);
+    expect(onMain).not.toContain(MINI_CLOSED);
+    const onMini = text(html(<FrReadView data={deployed} panel={miniPanel} read={read} />));
+    expect(onMini).toContain(MINI_CLOSED);
+    expect(onMini).not.toContain(MAIN);
+    expect(onMini).toContain("Closed: miscalibrated.");
   });
 });
 

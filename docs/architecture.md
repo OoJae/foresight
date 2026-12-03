@@ -153,8 +153,9 @@ sequenceDiagram
   AL-->>FR: RebalanceProcessed (observed)
 ```
 
-The nested poke is the spec's answer to D9: FR's ack is the only trigger that reacts to a supply run. It is gated on RR's
-own state (`inFlight == 0`, `failures == 0`, `attempts == 0`, min gap passed), so RR's backoff and
+The nested poke is the spec's answer to D9: FR's ack is the only trigger that reacts to a supply run. It runs only on
+a Stored or Clamped ack of a material publish while the gate is open (spec v1.2 §4.1: a closed gate never pokes), and
+it is gated on RR's own state (`inFlight == 0`, `failures == 0`, `attempts == 0`, min gap passed), so RR's backoff and
 `RetriesExhausted` stay intact; otherwise FR emits `RRPokeSkipped(reason)` and RR's own triggers run the vault.
 `test/e2e/FullLoop.t.sol` asserts this exact order and that the CallbackRequest, `RebalanceRequested` and `RRPoked`
 are consecutive logs of one reactive transaction, with the callback's sender (rvmId) = RR-B.
@@ -194,9 +195,12 @@ mainnet). Material = Δ, tier or wind-down, sent while the gate is open (tier �
 tier); only a Stored or Clamped ack of a material publish pokes, and only if the gate is still open when the ack
 arrives (otherwise nothing is attempted: no `RRPoked`, no `RRPokeSkipped`). A resend keeps what the lost publish was,
 except that its materiality is decided again at the resend: a publish resent after the gate closed is not material.
-A wind-down is resent as a wind-down with the last q90s for the rest of their TTL (`P_WIND_SENT`). The consecutive-timeout count saturates at 255 (the backoff is capped at
-2^3 ticks), so an outage of any length never stops the ticks; an ack of the epoch in flight resets it, and the owner's
-`resetPublish()` clears it and the backoff at once.
+A wind-down is resent as a wind-down with the last q90s for the rest of their TTL (`P_WIND_SENT`). With the keeper
+fallback on (`F_KEEPER`), the store runs the allocator itself when it writes a publish that carries `FLAG_KEEPER`, and
+FR sets that flag (with the 3.0M keeper gas limit) only on a material publish, so a closed gate makes no keeper run
+either (phase F; `test/reactive/ClosedGatePoke.t.sol`). The consecutive-timeout count saturates at 255 (the backoff
+is capped at 2^3 ticks), so an outage of any length never stops the ticks; an ack of the epoch in flight resets it,
+and the owner's `resetPublish()` clears it and the backoff at once.
 
 **Tier (per data kind).** CLOSED → CALIBRATED needs integrity (no strike hold, < 10% dropped labels), evidence
 (8 complete blocks of 64 labels, n/H ≥ 100, reference loss ≥ floor), ratio ≤ 1.05 and coverage in [0.86, 0.94];
@@ -277,7 +281,8 @@ unit-level coverage is in the package documents.
 **These are v1.1 numbers** (the v1.1 code at H = 16). Hop A, the one-hop tick and the brain were re-measured with the
 D11 seed after M0 (`625f2cc`): the seed's longer immediates add about 630–660 gas to hop A at M = 3, which leaves hop A
 after a missing tick 302 gas under the 300k gate; hop B did not change. The Cron100 rows were measured under the
-development seed. The v1.2 hops are in build; their gates and prototype values are in spec v1.2 §9.1.
+development seed. The v1.2 hops are built and measured in the same test file, which passes at `9246f12`; their
+gates and the phase E values are in spec v1.2 §9.1.
 
 | Path | Gas | Fee (REACT) |
 |---|---|---|
@@ -330,7 +335,7 @@ after deployment.
   `reactiveSender`; sharing them would let one arm's scheduler run another's vault.
 - D3. **Ack-gated synchronous poke that reads RR's state.** Gating on the Stored ack removes the race between forecast
   and run; reading `vaultInfo` keeps RR's backoff and `RetriesExhausted` intact. The keeper flag is the fallback if
-  S0.2 fails.
+  S0.2 fails; it rides on material publishes only, so a closed gate never runs the allocator through it either.
 - D4. **Trim-only by default.** B is TRIM-only until EARNED; the research shows EARNED is not reachable as specified,
   so B never pre-positions in Phase 1–3 (section 11).
 - D5. **Never revert after authentication** (FR `react`, store `setForecast`, strategy). A revert is
@@ -385,8 +390,10 @@ ackTimeout 2,500 → 1,847, heartbeat 21,600 → 15,956), `minFlowAssets` in tWE
   KelpDAO replay found RR-B or RR-D within its min gap (FR-LAB 2 pokes, 11 skipped; FR-BASE 3 pokes, 38 skipped; every
   skip was MIN_GAP, none IN_FLIGHT, FAILURES or ATTEMPTS).
   This is the gate working as designed, and it limits how often a forecast can be acted on.
-- **Nested poke on the real network is unspiked for our exact setup** (S0.2): reactive-test-lib shows the callback's
-  sender is the inner RC, as Lasna did in the spec's read-only check; the keeper flag is the fallback.
+- **Nested poke on the real network** (S0.2): reactive-test-lib shows the callback's sender is the inner RC, as Lasna
+  did in the spec's read-only check, and S0.2 has since run on Lasna → Base Sepolia: 7 of 7 poked loops passed, pass
+  mark 10 of 10 ([`reports/s02-loops.json`](../reports/s02-loops.json)). The keeper flag, on material publishes only,
+  stays the fallback.
 - **The mainnet path, Ethereum origin to Base, is unproven** (S0.3). Script ready, not run.
 - **The July warm-up hash** must be reproduced on chain bit-exactly; `make reproduce` prints the hash for its tape,
   and the same procedure applies to July.

@@ -159,8 +159,9 @@ PHASE=stop forge script script/00_SpikeTickContinue.s.sol --tc SpikeTickContinue
 `script/00_SpikeNestedPoke.s.sol` phases ping-deploy → lasna → sender → 10 × ping → restore (section 8); `ops/loops.ts`
 tracks each loop read-only. It reads the logs in spans each RPC accepts, oldest first (Lasna refuses more than 30,000
 blocks per `eth_getLogs`, Base Sepolia's public node more than 50,000; `--lasna-range` and `--base-range` set smaller
-spans, and a span a node still refuses is halved). Pass: 10 of 10 `RebalanceProcessed` with the spike RR's request ids. Fail: the keeper flag
-for B in the Mini (`setKeeper(store, true)`, `F_KEEPER`).
+spans, and a span a node still refuses is halved). Pass: 10 of 10 `RebalanceProcessed` with the spike RR's request
+ids. Fail: the keeper flag for B in the Mini (`setKeeper(store, true)`, `F_KEEPER`), which FR sets on material
+publishes only, so a closed gate makes no keeper run (spec v1.2 §4.1, phase F).
 
 **Before O3 and O4 (after F1; the user runs these).** `make warmstart` (done: `reports/warmstart/`) writes FR-LAB's,
 FR-BASE's and FR-E's InitState files. `make mini-state` replays KelpDAO ticks 0–249 in Foundry
@@ -168,7 +169,31 @@ FR-BASE's and FR-E's InitState files. `make mini-state` replays KelpDAO ticks 0�
 `make mini` replays the Mini's window from that state: `prepare_tape --ticks 249-370`, whose row 249 is the opening
 snapshot, so the run covers ticks 250–370; an adjacency assertion checks that the two windows meet at tick 249. It
 writes `reports/mini/tape.json` (the window's tape id and schedule hashes) and the scan of every run where Foresight's
-plan differs from the bot's.
+plan differs from the bot's. `make demo` replays the same window from the committed state for the zero-wallet demo.
+
+What they write (build plan P4; `test/integration/MiniRehearsal.t.sol` and `Demo.t.sol`):
+
+| File | Written by | What it holds |
+|---|---|---|
+| `reports/mini-state/initstate.json` | `make mini-state` | FR-LAB's `exportState()` at the end of tick 249, the state O4 installs (`initState`) and O3 commits (STATE) |
+| `reports/mini-state/summary.json` | `make mini-state` | the window, the state's `stateHash` and `modelHash`, FR-LAB's tier and its tier changes over ticks 0–249 |
+| `reports/mini-state/tape.json` | `make mini-state` | the tape summary of ticks 0–249, which the window's `--continues` check reads |
+| `reports/mini/mini.json` | `make mini` | event and reaction counts, FR-LAB's tier at source ticks 347, 358 and 367, an lREACT estimate at spec v1.2 §9.3's fees (an estimate, not a measurement), the loops, arms A and B, and `frLabTraceHash` |
+| `reports/mini/scan.json` | `make mini` | the J6 scan: every run of vault B where TRIM's need is above zero and Foresight's plan differs from the bot's, with its `explainVault` diff (none listed means the video's honest "no difference" row) |
+| `reports/mini/fr-lab-trace.jsonl` | `make mini` | FR-LAB's decoded events in order, the list `frLabTraceHash` chains |
+| `reports/mini/tape.json` | `make mini`, `make demo` | the window's tape id and schedule hashes (`deploy/mini.json` `tapeIdFrom`; every `Mini.s.sol` preflight reads it) |
+| `reports/demo/demo.json` | `make demo` | the event hash chain, every `explainVault` diff and the hero chart's series (the site's chart reads its `hero` object) |
+
+`frLabTraceHash` in `mini.json` is O4's acceptance check: it chains FR-LAB's decoded events (topics and data) with
+`AckReceived`'s two timing fields, `landedAtMs` and `latencyBlocks`, left out, because an on-chain run cannot reproduce
+them. All of these need F1. Without it, the synthetic fixture runs the same pipeline into
+`reports/tmp/fixture-window/` (`make mini-state-fixture`, `make mini-fixture`, `make demo-fixture`; the last also
+draws the hero chart with `npm --prefix app run hero-svg`): under the Mini's own gate the fixture's gate stays closed,
+so they show no loop. `make demo-loop` runs the fixture with a relaxed gate (`DemoOpenGateFixtureTest` in
+`test/integration/Demo.t.sol`) and prints one whole loop's event hash chain, labelled "synthetic fixture, relaxed gate:
+a harness check, not the Mini's configuration"; it writes only under `reports/tmp/`. `make twin-check` prepares
+july-train and checks the TypeScript twin against `reports/warmstart/` (spec v1.2 §10: the warm start's hashes; its
+publish path is not covered yet). None of these needs a key or an RPC.
 
 **O3, PreRegistry commits (Lasna).** Prerequisites: F1 done (`reports/prereg/v1.2.sha256`); O2 passed;
 `make warmstart`, `make mini-state` and `make mini` done. What: `script/Commit.s.sol` commits, from files and never by
@@ -230,8 +255,9 @@ npx tsx tape/driver.ts --rpc $BASE_SEPOLIA_RPC --driver $DRIVER --tape reports/t
 ```
 
 Pass: at least one full loop (`TierChanged`/publish → `ForecastAck` → `RRPoked` → `RebalanceProcessed`) with hashes,
-and FR-LAB's decoded-event trace (chain metadata excluded) equal to `make mini`'s, or every difference explained by
-delivery timing. Abort: no `Committed`/`Scored`/`TrainStep` within 20 ticks, or any `ReactFailed`: `setPaused(true)`
+and FR-LAB's decoded-event trace (chain metadata excluded) equal to `make mini`'s: the same hash as `frLabTraceHash` in
+`reports/mini/mini.json`, computed the same way (`AckReceived`'s `landedAtMs` and `latencyBlocks` left out), or every
+difference explained by delivery timing. Abort: no `Committed`/`Scored`/`TrainStep` within 20 ticks, or any `ReactFailed`: `setPaused(true)`
 to stop the burn, diagnose, report. If the gate is closed at 347, run on and report it as it is (DEMO, no claim).
 Watch it every 5 minutes, read-only, from FR-LAB's lock on: export `LOCK_BLOCK` as the block forge printed for
 FR-LAB's `lockConfig` transaction in `PHASE=wire-lasna`, and start with a state file that does not exist yet, so the
@@ -364,15 +390,20 @@ https://dev.reactive.network) and update `deploy/*.json` before deploying.
 git submodule update --init --recursive
 npm ci
 forge build
+make demo-loop
 make warmstart
+make twin-check
 make test
 script/verify_team_bytecode.sh
 ```
 
 In order: the team repo at `bf6f162` and its own libraries; the TypeScript tools (viem, tsx, vitest: twin, generator,
-tape); every package (default profile); the v1.2 warm start in Foundry (about 82 s; it writes `reports/warmstart/`, an
-in-sample replay of the tuning set; `make warmstart-check` reruns it and compares the files byte for byte); `forge
-test` and vitest; and our build of the team's code against its standalone build. `make reproduce` (the four-arm
+tape); every package (default profile; the first via-IR build takes several minutes); one whole loop on the synthetic
+fixture with a relaxed gate and its event hash chain (a harness check, not the Mini's configuration; section 0.4); the
+v1.2 warm start in Foundry (about 82 s; it writes `reports/warmstart/`, an in-sample replay of the tuning set; `make
+warmstart-check` reruns it and compares the files byte for byte); the TypeScript twin of that warm start (its hashes;
+its publish path is not covered yet); `forge test` and vitest; and our build of the team's code against its
+standalone build. `make reproduce` (the four-arm
 KelpDAO day, or the lab's fixture without `tape/raw/kelpdao`) replays the KelpDAO tape, so in v1.2 it waits for F1.
 
 `make reproduce` runs `script/reproduce/prepare_tape.ts` (window, depositor schedule, the unchanged encoder,
@@ -624,7 +655,8 @@ ALLOCATOR=$ALLOC_B PREVIOUS_SENDER=$PREV PHASE=restore forge script script/00_Sp
 
 Pass: 10 acks whose request ids are the spike RR's (`lastRequestId` base = its deployment block << 24). The
 allocator accepts only its reactive sender as rvmId, so each accepted run proves rvmId = RR. Otherwise: the keeper
-flag (`allocator.setKeeper(store, true)`, `store.setKeeperTarget`, FR `F_KEEPER`).
+flag (`allocator.setKeeper(store, true)`, `store.setKeeperTarget`, FR `F_KEEPER`); FR then sets `FLAG_KEEPER` on
+material publishes only, so the store never runs the allocator while the gate is closed.
 
 **O2, TickContinue with a data word** (`script/00_SpikeTickContinue.s.sol`, v1.2 build plan section 4). Lasna only;
 needs no other deployment. A probe on Cron100 emits, per tick, two self-subscribed

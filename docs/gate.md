@@ -1,13 +1,17 @@
 # The gate, in plain words
 
-**Status, 2026-12-03:** the v1.2 design (spec v1.2 §4). The v1.2 reactive contract is not deployed. The research
-results below are from the float research twin on data that earlier studies had already seen (S0.1c, S0.1e; the bank
-crunch speeds are S0.1's and the floor result S0.1d's), except the fixed-point paragraph, which is our Python
-recomputation of the chain's arithmetic (S0.1e §9, and §14 and §16, each with its own label). Every result carries its study
-label; the thresholds are spec §4.4's values, and one coverage sequence is red-team analysis (spec §4.5), marked where
-it appears. This page replaces the pitch's `ReferenceGate`; the normative text is
-[`docs/spec-v1.2.md`](spec-v1.2.md) §4.1–§4.5, and the Solidity is `evaluateV12` and `closeBlockV12` in
-[`src/reactive/lib/ForesightScore.sol`](../src/reactive/lib/ForesightScore.sol) (in build).
+**Status, 2026-12-03:** the v1.2 design (spec v1.2 §4). The v1.2 reactive contract is not deployed. The research results
+below are from the float research twin on data that earlier studies had already seen (S0.1c, S0.1e; the bank crunch
+speeds are S0.1's and the floor result S0.1d's), except the fixed-point paragraph, which is our Python recomputation of
+the chain's arithmetic (S0.1e §9, and §14 and §16, each with its own label). Every result carries its study label; the
+thresholds are spec §4.4's values, and one coverage sequence is red-team analysis (spec §4.5), marked where it appears.
+This page replaces the pitch's `ReferenceGate`; the normative text is [`docs/spec-v1.2.md`](spec-v1.2.md) §4.1–§4.5, and
+the Solidity is `evaluateV12` and `closeBlockV12` in
+[`src/reactive/lib/ForesightScore.sol`](../src/reactive/lib/ForesightScore.sol). At `9246f12` the v1.2 Foundry suites
+pass (Foundry: `forge test`, default profile, 539 passed with 3 skipped that need an environment variable; the reactive
+profile 275 of 275), among them the gate's tests (`test/reactive/TierRule.t.sol`, `GateTiming.t.sol`), the closed-gate
+tests (`test/reactive/ClosedGatePoke.t.sol`) and the full loop on v1.2 (`test/e2e/FullLoop.t.sol`). The TypeScript twin
+reproduces the warm start's hashes; its publish path is not covered yet (spec §10).
 
 ## In one paragraph
 
@@ -24,7 +28,7 @@ less often than on ordinary ticks (41.5% against 63%, S0.1e).
 | Gate | The forecaster (FR-LAB for the ensemble, FR-BASE for the tuned rule) | The vault's run (`ForesightStrategy`) |
 |---|---|---|
 | **Closed** (`CLOSED`) | Keeps training and scoring; publishes nothing material; **never pokes** the team's scheduler | The team bot's plan, exactly, on the team's own schedule |
-| **Open** (`CALIBRATED`) | A material change (the forecast moved by ≥ 2 pp since the last publish, or the tier changed and the gate is open after the change) is published; after a stored acknowledgement it pokes the team's scheduler if the gate is still open then and that scheduler is idle and past its minimum gap | TRIM: cuts the bot's allocations outside the liquidity market until the forecast withdrawable amount reaches the floor; after every run the vault is at least as liquid as the team's bot would have left it from the same state |
+| **Open** (`CALIBRATED`) | A material change (the forecast moved by ≥ 2 pp since the last publish, or the tier changed and the gate is open after the change) is published; after a Stored or Clamped acknowledgement it pokes the team's scheduler if the gate is still open then and that scheduler is idle and past its minimum gap | TRIM: cuts the bot's allocations outside the liquidity market until the forecast withdrawable amount reaches the floor; after every run the vault is at least as liquid as the team's bot would have left it from the same state |
 | **Downgrade** (open → closed) | Publishes a wind-down: the last forecast stays in force, TRIM only, until its TTL. The wind-down is not material and never pokes, and the acknowledgement of a material publish that arrives after the gate closed pokes nothing | TRIM only until the TTL, then the bot's plan |
 | `EARNED` (a second tier) | Needs `CALIBRATED` plus an anytime-valid e-process of the published forecast against the tuned rule at 10. Falling back from `EARNED` to `CALIBRATED` keeps the gate open: its wind-down publish is material and may poke | May also add capped deallocations (PREPOSITION). Measured against the tuned rule, it means only "conditionally better at some times"; it is never evidence that the forecast beats that rule (spec D33) |
 

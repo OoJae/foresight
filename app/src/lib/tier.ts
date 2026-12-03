@@ -32,6 +32,16 @@ export function sentenceKeys(tier: number, reason: number): string[] {
   return [`${t}-${r}`, `tier-${t}`, "unknown"];
 }
 
+/**
+ * The content section saying what a tier means for one instance (J6-6): FR-MAIN steers no vault and pokes nothing, so
+ * its sentence is never the Mini's. `<instance>-<tier>-<reason>`, then `<instance>-tier-<tier>`, then `<instance>`.
+ */
+export function instanceSentenceKeys(instance: "main" | "mini", tier: number, reason: number): string[] {
+  const t = tierName(tier).toLowerCase();
+  const r = reasonName(reason).toLowerCase();
+  return [`${instance}-${t}-${r}`, `${instance}-tier-${t}`, instance];
+}
+
 /** Window coverage with its N, as tier() and scores() report it: windowCovered / windowLabels. */
 export function windowCoverage(windowCovered: number, windowLabels: number): { value: number | null; n: number } {
   return { value: windowLabels > 0 ? windowCovered / windowLabels : null, n: windowLabels };

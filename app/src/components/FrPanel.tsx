@@ -8,9 +8,19 @@ import { firstSection } from "../lib/content.ts";
 import { readFr, type FrRead } from "../lib/fr.ts";
 import { bp, int, pct, shortHex, tokens } from "../lib/format.ts";
 import { rpcError } from "../lib/rpc.ts";
-import type { FrPanel as FrPanelState } from "../lib/panels.ts";
+import type { FrInstance, FrPanel as FrPanelState } from "../lib/panels.ts";
 import type { ChainInfo, SiteData } from "../lib/site-data.ts";
-import { eMin, KIND_NAMES, MODE_NAMES, q24ToNumber, reasonName, sentenceKeys, tierName, windowCoverage } from "../lib/tier.ts";
+import {
+  eMin,
+  instanceSentenceKeys,
+  KIND_NAMES,
+  MODE_NAMES,
+  q24ToNumber,
+  reasonName,
+  sentenceKeys,
+  tierName,
+  windowCoverage,
+} from "../lib/tier.ts";
 import { formatAge, formatUtc, verdictStatus, FR_MAIN_WEI_PER_DAY } from "../lib/verdict.ts";
 import { AddressLink, Command, LabelChip, Prose, TxLink } from "./common.tsx";
 import { fill } from "../lib/content.ts";
@@ -29,11 +39,22 @@ export function tierPill(tier: number): string {
   return tier === 0 ? "neutral" : tier === 1 ? "ok" : tier === 2 ? "ok" : "bad";
 }
 
-/** The plain sentence for a tier and reason (src/content/tiers.md). */
-export function TierSentence({ data, tier, reason }: { data: SiteData; tier: number; reason: number }) {
-  const html = firstSection(data, "tiers", sentenceKeys(tier, reason));
-  if (!html) return null;
-  return <div className="prose" dangerouslySetInnerHTML={{ __html: fill(html) }} />;
+/** Minutes of FR-LAB's longest forecast validity in the Mini, for the wind-down sentence (deploy/mini.json). */
+export function ttlMinutes(data: SiteData): string {
+  return data.mini.maxTtl === null ? "{{ttlMinutes}}" : String(Math.round(data.mini.maxTtl / 60));
+}
+
+/**
+ * The plain sentences for a tier and reason (src/content/tiers.md): the gate's state, the same for every instance, then
+ * what it means for this instance (J6-6). FR-MAIN steers no vault and pokes nothing in any tier; the Mini's FR-LAB
+ * pokes only while its gate is open, and after a downgrade its last forecast stays in force, TRIM only, until its TTL.
+ */
+export function TierSentence({ data, tier, reason, instance }: { data: SiteData; tier: number; reason: number; instance: FrInstance }) {
+  const state = firstSection(data, "tiers", sentenceKeys(tier, reason));
+  const own = firstSection(data, "tiers", instanceSentenceKeys(instance, tier, reason));
+  if (!state && !own) return null;
+  const html = [state, own].filter((h): h is string => h !== null).join("\n");
+  return <div className="prose" data-instance={instance} dangerouslySetInnerHTML={{ __html: fill(html, { ttlMinutes: ttlMinutes(data) }) }} />;
 }
 
 export function FrPanel({
@@ -201,7 +222,7 @@ export function FrReadView({
           </span>
         </div>
       </div>
-      <TierSentence data={data} tier={read.tier} reason={read.reason} />
+      <TierSentence data={data} tier={read.tier} reason={read.reason} instance={panel.instance} />
       {panel.verdict ? <Verdict data={data} read={read} chain={chain} /> : null}
       <MarketsTable read={read} />
       <Prose data={data} page="live" name="lanes-note" />
@@ -226,7 +247,7 @@ export function MarketsTable({ read }: { read: FrRead }) {
             <th>Market</th>
             <th className="num">The ensemble, now (published)</th>
             <th className="num">The tuned rule, now</th>
-            <th className="num">The network's marginal effect</th>
+            <th className="num">The network's marginal effect (with the linear head)</th>
             <th className="num">Coverage since start</th>
           </tr>
         </thead>

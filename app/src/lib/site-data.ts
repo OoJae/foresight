@@ -190,7 +190,8 @@ export interface SiteData {
   readmeResults: ReadmeResults | null;
   chains: Record<ChainKey, ChainInfo>;
   frMain: FrMainDeployment | null;
-  mini: { base: MiniBase | null; lasna: MiniLasna | null; window: MiniWindow | null };
+  /** The Mini: its deployments, its window and FR-LAB's longest forecast validity (deploy/mini.json `.fr.maxTtl`, s). */
+  mini: { base: MiniBase | null; lasna: MiniLasna | null; window: MiniWindow | null; maxTtl: number | null };
   spike: SpikeS02 | null;
   s02Snapshot: S02Snapshot | null;
   declare: DeclareEntry[];

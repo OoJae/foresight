@@ -9,8 +9,9 @@ public, on Reactive mainnet.
 
 <!-- @section found -->
 What we found, in our simulations (Twin: S0.1c, S0.1d): reacting alone did not reduce depositors' stuck time; a
-withdrawable floor had less of it, at a cost in idle cash; and our learner is not distinguishable from a well-tuned
-rule on the July holdout and bank-clean.
+withdrawable floor had less of it, at a cost in idle cash that by our pre-declared rule makes it not a win; and our
+learner is not distinguishable from a well-tuned rule on the July holdout and bank-clean. That floor is our own
+strategy contract (ForesightStrategy) in its static mode, with no forecast and no AI (lab arm C2).
 
 <!-- @section gap -->
 The team's allocator never reacts to other lenders leaving its markets (the team's design decision D9); with its
@@ -25,8 +26,8 @@ self-influence guard and pokes the team's own scheduler, unmodified.
 2026-04-18 in Foundry, from the committed state, once the pre-registration is frozen. It will show the actual peak
 utilization of the market the team's strategy allocates into (dashed) and the published q90 (solid); other lenders'
 withdrawals along the time axis; the vault's runs, the team's own and Foresight's pokes; the intervals with the gate
-open; and two strips under it: the network's marginal effect in basis points against the threshold for acting, and
-the ensemble minus the tuned rule.
+open; and two strips under it: the marginal effect of the network, with the linear head, in basis points against the
+threshold for acting, and the ensemble minus the tuned rule.
 
 Nothing is drawn before that run exists: this page shows no simulated or placeholder series for the crunch.
 
@@ -40,8 +41,9 @@ default configuration. Dashed: the actual peak utilization of {{market}}. Solid:
 receives it. Shaded: the gate open.
 
 <!-- @section hero-strips -->
-Under the chart: the network's marginal effect (the published forecast minus the same mix without the network, in
-basis points; the dashed line is the threshold for acting) and the ensemble minus the tuned rule, in basis points.
+Under the chart: the marginal effect of the network, with the linear head (the published forecast minus the same mix
+without the network and the linear head, in basis points; the dashed line is the threshold for acting) and the
+ensemble minus the tuned rule, in basis points.
 
 <!-- @section labels -->
 Every result on this site carries one of five labels. **Live (mainnet shadow)**: the mainnet instance (Reactive
@@ -78,9 +80,12 @@ both chains.
 S0.2: no deployment record found.
 
 <!-- @section status-foundry -->
-The full loop (forecast, store, acknowledgement, poke of the team's scheduler, the team's allocator) passed on the
-v1.1 build; v1.2 is in build. Per run, the vault is at least as liquid as the team's bot would have left it from the
-same state: a fuzz property through the team's real code.
+At commit `9246f12` the v1.2 Foundry suites pass, among them the full loop on v1.2 (forecast, store,
+acknowledgement, poke of the team's scheduler, the team's allocator; `test/e2e/FullLoop.t.sol`) and the closed-gate
+tests (a closed gate never pokes; `test/reactive/ClosedGatePoke.t.sol`). Per run, the vault is at least as liquid as
+the team's bot would have left it from the same state: a fuzz property through the team's real code. The TypeScript
+twin reproduces the warm start's hashes; its publish path is not covered yet. `make demo-loop` runs one loop on a
+synthetic fixture with a relaxed gate (a harness check, not the Mini's configuration).
 
 <!-- @section status-twin -->
 Done. Every number carries its study (S0.1c, S0.1d, S0.1e); the table below.
