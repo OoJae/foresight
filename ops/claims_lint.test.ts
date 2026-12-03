@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,11 +12,14 @@ import {
   lintRepo,
   lintText,
   loadPreregNumbers,
+  matchText,
   NUMBERS_FILE,
   numberTokens,
+  PREREG_TARGETS,
   REQUIRED_WORDING,
   RULES,
   significantDigits,
+  TARGETS,
   TOP_END,
 } from "./claims_lint.ts";
 
@@ -148,6 +151,31 @@ describe("claims lint: phrases", () => {
     }
   });
 
+  it("sees through a <br> line, a multi-line comment, a tag inside a word, alt and title text, and table cells", () => {
+    for (const s of [
+      "It beats the\n<br>\nrule.",
+      "It beats <!--\nhidden\n--> the rule.",
+      "It beats the r<sup></sup>ule.",
+      "It beats the r<b>ul</b>e.",
+      "![It beats the rule](x.png)",
+      '[a link](x.md "It beats the rule")',
+      '<img src="x.png" alt="It beats the rule">',
+      "| It beats | the rule |",
+    ]) {
+      expect(rulesOf(s), JSON.stringify(s)).toEqual(["must-not-1"]);
+    }
+    expect(rulesOf("It beats the\n\n<br>\n\nrule book.")).toEqual([]); // a <br> between paragraphs joins nothing
+  });
+
+  it("sees through look-alike, full-width and combining characters, on a scratch copy only", () => {
+    for (const s of ["It b\u0435ats the rule.", "It ｂｅａｔｓ the rule.", "It be\u0301ats the rule.", "It \u0392eats the rule."]) {
+      expect(rulesOf(s), JSON.stringify(s)).toEqual(["must-not-1"]);
+    }
+    expect(matchText("hash 5718ce97…5435")).toBe("hash 5718ce97...5435");
+    // The numbers check keeps the shown text: a hash with an ellipsis is still not a number.
+    expect(rulesOf("Seed 5718ce97…5435.", { numbers: [], checkNumbers: true })).toEqual([]);
+  });
+
   it("catches a phrase written without its spaces", () => {
     expect(rulesOf("Pre-registered onchain.")).toEqual(["must-not-13"]);
     expect(rulesOf("It beatstherule.")).toEqual(["must-not-1"]);
@@ -226,8 +254,37 @@ describe("claims lint: other forms of the banned phrases (section 11: 'in any fo
       ["The AI saw the supply run.", "must-not-10"],
       ["The worst case is only yield drag.", "must-not-12"],
       ["There is no doubt it outperformed the rule.", "must-not-1"],
+      ["It beats tuned rules.", "must-not-1"],
+      ["It beats every tuned rule.", "must-not-1"],
+      ["The tuned rule is beaten by the ensemble.", "must-not-1"],
+      ["It is beaten by the ensemble.", "must-not-1"],
+      ["It beats CP1.", "must-not-1"],
+      ["The ensemble beats CPg on the bank.", "must-not-1"],
+      ["It beats the tuned baseline.", "must-not-1"],
+      ["The Hedge selects the best learner.", "must-not-2"],
+      ["The Hedge selects.", "must-not-2"],
+      ["It fixes D9.", "must-not-6"],
+      ["D9, solved.", "must-not-6"],
+      ["The gate opens before the crunch.", "must-not-8"],
+      ["The gate is ahead of the locks.", "must-not-8"],
+      ["It sees the supply runs.", "must-not-10"],
+      ["The AI is seeing supply runs.", "must-not-10"],
+      ["Worst case: yield drag.", "must-not-12"],
+      ["The worst case is only some yield drag.", "must-not-12"],
+      ["Pre-registration on chain confirms the result.", "must-not-13"],
     ];
     for (const [s, r] of cases) expect(rulesOf(s), s).toEqual([r]);
+  });
+
+  it("does not over-read the new forms", () => {
+    for (const ok of [
+      "Seeing supply runs is Reactive engineering, not AI.",
+      "The Hedge rate selected on July data.",
+      "The heartbeat rules the schedule.",
+      "It closes the gap for a vault steered by Foresight, while it has authority; the guard is offered upstream.",
+    ]) {
+      expect(rulesOf(ok), ok).toEqual([]);
+    }
   });
 
   it("lets a negation or a question word just before a stem pass, but never before an exact phrase", () => {
@@ -246,6 +303,39 @@ describe("claims lint: other forms of the banned phrases (section 11: 'in any fo
     expect(rulesOf("It never outperforms.")).toEqual(["must-not-1"]);
     expect(rulesOf("It does not beats the rule.")).toEqual(["must-not-1"]);
   });
+
+  it("exempts only a negation that governs the verb directly", () => {
+    for (const ok of [
+      "It has never been beaten by the ensemble.",
+      "The tuned rule is not beaten by the ensemble.",
+      "The ensemble no longer outperformed CPg.",
+      "It does not open ahead of crunches.",
+      "The gate does not open before the crunch.",
+      "Nor does it beat the tuned rule.",
+      "The ensemble cannot outperform a well-tuned rule here.",
+      "It chose not to anticipate.",
+      "Whether or not it beat the tuned rule is the forward record's question.",
+    ]) {
+      expect(rulesOf(ok), ok).toEqual([]);
+    }
+  });
+
+  it("does not take affirming idioms or a distant negation for a negation", () => {
+    const cases: [string, string][] = [
+      ["Not only does it beat the tuned rule.", "must-not-1"],
+      ["It never failed to beat the tuned rule.", "must-not-1"],
+      ["Without exception it beat the tuned rule.", "must-not-1"],
+      ["No wonder it beat the tuned rule.", "must-not-1"],
+      ["It did not just beat the tuned rule.", "must-not-1"],
+      ["We cannot deny it outperformed the rule.", "must-not-1"],
+      ["Not surprisingly it outperformed the rule.", "must-not-1"],
+      ["Without fail the gate anticipated the crunch.", "must-not-8"],
+      ["It never stops anticipating crunches.", "must-not-8"],
+      ["If anything, it outperformed the rule.", "must-not-1"],
+      ["It does not, by our rule, fall short; it outperformed CPg.", "must-not-1"],
+    ];
+    for (const [s, r] of cases) expect(rulesOf(s), s).toEqual([r]);
+  });
 });
 
 describe("claims lint: the 'Never' phrases of the May-be-said table", () => {
@@ -261,6 +351,16 @@ describe("claims lint: the 'Never' phrases of the May-be-said table", () => {
       ["The network moves q90 by ≈ 11 bp.", "never"],
       ["The network moves q90 by ~11bp.", "never"],
       ["The AI sees supply runs.", "must-not-10"],
+      ["The floor beats the team’s bot.", "never"],
+      ["The vault is never less liquid than the team's bot.", "never"],
+      ["The vault is never less liquid than the team’s bot.", "never"],
+      ["Why Foresight never leaves the vault less liquid than the bot.", "never"],
+      ["The network moves q90 by 11 bps.", "never"],
+      ["The network moves q90 by about 11 basis points.", "never"],
+      ["They need 1.6 to 2.9 pp more idle.", "never"],
+      ["They need 1.6–2.9 percentage points more idle.", "never"],
+      ["The RR ignores Supply and Withdraw.", "never"],
+      ["The RR ignores Morpho Supply/Withdraw.", "never"],
     ];
     for (const [s, r] of cases) expect(rulesOf(s), s).toEqual([r]);
   });
@@ -307,7 +407,8 @@ describe("claims lint: study labels", () => {
     ]);
     expect(rulesOf("# Title over spec v1.1\n\nModel 1.254.")).toEqual(["must-not-14"]); // a title labels nothing
     expect(rulesOf("It is about 30% better and 4-13% worse.")).toEqual(["must-not-14", "must-not-14"]);
-    expect(rulesOf("A value of 1.2540 or 11.254.")).toEqual([]);
+    expect(rulesOf("A value of 11.254 or 1.25.")).toEqual([]);
+    expect(rulesOf("A value of 1.2540.")).toEqual(["must-not-14"]); // the same number with a trailing zero
     expect(rulesOf("Ratio 0.870 [RT2 S8].")).toEqual(["must-not-14"]); // a red-team tag is not a study label
   });
 });
@@ -331,6 +432,17 @@ describe("claims lint: claims-lint:off / on", () => {
     expect(rulesOf("// claims-lint:off\nIt beats the rule.\n// claims-lint:on")).toEqual(["lint-marker", "must-not-1", "lint-marker"]);
     expect(rulesOf("<!-- claims-lint:off\nIt beats the rule.\n-->")).toEqual(["lint-marker", "must-not-1"]);
     expect(rulesOf("<!--claims-lint:off-->\nok\n<!--  claims-lint:on  -->\nIt beats the rule.")).toEqual(["must-not-1"]);
+  });
+
+  it("does not accept a marker indented four spaces or a tab (it renders as code), and reports it", () => {
+    expect(rulesOf("    <!-- claims-lint:off -->\nIt beats the rule.\n    <!-- claims-lint:on -->")).toEqual([
+      "lint-marker",
+      "must-not-1",
+      "lint-marker",
+    ]);
+    expect(rulesOf("\t<!-- claims-lint:off -->\nIt beats the rule.")).toEqual(["lint-marker", "must-not-1"]);
+    expect(rulesOf("   <!-- claims-lint:off -->\nIt beats the rule.\n   <!-- claims-lint:on -->")).toEqual([]);
+    expect(lintText("    // claims-lint:off\nconst s = 'beats the rule';\n    // claims-lint:on", "app/x.ts")).toEqual([]);
   });
 
   it("ignores markers inside fenced code", () => {
@@ -391,9 +503,11 @@ describe("claims lint: numbers", () => {
     expect(k("0.985")).toBe(true);
     expect(k("0.99")).toBe(true); // 0.98512 shown to two decimals
     expect(k("0.97")).toBe(false);
-    expect(k("5.7", true)).toBe(true); // 0.057 as a percentage
+    expect(k("5.7", true)).toBe(false); // ×100 from a raw value only with three significant digits
+    expect(k("5.70", true)).toBe(true); // 0.057 as a percentage, shown with three
     expect(k("5.7")).toBe(false); // ×100 only with % or pp
-    expect(k("47")).toBe(true);
+    expect(k("47")).toBe(false); // a whole number matches only a displayed number, not a raw value
+    expect(isKnownNumber({ raw: "47", value: 47 }, [{ value: 47, display: true }])).toBe(true);
     expect(k("−47")).toBe(false); // the sign is kept
     expect(k("+199")).toBe(true);
     expect(k("−199")).toBe(false);
@@ -403,20 +517,66 @@ describe("claims lint: numbers", () => {
     expect(k("0.5")).toBe(false); // one significant digit: only an exact or displayed value
     expect(isKnownNumber({ raw: "0.5", value: 0.5 }, [...known, { value: 0.5, display: true }])).toBe(true);
     for (const raw of ["3", "97", "100", "48"]) expect(k(raw), raw).toBe(false);
+    expect(k("97", true)).toBe(false); // "97% better" from 0.968 or 0.97: two significant digits, no ×100
   });
 
-  it("loads P6's entries (text and value; not entries whose source no longer matches), else every number", () => {
+  it("reads a number glued to its unit (12x, 50bp, 2.5pp, 10k, $50, 4.8h)", () => {
+    const toks = numberTokens("It is 12x better, moves 50bp, 2.5pp less idle, saves 10k ETH, costs $50, waits 4.8h.");
+    expect(toks.map((t) => [t.raw, t.value])).toEqual([
+      ["12x", 12],
+      ["50bp", 50],
+      ["2.5pp", 2.5],
+      ["10k", 10_000],
+      ["50", 50],
+      ["4.8h", 4.8],
+    ]);
+    expect(toks.map((t) => [t.ratio ?? false, t.bp ?? false, t.pct ?? false])).toEqual([
+      [true, false, false],
+      [false, true, false],
+      [false, false, true],
+      [false, false, false],
+      [false, false, false],
+      [false, false, false],
+    ]);
+    expect(numberTokens("the 2nd and 3rd markets, 1e18 wei, hash 73ed024, the 1990s")).toEqual([]);
+  });
+
+  it("matches a ratio only to a listed ratio, bp to bp (or ×10,000 a raw fraction) and k by its multiplier", () => {
+    const known: KnownNumber[] = [
+      { value: 12, display: true },
+      { value: 5, display: true, ratio: true },
+      { value: 7.5, display: true },
+      { value: 0.0049, display: false },
+      { value: 25133, display: true },
+    ];
+    const t = (s: string) => numberTokens(s)[0];
+    expect(isKnownNumber(t("12x better"), known)).toBe(false); // the 12-minute gap is not a ratio
+    expect(isKnownNumber(t("at 5× withdrawals"), known)).toBe(true);
+    expect(isKnownNumber(t("7.5bp"), known)).toBe(true);
+    expect(isKnownNumber(t("49 bp"), known)).toBe(true); // 0.0049 × 10,000
+    expect(isKnownNumber(t("25.133k ETH"), known)).toBe(true);
+    expect(isKnownNumber(t("10k ETH"), known)).toBe(false);
+    const on = { numbers: known, checkNumbers: true };
+    for (const s of ["The ensemble is 12x better.", "It moves the forecast by 50bp.", "It holds 2.5pp less idle.", "It saves 10k ETH.", "It costs $50 a day."]) {
+      expect(rulesOf(s, on), s).toEqual(["number"]);
+    }
+  });
+
+  it("loads P6's entries (text and value; not entries whose source no longer matches, nor unreproduced red-team ones), else every number", () => {
     const root = tempRepo({
       [NUMBERS_FILE]: JSON.stringify({
         doc: "Every number (spec 11, J13).",
         numbers: [
           { id: "k8", value: 0.985, text: "0.985 [0.968, 1.004]", source: "S0.1c-report.md 333", tx: "0x12", note: "x 7" },
           { id: "old", value: 3.5, text: "3.5", matches: false },
+          { id: "rt", value: 152, text: "152", checked: false, matches: null, study: "red team (not yet reproduced in v12)" },
+          { id: "rt2", value: 0.73, text: "0.73", source: "[RT2 S5]", checked: false, matches: null },
+          { id: "rt3", value: 9, text: "9", source: "[RT2 S6]", checked: true, matches: true },
         ],
       }),
       "other.json": JSON.stringify({ a: [{ value: 0.5, text: "1.5 [2.5]", source: "9.5", note: "4.5" }] }),
     });
-    expect(loadPreregNumbers(join(root, NUMBERS_FILE))?.map((n) => n.value).sort()).toEqual([0.968, 0.985, 0.985, 1.004]);
+    expect(loadPreregNumbers(join(root, NUMBERS_FILE))?.map((n) => n.value).sort((a, b) => a - b)).toEqual([0.968, 0.985, 0.985, 1.004, 9, 9]);
     expect(loadPreregNumbers(join(root, "other.json"))?.map((n) => n.value).sort()).toEqual([0.5, 1.5, 2.5]);
     expect(loadPreregNumbers(join(root, "absent.json"))).toBeNull();
   });
@@ -455,11 +615,19 @@ describe("claims lint: files", () => {
     });
     const res = lintRepo(root);
     expect(res.numbersActive).toBe(true);
-    expect(res.missing).toEqual(["docs/video.md", "docs/gate.md", "docs/upstream-d9-note.md"]);
+    expect(res.missing).toEqual(["docs/video.md", "docs/gate.md", "docs/upstream-d9-note.md", ...PREREG_TARGETS]);
     expect(res.findings.map((f) => [f.file, f.match])).toEqual([
       ["README.md", "0.99"],
       ["app/index.html", "0.96"],
     ]);
+  });
+
+  it("lints the PREREG under both its names (draft, and after F1), and it is lint-clean", () => {
+    expect(PREREG_TARGETS).toEqual(["docs/PREREG.v1.2.draft.md", "docs/PREREG.v1.2.md"]);
+    for (const t of PREREG_TARGETS) expect(TARGETS as readonly string[]).toContain(t);
+    const present = PREREG_TARGETS.filter((t) => existsSync(join(ROOT, t)));
+    expect(present.length).toBeGreaterThan(0);
+    expect(lintFiles(ROOT, present).findings).toEqual([]);
   });
 
   it("requires the README top-section marker", () => {
@@ -472,15 +640,11 @@ describe("claims lint: files", () => {
 // The judge-facing files themselves
 // ---------------------------------------------------------------------------------------------------------------
 
-/**
- * Numbers requested from P6 for prereg_numbers.json: the team's config values above the README fold (4.8 h heartbeat,
- * 12-minute gap; 119, 51 and 32,768 are listed already) and the KelpDAO tape facts the video speaks (25,133 ETH in 27
- * minutes). Once P6 lists them this list changes nothing.
- */
-const PENDING_NUMBERS: KnownNumber[] = [4.8, 12, 119, 51, 32768, 25133, 27].map((value) => ({ value, display: true }));
-
+/** The real prereg_numbers.json (P6): the unit tests and the CI lint step read the same file. */
 function knownNumbers(): KnownNumber[] {
-  return [...(loadPreregNumbers(join(ROOT, NUMBERS_FILE)) ?? []), ...PENDING_NUMBERS];
+  const known = loadPreregNumbers(join(ROOT, NUMBERS_FILE));
+  expect(known, `${NUMBERS_FILE} must exist`).not.toBeNull();
+  return known!;
 }
 
 /** Internal names that stay below the README fold and out of the video (spec §11 "Labels"; J19). */
@@ -496,10 +660,26 @@ describe("README", () => {
     expect(topEnd).toBeGreaterThan(0);
   });
 
-  it("sources every number above the fold (prereg_numbers.json, plus the five P6 is adding)", () => {
-    const lineOfTop = readme.slice(0, topEnd).split("\n").length;
-    const found = lintText(readme, "README.md", { numbers: knownNumbers(), checkNumbers: true, numbersBeforeLine: lineOfTop });
-    expect(found.map((f) => `${f.line}: ${f.match}`)).toEqual([]);
+  it("sources every number above the fold (the real prereg_numbers.json, as the CI step reads it)", () => {
+    knownNumbers();
+    expect(lintFiles(ROOT, ["README.md"]).findings.map((f) => `${f.line}: ${f.match}`)).toEqual([]);
+  });
+
+  it("states the parity miss, the trigger's timing with its pairing and caveat, and no fuzz-run count", () => {
+    const flat = top.replace(/\s+/g, " ");
+    expect(flat).toMatch(/0\.903 to 0\.833/);
+    expect(flat).toMatch(/spec D43/);
+    for (let i = flat.indexOf("1.3 minutes"); i >= 0; i = flat.indexOf("1.3 minutes", i + 1)) {
+      const near = flat.slice(Math.max(0, i - 200), i + 500);
+      expect(near, "C9 with E vs A").toMatch(/\+152 stuck-minutes/);
+      expect(near, "C9 with the schedule caveat").toMatch(/simulated depositors' own/);
+      expect(near, "C9 with the 99% share").toMatch(/85% of crunches/);
+    }
+    expect(readme).not.toMatch(/32,768/);
+    // The ensemble's row quotes the holdout and bank-clean only (spec §11 "The negative result").
+    const row = readme.split("\n").find((l) => l.startsWith("| Does the ensemble?"));
+    expect(row).toBeDefined();
+    expect(row).not.toMatch(/bank-causal/);
   });
 
   it("flags the opening paragraph's unlisted 4.8 h when the numbers check is on (the D9 link is not a label)", () => {
@@ -545,9 +725,17 @@ describe("README", () => {
 describe("docs/video.md, docs/gate.md, docs/upstream-d9-note.md", () => {
   const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
 
-  it("lint clean, numbers included", () => {
-    expect(lintFiles(ROOT, ["docs/gate.md", "docs/upstream-d9-note.md"], { numbersPath: "does/not/exist.json" }).findings).toEqual([]);
-    expect(lintText(read("docs/video.md"), "docs/video.md", { numbers: knownNumbers(), checkNumbers: true })).toEqual([]);
+  it("lint clean, numbers included (the real prereg_numbers.json, as the CI step reads it)", () => {
+    knownNumbers();
+    expect(lintFiles(ROOT, ["docs/video.md", "docs/gate.md", "docs/upstream-d9-note.md"]).findings).toEqual([]);
+  });
+
+  it("quote no fuzz-run count, and the upstream note gives the float twin's result with its sets", () => {
+    for (const f of ["docs/video.md", "docs/upstream-d9-note.md", "docs/gate.md"]) expect(read(f), f).not.toMatch(/32,768/);
+    const note = read("docs/upstream-d9-note.md").replace(/\s+/g, " ");
+    expect(note).toContain(
+      "In our float simulation (S0.1c), our learner is not distinguishable from a well-tuned conformal rule on the July holdout and bank-clean.",
+    );
   });
 
   it("the video is three beats in 2:50 with no internal names", () => {

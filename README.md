@@ -42,20 +42,26 @@ make test              # the Solidity and TypeScript suites (after git submodule
 - **Closing the gap (no AI needed; only while the gate is open).** Foresight watches those withdrawals with a
   self-influence guard (the vault's own moves are filtered out, which is the loop D9 avoids) and pokes the team's own
   scheduler, unmodified. The gate is a coverage check: the forecast may act only while its recent coverage sits in a
-  band around 90% ([`docs/gate.md`](docs/gate.md)). In the v1.2 design a closed gate never pokes, and the vault then
-  runs exactly as the team designed it.
-- **What the simulations showed for depositors** (Twin: S0.1c, S0.1d; a rough sketch on data every study had seen; the
-  bank sets are defined under the results table):
+  band around 90% ([`docs/gate.md`](docs/gate.md)). In the v1.2 design a closed gate never pokes, and once the last
+  forecast's wind-down has expired at its short time-to-live, the vault runs exactly as the team designed it.
+- **What the simulations showed for depositors** (Twin: S0.1c, S0.1d, S0.1e; a rough sketch on data every study had
+  seen; the bank sets and terms are defined under the results table):
   - Poking the team's rebalancing strategy (Equalize, which moves liquidity from markets below the vault's target
     utilization to markets above it) on supply runs, with no withdrawable floor, did not reduce stuck time: +199
-    stuck-minutes (95% CI −76 to +501), bank-clean 1× (S0.1c). Equalize moves the vault's liquidity into the market
-    being drained.
+    stuck-minutes (95% CI −76 to +501; 3 of the 8 episodes that differed favoured the poke), bank-clean 1× (S0.1c).
+    Equalize moves the vault's liquidity into the market being drained.
+  - How soon the vault runs (no AI; S0.1e §10, §11): in our simulation, Foresight's trigger ran the team's vault about
+    a minute after a market's utilization crossed 95% (median 1.3 minutes, against 61 with the team's shipped config,
+    a figure set by the simulated depositors' own withdrawals); in 85% of crunches the first run still came after the
+    market reached 99%, and reacting sooner did not reduce stuck time (+152 stuck-minutes, 3 of the 8 episodes that
+    differed favoured the poke, p = 0.73). The trigger acts after the move; it is no forecast and no protection.
   - A static withdrawable floor that can also pull liquidity back from other markets had the least stuck time: 47
     against the team bot's 331 stuck-minutes at 1× (paired difference −284, 95% CI −560 to −53) and 625 against 1,000
-    at 5× withdrawals (−375, CI −724 to −64), holding 1.0 and 0.8 pp more idle (S0.1c). Stuck time sits in only 2–22
-    of 398 tapes (at 1×: 2 for the floor, 7 for the bot), so these intervals are wide, and at 1× an exact sign test
-    over the episodes that differed is not significant (red-team analysis, to be reproduced in `research/v12`). Our
-    pre-declared rule allows 0.5 pp of extra idle, so by that rule the floor is not a win over the bot.
+    at 5× withdrawals (−375, CI −724 to −64; less than the bot in 9 of the 10 episodes that differed, exact sign test
+    p = 0.021), holding 1.0 and 0.8 pp more idle (S0.1c). Stuck time sits in only 2–22 of 398 tapes (at 1×: 2 for
+    the floor, 7 for the bot), so these intervals are wide, and at 1× an exact sign test over the episodes that
+    differed is not significant (6 of 7, p = 0.125; S0.1e §10). Our pre-declared rule allows 0.5 pp of extra idle, so
+    by that rule the floor is not a win over the bot.
   - Sizing that floor by our forecast, by the tuned rule's forecast or by current utilization showed no benefit over a
     static floor of the same idle (S0.1d).
 - **The AI** (the v1.2 design; its numbers are Twin, S0.1c). Five learners train or adapt inside `react()`: three
@@ -90,7 +96,7 @@ study had seen).
 | On-chain replay | The Mini: KelpDAO, 2026-04-18 17:35–20:16 UTC, vault A (the team's bot) against vault B (Foresight) | Base Sepolia side deployed; run pending | [`reports/deployments/mini-base.json`](reports/deployments/mini-base.json), [Addresses](#addresses) |
 | On-chain test | S0.2: a reactive contract, inside its own `react()`, pokes the team's unmodified scheduler (RR); the RR's callback reaches the team's allocator on Base Sepolia | 5 of 5 poked loops closed so far (pass mark: 10 of 10); ping to callback 1–2 s; the allocator answered "nothing to do" or "cooling down" (`NoOp`, `Cooldown`), so no funds moved (S0.2) | `npx tsx ops/loops.ts`; loop 1 below |
 | Foundry | The full loop: forecast → store → ack → poke of the team's scheduler → team allocator → `RebalanceProcessed` | Passed on the v1.1 build (Phase 1, 2026-12-02); v1.2 in build | `forge test --match-path 'test/e2e/*'`, [`reports/phase1.md`](reports/phase1.md) |
-| Foundry | Per run, the vault is at least as liquid as the team's bot would have left it from the same state | 32,768 fuzz runs through the team's real `_shape` and `execute`, up to 12 wei of rounding | [`docs/vault.md`](docs/vault.md) §2.3 |
+| Foundry | Per run, the vault is at least as liquid as the team's bot would have left it from the same state | A fuzz property through the team's real `_shape` and `execute`, within the test's rounding allowance (`ROUNDING = 12` wei); it runs at the repo's default fuzz depth in `make test`, and no deeper run is recorded | [`docs/vault.md`](docs/vault.md) §2.3, `test/vault/ForesightDominance.t.sol` |
 | Foundry | The team's contracts run unmodified | Bytecode equals the pinned submodule's own build (immutables masked); on-chain diff pending | `test/integration/TeamBytecode.t.sol` |
 | Twin | The research results below | Done; every number carries its study | [S0.1c](docs/research/S0.1c-ensemble-report.md), [S0.1d](docs/research/S0.1d-floor-report.md), [S0.1e](docs/research/S0.1e-v12-tooling.md) |
 
@@ -106,19 +112,22 @@ S0.2 loop 1 (all five are printed by `npx tsx ops/loops.ts`):
 ## What we found (Twin)
 
 Loss ratios compare quantile losses; a ratio below one favours the first predictor, and a 95% CI that includes one is
-a tie. Every row names its study; all are float, on data an earlier study had seen.
+a tie. Every row names its study; all are float, on data an earlier study had seen, except the fixed-point row, which
+recomputes the chain's arithmetic in Python.
 
 | Question | Answer | Numbers (95% CI) | Study |
 |---|---|---|---|
 | Does the network alone do better than a well-tuned conformal rule? | No: every CI includes 1 | July holdout 0.969 [0.930, 1.009], bank-clean 1.005 [0.993, 1.015], bank-causal 0.978 [0.951, 1.005] | S0.1c §3 |
-| Does the ensemble? | Not distinguishable from the tuned rule on the July holdout and bank-clean | July holdout 0.985 [0.968, 1.004]; bank-clean 1.005 [0.998, 1.012] (week blocks [0.990, 1.016]); bank-causal 0.976 [0.960, 0.990] is a single favourable set, not a verdict | S0.1c §3, S0.1e §2 |
+| Does the ensemble? | Not distinguishable from the tuned rule on the July holdout and bank-clean | July holdout 0.985 [0.968, 1.004]; bank-clean 1.005 [0.998, 1.012] (week blocks [0.990, 1.016]) | S0.1c §3, S0.1e §2 |
 | Does learning online help? | Against its own frozen copy, yes. The frozen copy is worse than the tuned rule, so online learning brings the ensemble back to the rule's level; it does not add skill over it | ensemble / frozen copy 0.943 [0.934, 0.950] on bank-clean (5.7% lower loss; week blocks [0.931, 0.953]); the network alone 0.797 | S0.1c §4, S0.1e §2 |
 | Is the published forecast calibrated? | Yes, as every predictor with a conformal correction is: it is the license to act, not evidence of skill, and the license mostly tracks the market regime | coverage 0.903–0.905 on every out-of-sample set (target 0.90); the tuned rule's gate agrees with ours 84–90% of the time | S0.1c §5, S0.1e §5 |
 | Does the Hedge move weight between learners? | No: at the July-tuned rate it is an equal average | network weight mean 0.201–0.207 (equal share 0.20); a faster Hedge (β = 30) went winner-take-all and was worse on July (1.015 against 0.968 × the tuned rule) | S0.1c §1, §3, §6 |
 | How much does the network move the published forecast? | Little, against a 2 pp threshold for acting | median 7.5 bp (p95 49, max 418) on bank-clean; on KelpDAO 0.5 bp because half its market-ticks are clamped at 100% (16 bp without them, post hoc); run plans changed 14 of 3,206 (bank) and 0 of 26 (KelpDAO), material publishes flipped 643 of 2,248 and 5 of 22 (declared definition) | S0.1e §3, §4 |
-| Is the gate open when crunches start? | Less often than otherwise: it is a revocable license, not a warning | open at 41.5% of 398 bank-crunch onsets, against 63% over the same episodes; on KelpDAO, in the float twin, open 19:26–20:22 UTC with July's coverage window carried (disclosed) and 19:18–20:15 from a fresh board; the on-chain replay check has not run | S0.1e §5 |
-| Does reacting to supply runs alone protect depositors? | No | +199 stuck-minutes [−76, +501], bank-clean 1× | S0.1c §8 |
-| Does a withdrawable floor? | It had the least stuck time, at an idle cost; not a win by our pre-declared rule; the intervals are wide | floor minus bot: −284 [−560, −53] stuck-minutes at 1× (47 against 331, +1.0 pp idle) and −375 [−724, −64] at 5× (625 against 1,000, +0.8 pp idle); stuck time in only 2–22 of 398 tapes; at 1× a sign test over the differing episodes is not significant (red-team analysis) | S0.1c §8 |
+| Is the gate open when crunches start? | Less often than otherwise: it is a revocable license, not a warning | open at 41.5% of 398 bank-crunch onsets, against 63% over the same episodes; on KelpDAO, in the float twin, open 19:26–20:22 UTC with July's coverage window carried (disclosed) and 19:18–20:15 when the gate starts with no carried history; the replay check of the fixed-point gate in Foundry (`make reproduce`) has not run | S0.1e §5 |
+| Does the chain's fixed-point arithmetic reproduce the float twin? | No. Our first fixed-point check of the ensemble missed its tolerances. Clamping every learner's forecast at 100% made the published forecast sit just under markets locked at 100%. We changed that clamp after seeing this (spec D43, lane headroom; disclosed), and the fix is being checked | the ensemble's coverage on the KelpDAO replay fell from 0.903 to 0.833 in our Python recomputation of the chain's arithmetic | S0.1e §9 (chain-semantics twin, spec D24, seen data, descriptive) |
+| Does reacting to supply runs alone protect depositors? | No | +199 stuck-minutes [−76, +501], bank-clean 1×; 3 of the 8 episodes that differed favoured the poke | S0.1c §8, S0.1e §10 |
+| How soon does our trigger run the vault after a crunch starts? (no AI) | About a minute after a market's utilization crosses 95%, usually after it has reached 99%; reacting sooner did not reduce stuck time. The trigger acts after the move; it is no forecast and no protection | median 1.3 minutes to the first run, against 61 with the team's shipped config (a figure set by the simulated depositors' own two-hourly withdrawals); in 85% of crunches the first run still came after the market reached 99%; +152 stuck-minutes against the unpoked bot, 3 of the 8 episodes that differed favoured the poke, p = 0.73 | S0.1e §10, §11 |
+| Does a withdrawable floor? | It had the least stuck time, at an idle cost; not a win by our pre-declared rule; the intervals are wide | floor minus bot: −284 [−560, −53] stuck-minutes at 1× (47 against 331, +1.0 pp idle) and −375 [−724, −64] at 5× (625 against 1,000, +0.8 pp idle); stuck time in only 2–22 of 398 tapes; at 1× an exact sign test over the differing episodes is not significant (6 of 7, p = 0.125); the same floor without pull-back had 152 stuck-minutes at 1×. At 5× the pull-back's difference (−384, 8 of 8 differing episodes, p = 0.008) compares two static floors on seen data; it is not a forecasting result | S0.1c §8, S0.1e §10 |
 | Does sizing that floor by a forecast help? | No benefit shown over a static floor of the same idle; the test had little power at 1× | with the configuration held fixed (post hoc), current utilization gave the same stuck-minutes as either forecast with 0.12–0.36 pp less idle | S0.1d |
 | Does the forecast give warning? | No | horizon 8 ticks of 80 s (10.7 min); 633 of 701 bank crunches go from below 95% to at least 99% utilization faster than one 12-minute gap | S0.1c §9 (H = 8), S0.1 (crunch speeds) |
 
@@ -126,6 +135,13 @@ The bank: bank-v0, 702 mined stress episodes from Ethereum Morpho and Aave WETH 
 that do not overlap the July tuning data (398 calendar clusters; overlap-free, not causal); **bank-causal** keeps the
 195 that start after it (135 clusters). Each study pre-declared its variants and verdict rules before loading its test
 sets, but every set here had been seen by an earlier study; the clean test is the forward mainnet record.
+
+Terms used above, as the studies (S0.1c, S0.1e) use them. **The July holdout**: July 2025 data kept out of tuning.
+**A tape**: one replayed stress episode. **Stuck-minutes**: minutes that depositors' exit requests waited unserved,
+summed over requests and episodes. **1× and 5×**: the simulated depositors' withdrawals as replayed, and scaled five
+times. **A material publish**: a forecast that moved by at least 2 percentage points since the last publish, or a
+change of the gate; only these can lead to a poke. **Market-ticks**: one market at one 80-second tick. **The bank
+simulation (bank twin)**: the research simulation run over the bank's episodes.
 
 ## Read the AI in two minutes
 
@@ -139,7 +155,8 @@ sets, but every set here had been seen by an earlier study; the clean test is th
   as liquid as the team's bot would have left it from the same state ([`docs/vault.md`](docs/vault.md) §2.2, §2.3).
 - The studies: [S0.1c](docs/research/S0.1c-ensemble-report.md) (the ensemble),
   [S0.1d](docs/research/S0.1d-floor-report.md) (the forecast-sized floor), both negative where it matters, and
-  [S0.1e](docs/research/S0.1e-v12-tooling.md) (the network's measured effect, the gate at crunch onsets).
+  [S0.1e](docs/research/S0.1e-v12-tooling.md) (the network's measured effect, the gate at crunch onsets, the
+  fixed-point check, the vault sketch with our trigger, and how soon the vault runs).
 
 <!-- claims-lint:top-end -->
 
@@ -165,9 +182,10 @@ note proposes a minimal "poker" role so that no ownership transfer is needed.
 **Worst case.** Per run, the vault is at least as liquid as the team's bot would have left it from the same state. A
 poke can make the team's strategy run sooner than its own schedule would, at most once per its minimum gap and only
 while the gate is open; our arm E shows that sooner runs of plain Equalize can hurt; B and D apply a 15% floor on those
-runs. A closed gate never pokes. A wrong forecast can also make TRIM withhold the bot's allocations, which costs yield;
-the exposure ends at the forecast's TTL or at revocation. Details: [`docs/architecture.md`](docs/architecture.md) §6
-and [`docs/vault.md`](docs/vault.md) §2.3.
+runs. A closed gate never pokes. The per-run guarantee compares with the bot's run from the same state, not with the
+bot's own schedule; D41's property test has not been run, so no bound beyond the per-run guarantee is claimed. A wrong
+forecast can also make TRIM withhold the bot's allocations, which costs yield; the exposure ends at the forecast's TTL
+or at revocation. Details: [`docs/architecture.md`](docs/architecture.md) §6 and [`docs/vault.md`](docs/vault.md) §3.
 
 ## How it fits together (design; the status table above says what is deployed)
 
@@ -247,13 +265,15 @@ canonical Morpho and Vault V2 factories, the tape markets) are in [`docs/operati
 ## Limits
 
 - **Externality.** Foresight does not create liquidity: TRIM withholds supply from crunching markets and PREPOSITION
-  takes capped liquidity, so part of a protected vault's exits is paid by other lenders. Floors that rise with
+  takes capped liquidity, so part of a Foresight vault's exits is paid by other lenders. Floors that rise with
   utilization hold back more than a static floor of equal idle (S0.1d). The meter reports the exogenous shortfall per
   arm.
 - **No edge against the tuned rule** (above). The forward mainnet record and new bank episodes are the only clean test.
 - **No lead time.** Most bank crunches are faster than one scheduler gap (above, S0.1); the forecast only sizes what a
   run holds back.
-- **The research numbers are float.** The chain mixes in fixed point; a parity rerun is reported, never re-tuned.
+- **The research numbers are float.** Our first fixed-point check of the ensemble missed its tolerances (the
+  fixed-point row of "What we found"); a fix (spec D43, lane headroom) is being checked, and no parameter was
+  re-tuned.
 - **The team's RR often runs on its own triggers first,** so many pokes are skipped by design: Foresight never
   overrides the RR's schedule.
 - **The lab is a replay.** Carve-out seeding, the run-demand rule, the interest true-up and the depositor stand-in are
@@ -265,7 +285,7 @@ canonical Morpho and Vault V2 factories, the tape markets) are in [`docs/operati
 
 | Bot / team port | Foresight | Why |
 |---|---|---|
-| Acts on current utilization | Sizes what a run holds back by a forecast q90, gated by on-chain calibration | Exits fail when markets lock, after the fact |
+| Acts on current utilization | Sizes what a run holds back by a forecast q90, gated by on-chain calibration | Sizes what a run holds back; the studies found no lead time and no gain over current utilization (S0.1c, S0.1d) |
 | Never reacts to other lenders' Supply/Withdraw (D9); reacts to the vault's own flows and borrower-side events if watching is on | FR watches the *mainnet* Supply/Withdraw stream with a self-influence guard and pokes RR on a material forecast change while its gate is open | A supply run otherwise reaches the scheduler only through the vault's own flows or the heartbeat |
 | Equalize may move the vault's liquidity into hot markets | TRIM cuts the bot's allocations outside the liquidity market until the forecast withdrawable reaches the floor; it acts only when there is a shortfall | Withdrawals come only from idle + the liquidity market |
 | — | Everything else is the team's: snapshot, `_shape`, cooldown, maxMove, reserve, headroom, execution, retries | Zero lines changed |

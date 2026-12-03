@@ -1,6 +1,7 @@
 # Claims lint (spec v1.2 §11, build plan P7·R1): the judge-facing text may not say what the evidence does not show.
 # Runs the lint's unit tests, then the lint over README.md, docs/video.md, docs/gate.md, docs/upstream-d9-note.md,
-# docs/design/v1.2-pitch.md and app/**. No submodules, keys or RPC are needed.
+# docs/design/v1.2-pitch.md, docs/PREREG.v1.2.draft.md (docs/PREREG.v1.2.md after F1) and app/**. No submodules, keys
+# or RPC are needed.
 name: claims-lint
 
 on:

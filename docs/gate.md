@@ -1,8 +1,9 @@
 # The gate, in plain words
 
-**Status, 2026-12-03:** the v1.2 design (spec v1.2 §4). The v1.2 reactive contract is not deployed. Every number below
-is from the float research twin on data that earlier studies had already seen, and carries its study label (S0.1c,
-S0.1e). This page replaces the pitch's `ReferenceGate`; the normative text is
+**Status, 2026-12-03:** the v1.2 design (spec v1.2 §4). The v1.2 reactive contract is not deployed. The research
+results below are from the float research twin on data that earlier studies had already seen, and carry their study
+label (S0.1c, S0.1e); the thresholds are spec §4.4's values, and one coverage sequence is red-team analysis (spec
+§4.5), marked where it appears. This page replaces the pitch's `ReferenceGate`; the normative text is
 [`docs/spec-v1.2.md`](spec-v1.2.md) §4.1–§4.5, and the Solidity is `evaluateV12` and `closeBlockV12` in
 [`src/reactive/lib/ForesightScore.sol`](../src/reactive/lib/ForesightScore.sol) (in build).
 
@@ -80,8 +81,8 @@ The ratio of the published forecast's loss to the tuned rule's is reported there
   onset 41.5% of the time (week-block CI 35.9% to 47.4%) and 40.9% in the hour before, against 63.0% over the same
   episodes; the tuned rule's gate 47.5%. 26% of onsets fell while coverage was above 0.94, which keeps a closed gate
   shut (S0.1e §5). On KelpDAO it opens because coverage falls from calm over-coverage into the band as the forecaster
-  starts to miss (window coverage 0.957, 0.912, 0.863, 0.814 over the onset), and it closes as misses pile up. The
-  thresholds were set knowing KelpDAO's timeline.
+  starts to miss (window coverage 0.957, 0.912, 0.863, 0.814 over the onset; spec §4.5, red-team analysis), and it
+  closes as misses pile up. The thresholds were set knowing KelpDAO's timeline.
 - **It buys no lead time.** H = 8 ticks (10.7 minutes) is shorter than the team's 12-minute minimum gap, so at most one
   run follows a forecast, and only if the team's scheduler has not just run; 633 of 701 bank crunches go from below
   95% to at least 99% utilization inside one gap (S0.1). The forecast's only role in a run is how much the run holds
@@ -98,9 +99,12 @@ Times are UTC on 2026-04-18. Aave's WETH market reached 99% at 19:45:23; two Mor
 | The ensemble, fresh board | 19:18–20:15 | yes | 0.24 |
 
 These intervals describe the replay; they are not a claim. Across 398 bank crunches the same gate was open at the
-onset 41.5% of the time, less than on ordinary ticks (63%). Once `make reproduce` runs the v1.2 bytecode, R-GATE checks
-that the fixed-point gate reproduces these intervals on the same tape (spec §5.4); if it does not, nothing is tuned and
-the result is reported.
+onset 41.5% of the time, less than on ordinary ticks (63%). "Fresh board" means the gate starts with no carried
+history. Our Python recomputation of the chain's arithmetic as first specified (S0.1e §9: chain-semantics twin, spec
+D24, seen data, descriptive) kept the crunch window: the ensemble's gate is open at all three moments and the same
+through tick 375, and differs after it. That check missed its other tolerances, and a fix (spec D43, lane headroom)
+is being checked. Once `make reproduce` runs the v1.2 bytecode, R-GATE checks that the fixed-point gate reproduces
+these intervals on the same tape (spec §5.4); if it does not, nothing is tuned and the result is reported.
 
 ## Thresholds (`TierParams` v1.2, identical for every instance; spec §4.4)
 

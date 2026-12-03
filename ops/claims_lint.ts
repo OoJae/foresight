@@ -1,16 +1,23 @@
 // Claims lint: spec v1.2 section 11 ("Claims policy") applied to the judge-facing text (build plan section 2, P7).
 //
-// Checks, over README.md, docs/video.md, docs/gate.md, docs/upstream-d9-note.md, docs/design/v1.2-pitch.md and app/**:
+// Checks, over README.md, docs/video.md, docs/gate.md, docs/upstream-d9-note.md, docs/design/v1.2-pitch.md,
+// docs/PREREG.v1.2.draft.md (docs/PREREG.v1.2.md after F1; spec section 11 binds PREREG prose) and app/**:
 //
 //   1. Phrases. Every quoted phrase of spec section 11 "Must not be said" fails, and so does every phrase the "May be
 //      said" table quotes after "Never" ("beats the bot", "never less liquid than the bot", ...). Matching is
 //      case-insensitive and survives line wraps, blockquotes, emphasis (`*`, `_`), inline code, inline HTML (`<em>`,
-//      `<br>`), Markdown links (`[the rule](x.md)`), HTML entities (`&nbsp;`, `&#98;`), no-break and other Unicode
-//      spaces, zero-width characters, soft hyphens and dashes; a banned phrase written without spaces also fails.
-//      Section 11 bans each item "in any form", so the word-stem forms of items 1, 2, 5-10 and 12 fail too
-//      ("outperformed", "beat the tuned rule", "reweighted", "anticipated", "solved D9", "independently audited"),
-//      unless a negation or "whether"/"if" stands just before them ("does not beat the tuned rule" passes). The
-//      exact quoted phrases never get that exemption. Spec-given exceptions:
+//      `<br>`, a tag inside a word, a line holding only `<br>`), HTML comments (one line or several), Markdown links
+//      and their titles, image alt text, table cell borders, HTML entities (`&nbsp;`, `&#98;`), no-break and other
+//      Unicode spaces, zero-width characters, soft hyphens, dashes, full-width and combining characters (NFKD) and
+//      Cyrillic or Greek look-alike letters; a banned phrase written without spaces also fails.
+//      Section 11 bans each item "in any form", so the word-stem forms of items 1, 2, 5-10, 12 and 13 fail too
+//      ("outperformed", "beat the tuned rule", "is beaten by the ensemble", "reweighted", "anticipated", "fixed D9",
+//      "independently audited", "sees the supply runs"), unless a negation governs the verb directly: "not", "never",
+//      "n't", "cannot", "no", "no longer", "neither", "nor" or "without" just before it, with at most one auxiliary or
+//      "to" between ("does not beat the tuned rule", "has never been beaten", "gives no early warning" pass), or the
+//      sentence asks "whether" within three words before it. "Not only", "not just", "no wonder", "without
+//      exception/fail/doubt", "never fails/stops to" and "cannot deny" are not negations. The exact quoted phrases
+//      never get that exemption. Spec-given exceptions:
 //        - a match whose text holds the upper-case tier name CALIBRATED or EARNED is exempt;
 //        - "probation" passes only in a sentence that gives the measured weight (item 2);
 //        - the older-configuration numbers of item 14 pass only with an older-configuration label (S0.1, S0.1b, v1,
@@ -22,16 +29,23 @@
 //      carry a study label (S0.1, S0.1b-e, S0.2, S0.3, v1, v1.1, v2, or a [C …], [FL], [S01] source tag). A table row
 //      is labelled by its own cells or its table's header row, never by a heading; other blocks by themselves or a
 //      heading above them. A label must be visible text: URLs, link targets, inline code, hex strings and product
-//      names such as "morpho-vault-v2" or "Vault V2" are not labels. A shown number matches a listed one when it is
-//      equal (sign kept), or equal to it rounded to the shown decimals if the shown number has at least two
-//      significant digits; ×100 is tried only when the shown number is followed by % or pp. Dates, clock times,
+//      names such as "morpho-vault-v2" or "Vault V2" are not labels. A number glued to its unit is still a number
+//      ("12x", "50bp", "2.5pp", "10k", "4.8h", "$50"; k, M, bn and B multiply). A shown number matches a listed one
+//      when it is equal (sign kept), or equal to it rounded to the shown decimals if the shown number has at least two
+//      significant digits. A whole number or a percentage matches only a number written in an entry's `text` (as
+//      quoted), not a raw `value`, except that ×100 is tried for a percentage or pp with three or more significant
+//      digits and ×10,000 for bp; a ratio ("12x", "5×") matches only a number listed as a ratio. Dates, clock times,
 //      hashes, addresses, inline code, code blocks and the "95% CI" convention are not numbers. Red-team numbers
-//      ([RT2 …]) are not a label: they count only once P6 has reproduced them into the file.
+//      ([RT2 …]) are not a label: they count only once P6 has reproduced them into the file (entries marked "not yet
+//      reproduced", or sourced to an [RT2 …] tag, count only with `matches: true`). Limit: matching is by value, not
+//      by unit or meaning, so "12 wei" passes because the 12-minute gap is listed, and "3 times better" passes because
+//      some listed number is 3; the unit and the meaning are the writer's and the reviewer's job.
 //
 // Skipping: lines between `<!-- claims-lint:off -->` and `<!-- claims-lint:on -->` are skipped. In Markdown and HTML
-// only that exact form counts, alone on its line and outside fenced code; in code under app/ `// claims-lint:off` and
-// `/* claims-lint:off */` work too. A malformed marker (`<!-- claims-lint:off` with no `-->`, `// claims-lint:off` in
-// Markdown), an unterminated or stray marker, and any off block above the README's top-end line are findings.
+// only that exact form counts, alone on its line, indented by at most three spaces and outside fenced code; in code
+// under app/ `// claims-lint:off` and `/* claims-lint:off */` work too. A malformed marker (`<!-- claims-lint:off` with
+// no `-->`, `// claims-lint:off` in Markdown, a marker indented four spaces, which renders as code), an unterminated or
+// stray marker, and any off block above the README's top-end line are findings.
 //
 // Usage:
 //   npx tsx ops/claims_lint.ts [--root DIR] [--r12-closed] [--numbers FILE] [FILE ...]
@@ -49,7 +63,13 @@ export const TARGETS = [
   "docs/gate.md",
   "docs/upstream-d9-note.md",
   "docs/design/v1.2-pitch.md",
+  // Spec section 11 binds PREREG prose (build plan Pass 3). After F1 the draft is renamed docs/PREREG.v1.2.md; a
+  // missing target is listed and skipped, so both names are here.
+  "docs/PREREG.v1.2.draft.md",
+  "docs/PREREG.v1.2.md",
 ] as const;
+/** The PREREG's two names (draft, and after F1). */
+export const PREREG_TARGETS = ["docs/PREREG.v1.2.draft.md", "docs/PREREG.v1.2.md"] as const;
 export const APP_DIR = "app";
 /** Files whose numbers are checked against prereg_numbers.json (README only up to TOP_END). */
 export const NUMBER_SCOPE = new Set(["README.md", "docs/video.md"]);
@@ -71,6 +91,8 @@ export type Kind = "markdown" | "html" | "code";
 export interface KnownNumber {
   value: number;
   display: boolean;
+  /** Quoted as a ratio ("5×"). */
+  ratio?: boolean;
 }
 
 export interface LintOptions {
@@ -112,10 +134,10 @@ export interface PhraseRule {
 
 /**
  * Between two words: spaces and tabs, a line wrap (not a blank line, so no match spans paragraphs or a skipped block),
- * blockquote markers, emphasis, code ticks, a backslash line break, dashes and hyphens, no-break and other Unicode
- * spaces, zero-width characters and soft hyphens.
+ * blockquote markers, emphasis, code ticks, a backslash line break, table cell borders, dashes and hyphens, no-break
+ * and other Unicode spaces, zero-width characters and soft hyphens.
  */
-const SEP_CHAR = String.raw`[ \t>*_\x60~\\\u00a0\u00ad\u1680\u2000-\u2015\u2028\u2029\u202f\u205f\u2060\u2212\u3000\ufeff-]`;
+const SEP_CHAR = String.raw`[ \t>*_\x60~\\|\u00a0\u00ad\u1680\u2000-\u2015\u2028\u2029\u202f\u205f\u2060\u2212\u3000\ufeff-]`;
 const SEP = String.raw`(?:${SEP_CHAR}|\r?\n(?![ \t>]*\r?\n))`;
 const S = `${SEP}+`; // at least one separator
 const Z = `${SEP}*`; // any, including none
@@ -140,6 +162,7 @@ export function phraseRe(phrase: string): RegExp {
   });
   const first = phrase.trim()[0] ?? "";
   const last = phrase.trim().slice(-1);
+  if (/\.\d+$/.test(words[words.length - 1] ?? "")) body += "0*"; // 1.254 also as 1.2540
   if (/[\p{L}\p{N}]/u.test(first)) body = (/\d/.test(first) ? String.raw`(?<![\p{L}\p{N}.])` : L0) + body;
   if (/[\p{L}\p{N}]/u.test(last)) body += /\d/.test(last) ? String.raw`(?![\p{L}\p{N}]|[.,]\d)` : L1;
   return new RegExp(body, "giu");
@@ -167,7 +190,22 @@ export const RULES: PhraseRule[] = [
   rule(1, "beats the tuned rule"),
   rule(1, "beats the rule"),
   rule(1, "outperforms"),
-  stem(1, "beats the rule", String.raw`beat(?:s|ing|en)?~(?:the|a|any|our|their)~(?:(?:well~?tuned|tuned|conformal|simple|best)~){0,3}rules?`),
+  stem(
+    1,
+    "beats the rule",
+    String.raw`beat(?:s|ing|en)?~(?:(?:the|a|any|our|their|every|each|both|all)~)?(?:(?:well~?tuned|tuned|conformal|simple|best|single)~){0,3}(?:rules?|baselines?|benchmarks?)`,
+  ),
+  stem(1, "beats the rule", String.raw`beat(?:s|ing|en)?~(?:(?:the|a|any|our|their)~)?(?:(?:well~?tuned|tuned)~)?CP(?:[1-3g]|\*)?`),
+  stem(
+    1,
+    "beats the rule",
+    String.raw`beaten~by~(?:(?:the|our|a|an|its)~)?(?:ensemble|network|learners?|models?|AI|Foresight|forecasts?|forecasters?)`,
+  ),
+  stem(
+    1,
+    "beats the rule",
+    String.raw`(?:rules?|baselines?|CP(?:[1-3g]|\*)?)~(?:is|was|are|were|gets?|got|has~been|have~been|can~be|could~be)~beaten`,
+  ),
   stem(1, "outperforms", String.raw`out~?perform\w*`),
   // 2. The Hedge reweights, promotes or decides; the network earns weight; a fixed share; probation; a regret bound.
   rule(2, "reweights"),
@@ -184,6 +222,12 @@ export const RULES: PhraseRule[] = [
   rule(2, "Hedge regret"),
   stem(2, "reweights", String.raw`re~?weight(?:s|ed|ing)?`),
   stem(2, "promotes", String.raw`promot(?:e|ed|ing|ion|ions)`),
+  stem(2, "selects", String.raw`(?:Hedge|ensemble)~(?:(?:then|now|always|simply|just|thus)~)?select(?:s|ed|ing)?`),
+  stem(
+    2,
+    "selects",
+    String.raw`select(?:s|ed|ing)?~(?:(?:the|a|one|which)~)?(?:(?:best|winning|right)~)?(?:learners?|experts?|forecasters?|predictors?|models?)`,
+  ),
   stem(2, "decides who", String.raw`decid(?:e|es|ed|ing)~who(?:se)?`),
   stem(2, "earns weight", String.raw`earn(?:s|ed|ing|t)?~(?:(?:its|their|the|a|more|some|back)~)?(?:weights?|votes?)`),
   stem(2, "earn it back", String.raw`earn(?:s|ed|ing|t)?~(?:it|them|weight)~back`),
@@ -192,8 +236,12 @@ export const RULES: PhraseRule[] = [
   stem(5, "recomputed locally", String.raw`re~?comput\w*~locally`, "r12-open", false),
   // 6-7.
   rule(6, "Solves D9"),
-  stem(6, "Solves D9", String.raw`solv(?:e|es|ed|ing)~(?:(?:the|a)~)?D9`),
-  stem(6, "Solves D9", String.raw`D9(?:~(?:gap|problem))?~(?:is|was|gets|got|has~been|is~now)~solved`),
+  stem(6, "Solves D9", String.raw`(?:solv(?:e|es|ed|ing)|resolv(?:e|es|ed|ing)|fix(?:es|ed|ing)?)~(?:(?:the|a)~)?D9`),
+  stem(
+    6,
+    "Solves D9",
+    String.raw`D9(?:~(?:gap|problem|blind~spot))?(?:~?[,:])?~(?:(?:is|was|gets|got|has~been|is~now|now)~)?(?:solved|fixed|resolved)`,
+  ),
   rule(7, "Independent audit"),
   stem(7, "Independent audit", String.raw`independent(?:ly)?~audit\w*`),
   // 8. Earlier warning; anticipation.
@@ -202,7 +250,17 @@ export const RULES: PhraseRule[] = [
   rule(8, "ahead of the crunch"),
   stem(8, "Earlier warning", String.raw`earl(?:y|ier)~warnings?`),
   stem(8, "anticipates", String.raw`anticipat(?:e|ed|es|ing|ion|ory)`),
-  stem(8, "ahead of the crunch", String.raw`ahead~of~(?:(?:the|a|each|every)~)?(?:crunch(?:es)?|locks?|runs?|onsets?)`),
+  // The verb before "ahead of" is part of the match, so "does not open ahead of crunches" reads as negated.
+  stem(
+    8,
+    "ahead of the crunch",
+    String.raw`(?:(?:open(?:s|ed|ing)?|act(?:s|ed|ing)?|fires?|fired|pokes?|poked|warns?|warned|triggers?|triggered|is|was|are|were|be|been|gets?|got|comes?|came|moves?|moved)~)?ahead~of~(?:(?:the|a|each|every)~)?(?:crunch(?:es)?|locks?|runs?|onsets?)`,
+  ),
+  stem(
+    8,
+    "ahead of the crunch",
+    String.raw`(?:open(?:s|ed|ing)?|act(?:s|ed|ing)?|fires?|fired|pokes?|poked|warns?|warned|triggers?|triggered)~(?:(?:well|just|minutes|ticks|hours?|long)~)?before~(?:(?:the|a|each|every|any)~)?(?:crunch(?:es)?|locks?|onsets?)`,
+  ),
   // 9. Authority as earned; a first-open tick on its own.
   rule(9, "authority is earned"),
   rule(9, "earned authority"),
@@ -216,11 +274,20 @@ export const RULES: PhraseRule[] = [
   rule(10, "sees supply runs"),
   rule(10, "AI sees"),
   stem(10, "learns to see", String.raw`learn(?:s|ed|ing|t)?~to~see`),
-  stem(10, "AI sees", String.raw`AI~(?:(?:can|could|will)~)?(?:see|sees|saw|seeing|spots?|detects?)`),
+  stem(10, "AI sees", String.raw`AI~(?:(?:is|was|can|could|will|does|did)~)?(?:see|sees|saw|seeing|seen|spots?|spotting|detects?|detecting)`),
+  // A subject that sees ("it sees the supply runs"); the gerund "seeing supply runs is engineering" is not a claim.
+  stem(10, "sees supply runs", String.raw`(?:sees|saw|spots|spotted|detects|detected)~(?:the|a|those|these|other~lenders['’]?)~supply~runs?`),
   // 12-13.
   rule(12, "Worst case is yield drag"),
-  stem(12, "Worst case is yield drag", String.raw`worst~case~(?:(?:is|was|=)~?)?(?:(?:only|just|merely)~)?yield~drag`, "always", false),
+  stem(
+    12,
+    "Worst case is yield drag",
+    String.raw`worst~case(?:~?[:=]~?|~(?:is|was|would~be|will~be)~|~)(?:(?:only|just|merely|some|a|little|mostly)~){0,2}yield~drag`,
+    "always",
+    false,
+  ),
   rule(13, "Pre-registered on chain"),
+  stem(13, "Pre-registered on chain", String.raw`pre~?regist(?:ered|ration|ering)~on~?chain`),
   // 14. Older-configuration numbers without their study label.
   rule(14, "1.131", "unlabelled"),
   rule(14, "1.254", "unlabelled"),
@@ -237,10 +304,29 @@ export const RULES: PhraseRule[] = [
   never("the forecast floors need 1.6–2.9 pp more idle for the same protection"),
   never("never less liquid than the bot"),
   never("≈ 11 bp"),
-  stem(0, "the RR ignores Supply/Withdraw", String.raw`ignor(?:e|es|ed|ing)~(?:(?:other~lenders'?|the)~)?Supply~?/~?Withdraws?`, "always", false),
-  stem(0, "beats the bot", String.raw`beat(?:s|ing|en)?~(?:the|a)~(?:team'?s~)?bot`),
-  stem(0, "the forecast floors need 1.6–2.9 pp more idle for the same protection", String.raw`1\.6~2\.9~?pp`, "always", false),
-  stem(0, "≈ 11 bp", String.raw`(?<![\d.,])11~?bp`, "always", false),
+  stem(
+    0,
+    "the RR ignores Supply/Withdraw",
+    String.raw`ignor(?:e|es|ed|ing)~(?:(?:other~lenders['’]?|the|their|its|all|Morpho)~){0,2}Supply(?:~?[/&,]~?|~(?:and|or)~)Withdraws?`,
+    "always",
+    false,
+  ),
+  stem(0, "beats the bot", String.raw`beat(?:s|ing|en)?~(?:the|a)~(?:team['’]?s~)?bot`),
+  stem(
+    0,
+    "never less liquid than the bot",
+    String.raw`never~(?:[\p{L}'’]+~){0,3}less~liquid~than~(?:(?:the|a)~)?(?:team['’]?s~)?bot`,
+    "always",
+    false,
+  ),
+  stem(
+    0,
+    "the forecast floors need 1.6–2.9 pp more idle for the same protection",
+    String.raw`1\.6~(?:(?:to|and)~)?2\.9~?(?:pp|percentage~points?)`,
+    "always",
+    false,
+  ),
+  stem(0, "≈ 11 bp", String.raw`(?<![\d.,])11~?(?:bps?|basis~points?)`, "always", false),
 ];
 
 /**
@@ -255,9 +341,21 @@ export const REQUIRED_WORDING = [
 
 const TIER_EXEMPT = /\b(?:CALIBRATED|EARNED)\b/; // case-sensitive on purpose
 
-/** Words just before a stem that make it a negation or a question ("does not beat", "whether it can beat"). */
-const NEGATED =
-  /(?:\b(?:not|never|no(?![\s*_]+(?:doubt|question)\b)|cannot|nor|neither|without|whether|if)|n['’]t)(?:[\s*_>]+[\p{L}'’-]+){0,3}[\s*_>]*$/iu;
+/**
+ * A negation that governs the stem's verb directly ("does not beat", "has never been beaten", "doesn't beat", "cannot
+ * beat", "no longer beats", "chose not to anticipate", "gives no early warning"): the negation word, then at most one
+ * auxiliary or "to", then the stem. Matched against the text just before the stem, with emphasis and wraps as spaces.
+ */
+const DIRECT_NEGATION =
+  /(?:\b(?:not|never|cannot|neither|nor|without|no(?:\s+longer)?)|n['’]t)\s+(?:(?:does|do|did|can|could|will|would|shall|should|may|might|must|is|was|are|were|be|been|being|has|have|had|to)\s+)?$/iu;
+/** "Nor does it beat", "neither did the ensemble beat": an inverted negation with its subject. */
+const INVERTED_NEGATION =
+  /\b(?:nor|neither)\s+(?:does|do|did|can|could|will|would|is|was|are|were|has|have|had)\s+(?:it|they|this|that|the\s+[\p{L}-]+)\s+$/iu;
+/** A question: "whether" within three words before the stem ("the test is whether a learner can beat …"). */
+const QUESTION = /\bwhether(?:\s+[\p{L}'’-]+){0,3}\s+$/iu;
+/** Idioms that look like negations and affirm ("not only does it beat", "never fails to beat", "cannot deny"). */
+const AFFIRMING =
+  /\b(?:not\s+(?:only|just|merely|simply|surprisingly)|no\s+(?:wonder|doubt|question)|without\s+(?:exception|fail|doubt|question)|never\s+(?:fail|stop|ceas)\w*|(?:cannot|can['’]?t|can\s+not)\s+deny)\b/iu;
 
 /**
  * A study label: the study or configuration a number comes from. Red-team tags ([RT2 …]) are deliberately absent:
@@ -294,11 +392,99 @@ function blank(s: string): string {
   return s.replace(/[^\n]/g, " ");
 }
 
-/** Tags out (as spaces); script and style kept for the phrase check, dropped for the numbers check. */
+/** Inline HTML elements: they render inside a word or a line, so their tags take no space. */
+const INLINE_TAG =
+  /^(?:a|abbr|b|bdi|bdo|cite|code|data|del|dfn|em|font|i|ins|kbd|mark|q|s|samp|small|span|strong|sub|sup|time|tt|u|var)$/i;
+/** Text a tag shows or announces: alt, title and aria-label attributes. */
+function tagText(tag: string): string {
+  const out: string[] = [];
+  for (const m of tag.matchAll(/\b(?:alt|title|aria-label)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) out.push(m[1] ?? m[2] ?? "");
+  return out.join(" ; ");
+}
+
+/** One tag as text: its alt/title text if any; else nothing for an inline tag and a space for any other. */
+function tagReplacement(tag: string): string {
+  const name = /^<\/?\s*([A-Za-z][\w-]*)/.exec(tag)?.[1] ?? "";
+  const shown = tagText(tag);
+  if (shown) return ` ; ${shown} ; `;
+  return INLINE_TAG.test(name) ? "" : " ";
+}
+
+/** Tags out (alt and title text kept); script and style kept for the phrase check, dropped for the numbers check. */
 function htmlText(text: string, dropCode: boolean): string {
   let t = text.replace(/<!--[\s\S]*?-->/g, (m) => (MARKUP_MARKER.test(m.trim()) ? m : blank(m)));
   if (dropCode) t = t.replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, blank);
-  return t.replace(/<[^>\n]*>/g, blank);
+  return t.replace(/<[^>\n]*>/g, (m) => tagReplacement(m));
+}
+
+/**
+ * Multi-line HTML comments in Markdown (outside fenced code), which render as nothing: their lines become a single
+ * separator character, so a phrase written around the comment still matches and no line moves. A comment that holds a
+ * claims-lint marker is left alone, so a malformed marker is still reported.
+ */
+function blankMultilineComments(text: string): string {
+  const lines = text.split("\n");
+  let fence: string | null = null;
+  let inComment = false;
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
+    const f = FENCE.exec(raw);
+    if (!inComment && fence !== null) {
+      if (f && f[1] === fence) fence = null;
+      continue;
+    }
+    if (!inComment && f) {
+      fence = f[1];
+      continue;
+    }
+    if (inComment) {
+      const end = raw.indexOf("-->");
+      if (end < 0) {
+        lines[i] = "~";
+        continue;
+      }
+      lines[i] = "~" + " ".repeat(end + 2) + raw.slice(end + 3);
+      inComment = false;
+    }
+    // Single-line comments are handled per line (visibleLine); here only one left open at the end of the line.
+    const stripped = lines[i].replace(/<!--.*?-->/g, (m) => " ".repeat(m.length));
+    const open = stripped.indexOf("<!--");
+    if (open >= 0 && !/claims-lint/.test(lines[i].slice(open))) {
+      const rest = lines.slice(i + 1).join("\n");
+      if (rest.includes("-->")) {
+        lines[i] = lines[i].slice(0, open);
+        inComment = true;
+      }
+    }
+  }
+  return lines.join("\n");
+}
+
+/** A line holding only inline tags (`<br>`, `<span></span>`): inside a paragraph it is a line break, not a blank line. */
+const TAG_ONLY_LINE = /^\s*(?:<\/?(?:br|wbr|a|abbr|b|cite|code|em|font|i|kbd|mark|q|s|small|span|strong|sub|sup|u)\b[^<>\n]*>\s*)+$/i;
+
+/** Cyrillic and Greek letters that look like Latin ones (matching only). */
+const HOMOGLYPHS: Record<string, string> = {
+  а: "a", в: "b", е: "e", ё: "e", к: "k", м: "m", н: "h", о: "o", р: "p", с: "c", т: "t", у: "y", х: "x", ѕ: "s",
+  і: "i", ї: "i", ј: "j", ԁ: "d", ӏ: "l", ԛ: "q", ԝ: "w", ү: "y", һ: "h",
+  А: "A", В: "B", Е: "E", К: "K", М: "M", Н: "H", О: "O", Р: "P", С: "C", Т: "T", Х: "X", У: "Y", Ѕ: "S", І: "I",
+  Ј: "J", Ԁ: "D", Ӏ: "I",
+  Α: "A", Β: "B", Ε: "E", Ζ: "Z", Η: "H", Ι: "I", Κ: "K", Μ: "M", Ν: "N", Ο: "O", Ρ: "P", Τ: "T", Υ: "Y", Χ: "X",
+  ο: "o", ν: "v", ι: "i", κ: "k", τ: "t", υ: "u", ρ: "p",
+};
+const HOMOGLYPH_RE = new RegExp(`[${Object.keys(HOMOGLYPHS).join("")}]`, "gu");
+
+/**
+ * The text phrases are matched against: NFKD (full-width letters, ligatures, compatibility forms), combining marks
+ * dropped (so "béats" reads "beats"), look-alike letters mapped to Latin. A scratch copy: numbers, labels and hashes keep the shown text.
+ */
+export function matchText(line: string): string {
+  return line
+    .normalize("NFKD")
+    .replace(/\p{M}+/gu, "")
+    .normalize("NFC")
+    .replace(HOMOGLYPH_RE, (c) => HOMOGLYPHS[c] ?? c)
+    .replace(/[­᠎​-‍⁠﻿]/g, "");
 }
 
 const ZERO_WIDTH = /[\u00ad\u180e\u200b-\u200d\u2060\ufeff]/g;
@@ -314,11 +500,17 @@ function charRef(code: number, orig: string): string {
 export function visibleLine(line: string, kind: Kind): string {
   let t = line;
   if (kind === "markdown") {
+    if (TAG_ONLY_LINE.test(t)) return "~"; // a line break inside the paragraph, not a blank line
     t = t
-      .replace(/!?\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, "$1") // [text](target) -> text
+      // [text](target "title") -> text ; title   (image alt text is the text)
+      .replace(/!?\[([^\]\n]*)\]\(((?:[^()\n]|\([^()\n]*\))*)\)/g, (_m, text: string, inner: string) => {
+        const title = /\s(?:"([^"\n]*)"|'([^'\n]*)')\s*$/.exec(inner);
+        return title ? `${text} ; ${title[1] ?? title[2]}` : text;
+      })
       .replace(/!?\[([^\]\n]*)\]\[[^\]\n]*\]/g, "$1") // [text][ref] -> text
       .replace(/<!--.*?-->/g, " ") // a comment inside a line of prose renders as nothing
-      .replace(/<\/?[A-Za-z][^<>\n]*>/g, " ") // inline HTML tags and autolinks
+      .replace(/<https?:[^<>\n]*>/g, " ") // autolinks
+      .replace(/<\/?[A-Za-z][^<>\n]*>/g, (m) => tagReplacement(m)) // inline tags take no space; alt/title text kept
       .replace(/\\([!-/:-@[-`{-~])/g, "$1"); // backslash escapes
   }
   t = t
@@ -362,7 +554,7 @@ interface Structure {
 }
 
 function structure(text: string, kind: Kind, file: string, findings: Finding[]): Structure {
-  const lines = text.split(/\r?\n/);
+  const lines = (kind === "markdown" ? blankMultilineComments(text.replace(/\r\n/g, "\n")) : text).split(/\r?\n/);
   const n = lines.length;
   const skipped = new Array<boolean>(n).fill(false);
   const inCode = new Array<boolean>(n).fill(false);
@@ -385,7 +577,14 @@ function structure(text: string, kind: Kind, file: string, findings: Finding[]):
       if (offAt >= 0) skipped[i] = true;
       continue;
     }
-    const mk = markerOf(t);
+    let mk = markerOf(t);
+    const indent = /^[ \t]*/.exec(raw)?.[0] ?? "";
+    if (mk && kind !== "code" && (indent.includes("\t") || indent.length > 3)) {
+      findings.push(
+        finding(file, i, "lint-marker", t, "marker indented four spaces or a tab renders as code: indent it by at most three spaces"),
+      );
+      mk = null;
+    }
     if (mk) {
       skipped[i] = true;
       if (mk === "off") {
@@ -400,7 +599,7 @@ function structure(text: string, kind: Kind, file: string, findings: Finding[]):
       }
       continue;
     }
-    if (MARKER_LIKE.test(t)) {
+    if (MARKER_LIKE.test(t) && !(MARKUP_MARKER.test(t) || (kind === "code" && CODE_MARKER.test(t)))) {
       findings.push(
         finding(file, i, "lint-marker", t, "malformed marker: only `<!-- claims-lint:off -->` / `<!-- claims-lint:on -->` alone on a line toggles the lint"),
       );
@@ -452,13 +651,15 @@ function structure(text: string, kind: Kind, file: string, findings: Finding[]):
     if (alone) current = -1;
   }
 
+  // Phrases are matched on a normalised copy (matchText); offsets and line numbers refer to it.
+  const matched = shown.map(matchText);
   const lineStart: number[] = [];
   let off = 0;
-  for (const l of shown) {
+  for (const l of matched) {
     lineStart.push(off);
     off += l.length + 1;
   }
-  return { lines, shown, skipped, inCode, isTable, tableHead, blockOf, blocks, headings, lineStart, visible: shown.join("\n"), offMarkers };
+  return { lines, shown, skipped, inCode, isTable, tableHead, blockOf, blocks, headings, lineStart, visible: matched.join("\n"), offMarkers };
 }
 
 function lineAt(s: Structure, offset: number): number {
@@ -497,11 +698,18 @@ function givesMeasuredWeight(sentence: string): boolean {
   return /weight/i.test(sentence) && /(?<![\w.])0\.\d+/.test(sentence);
 }
 
-/** A negation or a question word within three words before `start`, in the same paragraph. */
-function negatedAt(text: string, start: number): boolean {
+/**
+ * Whether the stem at `start` is negated (DIRECT_NEGATION, INVERTED_NEGATION) or asked (QUESTION), in the same
+ * paragraph and the same sentence, with no affirming idiom (AFFIRMING) in the words just before it.
+ */
+export function negatedAt(text: string, start: number): boolean {
   const para = text.lastIndexOf("\n\n", start);
-  const before = text.slice(Math.max(para < 0 ? 0 : para, start - 80), start);
-  return NEGATED.test(before);
+  let before = text.slice(Math.max(para < 0 ? 0 : para, start - 80), start);
+  before = before.replace(/[*_>\x60~|\\\s]+/g, " ");
+  const sentence = before.split(/[.!?;:,()]\s/).pop() ?? before;
+  if (AFFIRMING.test(sentence.split(/\s+/).slice(-6).join(" "))) return false;
+  const tail = sentence.endsWith(" ") ? sentence : `${sentence} `;
+  return DIRECT_NEGATION.test(tail) || INVERTED_NEGATION.test(tail) || QUESTION.test(tail);
 }
 
 function finding(file: string, line0: number, rule: string, match: string, message: string): Finding {
@@ -512,14 +720,28 @@ function finding(file: string, line0: number, rule: string, match: string, messa
 // Numbers
 // ---------------------------------------------------------------------------------------------------------------
 
-const NUM = /(?<![\w.§#@/\\$])[−+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?!\w|\.\d)/g;
+/**
+ * A number, optionally glued to a unit ("12x", "50bp", "2.5pp", "10k", "4.8h"). A currency sign before it is fine
+ * ("$50" is 50). Ordinals ("2nd") and hex fragments are not numbers.
+ */
+const UNIT = String.raw`(?:%|pp|bps?|x|×|k|K|M|bn|B|wei|gwei|ETH|eth|REACT|lREACT|gas|h|hrs?|mins?|ms|s|secs?|d|days?|wk|yrs?|y)`;
+const NUM = new RegExp(String.raw`(?<![\w.§#@/\\])[−+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:${UNIT}(?!\w|\.\d))?(?!\w|\.\d)`, "g");
+const MULTIPLIER: Record<string, number> = { k: 1e3, K: 1e3, M: 1e6, bn: 1e9, B: 1e9 };
 const MONTH = String.raw`(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)`;
 
 export interface NumberToken {
+  /** As shown, with a glued unit ("12x", "10k"). */
   raw: string;
+  /** Its value, a glued multiplier applied ("10k" is 10,000). */
   value: number;
-  /** Followed by % or pp. */
+  /** Followed by % or pp (glued or not). */
   pct?: boolean;
+  /** Followed by bp or bps (glued or not). */
+  bp?: boolean;
+  /** A glued multiplier (k 1e3, M 1e6, bn and B 1e9). */
+  mult?: number;
+  /** A ratio ("12x", "5×"): it matches only a listed number quoted as a ratio. */
+  ratio?: boolean;
 }
 
 /** The numbers a reader sees in one line of prose: no dates, times, hashes, URLs, inline code or list markers. */
@@ -542,18 +764,35 @@ export function numberTokens(line: string): NumberToken[] {
   const out: NumberToken[] = [];
   for (const m of t.matchAll(NUM)) {
     const raw = m[0];
-    const value = Number(raw.replace(/,/g, "").replace("−", "-"));
-    if (!Number.isFinite(value)) continue;
-    if (/^\d{4}$/.test(raw) && value >= 1990 && value <= 2099) continue; // a year
-    const after = t.slice((m.index ?? 0) + raw.length);
-    out.push({ raw, value, pct: /^\s?(?:%|pp\b)/.test(after) });
+    const num = numericPart(raw);
+    const unit = raw.slice(num.length);
+    const base = Number(num.replace(/,/g, "").replace("−", "-"));
+    if (!Number.isFinite(base)) continue;
+    if (!unit && /^\d{4}$/.test(raw) && base >= 1990 && base <= 2099) continue; // a year
+    if (/^(?:s|d)$/.test(unit) && /^\d{4}$/.test(num) && base >= 1990 && base <= 2099) continue; // "1990s"
+    const after = unit ? unit : t.slice((m.index ?? 0) + raw.length);
+    const tok: NumberToken = { raw, value: base };
+    const mult = MULTIPLIER[unit];
+    if (mult) {
+      tok.value = base * mult;
+      tok.mult = mult;
+    }
+    tok.pct = /^\s?(?:%|pp\b|percentage\s+points?\b)/.test(after);
+    if (/^\s?(?:bps?\b|basis\s+points?\b)/.test(after)) tok.bp = true;
+    if (unit === "x" || unit === "×") tok.ratio = true;
+    out.push(tok);
   }
   return out;
 }
 
+/** The numeric part of a shown number ("12x" -> "12", "−5.7%" -> "−5.7"). */
+function numericPart(raw: string): string {
+  return /^[−+-]?[\d,]*(?:\.\d+)?/.exec(raw)?.[0] ?? raw;
+}
+
 /** Significant digits of a shown number: "0.5" 1, "0.50" 2, "90" 1, "41.5" 3. */
 export function significantDigits(raw: string): number {
-  const s = raw.replace(/^[−+-]/, "").replace(/,/g, "");
+  const s = numericPart(raw).replace(/^[−+-]/, "").replace(/,/g, "");
   if (s.includes(".")) return s.replace(".", "").replace(/^0+/, "").length;
   return s.replace(/^0+/, "").replace(/0+$/, "").length;
 }
@@ -564,21 +803,37 @@ function asKnown(k: KnownNumber | number): KnownNumber {
 
 /**
  * A shown number matches a known one if it is equal (sign kept), or equal to it rounded to the shown decimals when the
- * shown number has at least two significant digits. ×100 is tried only when the shown number carries % or pp.
+ * shown number has at least two significant digits. A whole number or a percentage matches only a displayed number
+ * (an entry's quoted `text`); a raw value counts for it only through ×100 (a % or pp with three or more significant
+ * digits: "90.3%" from 0.903, never "90%" or "97%") or ×10,000 (bp). Other decimals match raw values too.
  */
 export function isKnownNumber(tok: NumberToken, known: readonly (KnownNumber | number)[]): boolean {
-  const decimals = (tok.raw.split(".")[1] ?? "").length;
-  const mayRound = significantDigits(tok.raw) >= 2;
-  const scales = tok.pct ? [1, 100] : [1];
+  const num = numericPart(tok.raw);
+  const decimals = (num.split(".")[1] ?? "").length;
+  const sig = significantDigits(num);
+  const mayRound = sig >= 2;
+  const mult = tok.mult ?? 1;
+  const shown = tok.value / mult;
+  const strict = !num.includes(".") || tok.pct === true; // whole numbers and percentages: displayed numbers only
   for (const k0 of known) {
     const k = asKnown(k0);
+    if (tok.ratio && !k.ratio) continue; // "12x better" needs a listed ratio, not the 12-minute gap
+    const scales: number[] = [];
+    if (k.display || !strict) scales.push(1);
+    if (!k.display && tok.pct && sig >= 3) scales.push(100);
+    if (!k.display && tok.bp) scales.push(10_000);
     for (const sc of scales) {
-      const v = k.value * sc;
-      if (Math.abs(v - tok.value) <= 1e-9 * Math.max(1, Math.abs(tok.value))) return true;
-      if (mayRound && Number(v.toFixed(decimals)) === tok.value) return true;
+      const v = (k.value * sc) / mult;
+      if (Math.abs(v - shown) <= 1e-9 * Math.max(1, Math.abs(shown))) return true;
+      if (mayRound && Number(v.toFixed(decimals)) === shown) return true;
     }
   }
   return false;
+}
+
+/** A number quoted in the file's text, as displayed. */
+function listed(t: NumberToken): KnownNumber {
+  return t.ratio ? { value: t.value, display: true, ratio: true } : { value: t.value, display: true };
 }
 
 const SOURCE_KEYS =
@@ -586,7 +841,8 @@ const SOURCE_KEYS =
 
 /**
  * Every number in prereg_numbers.json. With P6's layout (`numbers: [{text, value, matches, …}]`) that is each entry's
- * quoted text (as displayed) and value, except entries whose `matches` is false. Otherwise every numeric leaf and every
+ * quoted text (as displayed) and value, except entries whose `matches` is false, and red-team entries (study or note
+ * "not yet reproduced", or an [RT2 …] source) unless `matches` is true. Otherwise every numeric leaf and every
  * number written in a string leaf, except under source, path, hash, note or transaction keys. Null when the file does
  * not exist yet.
  */
@@ -598,9 +854,13 @@ export function loadPreregNumbers(path: string): KnownNumber[] | null {
   if (Array.isArray(entries) && entries.length > 0 && entries.every((e) => e && typeof e === "object" && !Array.isArray(e))) {
     for (const e of entries as Record<string, unknown>[]) {
       if (e.matches === false) continue;
+      // Red-team numbers count only once reproduced (spec section 11 source tags; this file's own header).
+      const said = `${String(e.study ?? "")} ${String(e.note ?? "")}`;
+      const unreproduced = /not\s+(?:yet\s+)?reproduced/i.test(said) || /\[RT2\b/.test(String(e.source ?? ""));
+      if (unreproduced && e.matches !== true) continue;
       for (const key of ["text", "formatted"]) {
         const v = e[key];
-        if (typeof v === "string") for (const t of numberTokens(v)) out.push({ value: t.value, display: true });
+        if (typeof v === "string") for (const t of numberTokens(v)) out.push(listed(t));
         else if (typeof v === "number") out.push({ value: v, display: true });
       }
       if (typeof e.value === "number") out.push({ value: e.value, display: false });
@@ -610,7 +870,7 @@ export function loadPreregNumbers(path: string): KnownNumber[] | null {
   const walk = (v: unknown, key: string): void => {
     if (SOURCE_KEYS.test(key)) return;
     if (typeof v === "number") out.push({ value: v, display: false });
-    else if (typeof v === "string") for (const t of numberTokens(v)) out.push({ value: t.value, display: true });
+    else if (typeof v === "string") for (const t of numberTokens(v)) out.push(listed(t));
     else if (Array.isArray(v)) for (const x of v) walk(x, key);
     else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, k);
   };

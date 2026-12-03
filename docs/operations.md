@@ -7,8 +7,139 @@ everything there applies unchanged to RR-AC/B/D and allocators AC/B/D.
 
 **Keys.** No script reads, stores or prints a key. Every `forge script` below takes the signer from the command
 line (`--account <keystore>`, `--ledger`, or `--private-key $PK` from your shell), and every address a later step needs
-is read from `reports/deployments/<profile>-<side>.json`, written by the step before. Nothing in this repository has
-been deployed yet: every address below is a public chain constant, not one of ours.
+is read from `reports/deployments/<profile>-<side>.json`, written by the step before. Section 1 lists public chain
+constants only; our own deployments so far are in `reports/deployments/` (the Mini's Base Sepolia side and the S0.2
+spike).
+
+> **v1.2 (2026-12-03).** Section 0 is the v1.2 on-chain sequence (build plan §4, spec v1.2 §9). Sections 1–9 are the
+> v1.1 runbook, kept for its addresses, monitoring, runbooks and the scripts that v1.2 reuses; where a v1.1 value
+> differs from section 0 (FR-MAIN's daily cost, the Mini's window, the on-chain July warm-up, which v1.2 drops), section
+> 0 wins. Exact v1.2 commands are marked **TODO (P5)** until P5's deployment report gives them; nothing here has been
+> run unless its status says so.
+
+## 0. v1.2 on-chain sequence (build plan §4; run by the operator)
+
+**Status, 2026-12-03.** Done: the Mini's Base Sepolia side (`reports/deployments/mini-base.json`; rehearsal cost
+0.0254 ETH). Running: O1, the S0.2 nested poke (5 of 5 poked loops passing after 6 pings, one ping skipped by the
+team RR's min-gap gate; `reports/deployments/spike-s02.json`, `npx tsx ops/loops.ts`). Not run yet: O2, O3, O4, O5,
+O6. The submission closes 2026-12-05 20:00 UTC.
+
+### 0.1 Order
+
+```mermaid
+flowchart LR
+  O0["O0 readiness: keys, balances"] --> O2["O2 TickContinue spike (Lasna)"]
+  O1["O1 S0.2 nested poke (running)"] --> O4
+  O2 --> O3["O3 PreRegistry commits (after F1)"]
+  O3 --> O4["O4 Mini: Lasna → Base Sepolia"]
+  O3 --> O5["O5 FR-MAIN: Reactive mainnet → Base"]
+  O2 --> O4 & O5
+  O4 & O5 --> SUB["submission"]
+  SUB -.-> O6["O6 official lab (after the submission, if funded)"]
+```
+
+O2 comes first and must report before integration closes and before any v1.2 deployment (O3–O5). F1 (the PREREG
+frozen, build plan §3) comes before O3. O4 and O5 are independent of each other once O3's matching commits are mined.
+
+### 0.2 Readiness (O0): balances, with buffers
+
+| Chain | Need | Breakdown |
+|---|---|---|
+| Lasna (lREACT) | **≥ 45** | Mini 35 (FR-LAB ≈ 18–23 + RRs ≈ 1–2 with `watchMarkets: []` + buffer); O1 remainder < 1 (0.52 net measured on the rehearsal); O2 < 1; O3 commits < 1; deploy gas ≈ 5 |
+| Base Sepolia (ETH) | **≥ 0.15** after the Mini base deployment | Mini run ≈ 0.05 (budget 0.1); O1 < 0.01; buffer. Mini base already spent ≈ 0.025 |
+| Reactive mainnet (REACT) | **119 × days live + 10** | FR-MAIN ≈ 119 REACT/day (spec v1.2 §9.3) |
+| Base mainnet (ETH) | **≥ 0.02** | store-main deposit 0.01 + deploy gas |
+
+FR-MAIN's days live are set by the judging window, which the user has not confirmed; until then no row is the plan:
+
+| FR-MAIN days live | REACT (incl. +10 for deploy and buffer) | What it buys |
+|---|---|---|
+| 2 (to submission) | ≈ 250 | the track rule (the AI runs live); no forward verdict |
+| 3 | ≈ 370 | about one day of judging |
+| 7 | ≈ 845 | PREREG C1's MAIN-FORWARD look (7 × 24 h after `lockConfig`); with fewer days MAIN-FORWARD is "not reached" |
+| 14 | ≈ 1,680 | a two-week judging window |
+
+Keys stay in a keystore, never on the command line. Faucets give about 0.1 Sepolia ETH a day; the REACT price and how
+to acquire it are unverified. If lREACT is short, O4 waits; if REACT is short, O5 waits; neither replaces the other.
+
+### 0.3 Budgets (spec v1.2 §9.3, §9.4; 100 gwei × (gas + 100k) per reaction)
+
+| Item | Fee |
+|---|---|
+| Lab tick in three hops, no publish (≈ 988k gas-equivalent) | ≈ 0.099 lREACT; ≈ 0.103 with a publish |
+| FR-MAIN tick on Cron100 (≈ 961k) | ≈ 0.096 REACT |
+| FR-BASE / FR-E tick (one hop) | ≈ 0.033 / 0.032 |
+| Morpho event / Aave update / ack + poke | ≈ 0.017 / 0.013 / 0.020 |
+| FR-MAIN per day | ≈ 0.096 × 1,067 ticks ≈ 103 + events (≈ 300 Morpho × 0.017 + 874 Aave × 0.013 ≈ 16) ≈ **119 REACT** |
+| A rule-only mainnet instance per day (comparison only, D40) | ≈ 51 REACT |
+
+Phase B's measured hops (spec v1.2 §9.1, before D43) give a lab tick of ≈ 960k and an FR-MAIN tick of ≈ 956k, within
+the estimates' rounding; the quoted 119 and 51 stay until FR-MAIN's burn is measured.
+
+| Step | Estimate |
+|---|---|
+| O1 S0.2 nested poke (10 pings) | 0.52 lREACT net after teardown (fork rehearsal); < 0.01 Base Sepolia ETH |
+| O2 TickContinue spike | < 1 lREACT |
+| O3 PreRegistry and commits on Lasna | < 1 lREACT |
+| O4 Mini (121 ticks; FR-LAB, RR-A, RR-B) | FR-LAB ≈ 12 (ticks) + 5–10 (events) + ≈ 1 (acks, pokes); RRs ≈ 1–2; **fund 35 lREACT**; ≈ 0.05 Base Sepolia ETH (budget 0.1) |
+| `make demo` | 0 (Foundry) |
+| O5 FR-MAIN | ≈ 119 REACT/day; 7 days ≈ 840 REACT; store-main 0.01 ETH on Base |
+| O6 official lab (after the submission) | ≈ 190 lREACT; ≈ 4B gas on Base Sepolia |
+| Removed in v1.2: the on-chain July warm-up | saves ≈ 420 lREACT (the warm start is computed in Foundry, spec v1.2 D10) |
+
+### 0.4 Steps
+
+**O2, TickContinue with a data word (first on-chain step; Lasna).** Prerequisites: none (independent of the v1.2
+code); the probe is written and rehearsed. What: `script/00_SpikeTickContinue.s.sol`, a probe RC self-subscribed to
+`TickContinue(uint64,uint8,uint256)` that emits it with a data word from a Cron-triggered `react()`, checks the word on
+receipt and burns about hop C's and hop A's gas (≈ 180k and ≈ 290k). Pass: 20 of 20 deliveries with the word intact
+and no out-of-gas at either size. Fail on the data word only: P1 switches the seam to `yPending` (spec v1.2 §7.1,
+§7.11). Fail on delivery or gas: stop split mode and escalate (pitch App. C lists the claims that drop). Commands: the
+v1.1 form is in section 8 ("O2"); v1.2 command: **TODO (P5)**.
+
+**O1, S0.2 nested poke (running).** Prerequisite: the Mini's base side (done). What:
+`script/00_SpikeNestedPoke.s.sol` phases ping-deploy → lasna → sender → 10 × ping → restore (section 8); `ops/loops.ts`
+tracks each loop read-only. Pass: 10 of 10 `RebalanceProcessed` with the spike RR's request ids. Fail: the keeper flag
+for B in the Mini (`setKeeper(store, true)`, `F_KEEPER`).
+
+**O3, PreRegistry commits (Lasna).** Prerequisites: F1 done; O2 passed; `make warmstart` and `make mini-state` done.
+What: deploy PreRegistry on Lasna if not yet; commit the PREREG sha256, CONFIG (tier and model+ens hashes), MODEL
+(`modelHash`), STATE (FR-LAB TAPE-TEST, FR-BASE, FR-E and the Mini DEMO state hashes), TAPE (the KelpDAO hash and the
+Mini window's schedule hash), and the addresses after O4/O5. Pass: each `Committed` is mined before the matching
+`lockConfig` and before the tape opens. Command (`Commit.s.sol`): **TODO (P5)**.
+
+**O4, the Mini (Lasna → Base Sepolia; on-chain replay, no claims).** Prerequisites: O1 and O2 passed; O3's Mini
+commits mined; `make mini`'s rehearsal shows the counts and the scan. What: `Mini.s.sol` PHASE=lasna → wire-base →
+wire-lasna (the base side is deployed; the RRs use the team's shipped `watchMarkets: []`); on FR-LAB `setKind(2)`,
+`initState(mini-state)`, `lockConfig`; `probe.schedule` and `seal`; then `tape/driver.ts --speed 1` over KelpDAO ticks
+250–370 (17:35–20:16 UTC, ≈ 2 h 41 min). Pass: at least one full loop (`TierChanged`/publish → `ForecastAck` →
+`RRPoked` → `RebalanceProcessed`) with hashes, and FR-LAB's decoded-event trace (chain metadata excluded) equal to
+`make mini`'s, or every difference explained by delivery timing. Abort: no `Committed`/`Scored`/`TrainStep` within 20
+ticks, or any `ReactFailed`: `setPaused(true)` to stop the burn, diagnose, report. If the gate is closed at 347, run on
+and report it as it is (DEMO, no claim). Commands: the v1.1 Mini (a different window) is in section 7; v1.2 commands:
+**TODO (P5)**.
+
+**O5, FR-MAIN (Reactive mainnet → Base; Live, a shadow that steers no vault).** Prerequisites: O2 passed; O3's MODEL
+commit mined; REACT in hand for the chosen days. What: `DeployMainnet.s.sol` PHASE=base (store-main + 0.01 ETH) →
+reactive (libraries and FR-MAIN, funded) → source → init (`initState` with the committed model and the b0 mirrors; its
+`stateHash` committed on Lasna first) → `lockConfig`. The first hour is the S0.3 probe (spec v1.2 D22): Morpho and Aave
+event counts, three hops per Cron100 tick, publish → ack latency, debt 0, the mirror equal to an `eth_call` at a
+checked block. Pass after 1 h: ticks with hops A, B and C, `TrainStep` with a changing `weightsHash`, `debt = 0`, drift
+0; then continuous. The `/live` page shows the MAIN-FORWARD verdict date (lock + 7 days). Abort on debt,
+`ReactFailed` or routing gaps: `setPaused(true)`, fix, and redeploy as a new instance with a new commitment (never
+edit the record). Commands: the v1.1 phases are in section 9; v1.2 commands, including `lockConfig` and the probe's
+checks: **TODO (P5)**.
+
+**O6, the official lab (after the submission, if funded).** ≈ 190 lREACT. `DeployBaseLab` / `DeployLasna` / `Wire`
+(arms A, C2, D, B), `initState` (TAPE-TEST, July coverage carried), `lockConfig`, KelpDAO at 1× (24 h). Pass: the
+trace equals the Foundry run's (PREREG §0). Commands: section 3 (v1.1 form); v1.2 changes: **TODO (P5)**.
+
+### 0.5 Never
+
+- A second FR-MAIN version before the deadline (spec v1.2 D20).
+- An on-chain July warm-up (spec v1.2 D10).
+- Any admin event after `lockConfig` inside an official window.
+- Any `rrCall` on RR-B inside a window, except to stop a fault (reported).
 
 ## 1. Addresses (public constants, read 2026-12-02)
 
@@ -128,7 +259,7 @@ The rehearsal of 2026-12-02 is in [`reports/phase1.md`](../reports/phase1.md) se
 | RR-AC, RR-B, RR-D | vault flows, watched clone events, acks, Cron1000 | lREACT | the same | 15 each: headroom against zero-asset `Withdraw` spam (≈ 0.011 lREACT per event at 100 gwei; anyone can emit it), watched by `ops/health.ts` |
 | ForecastStore | every delivered setForecast (including Stale and Malformed) | ETH (Base Sepolia) | `cast send <proxy> "depositTo(address)" <store> --value 0.02ether` | 0.02 ETH (spec 5.6) |
 | Allocators AC, B, D | every delivered rebalance | ETH (Base Sepolia) | proxy `depositTo` | 0.05 ETH each |
-| FR-MAIN | as FR-LAB, on Cron100 | REACT | system contract `depositTo` | ≈ 97 REACT/day (architecture 8.3) |
+| FR-MAIN | as FR-LAB, on Cron100 | REACT | system contract `depositTo` | ≈ 97 REACT/day in v1.1 (architecture 8.3); v1.2 ≈ 119 (section 0.3) |
 | ForecastStore-main | FR-MAIN's publishes | ETH (Base) | proxy `depositTo` | 0.01 ETH |
 
 **lREACT budget** (spec 10, re-estimated from measured gas at 100 gwei): KelpDAO official run ≈ 99 (FR-LAB) + 52
@@ -206,7 +337,7 @@ reads the rest; every value is an `eth_call` or a log.
   --close --rebase-after 60` with `TAPE_DRIVER_PK` in the environment (never on the command line). Rerun the same
   command after any interruption: it resumes from the chain's `nextSeq`/`nextTickNo`.
 
-## 7. Mini profile (an outsider's deployment, < 30 lREACT)
+## 7. Mini profile (v1.1: the onset slice; v1.2's Mini replays ticks 250–370, section 0.4)
 
 One FR (FR-LAB), two vaults (A: team Equalize via RR-A; B: ForesightStrategy via RR-B owned by FR-LAB), the KelpDAO
 onset slice (the first lock − 60 min to + 15 min, about 19:00–20:15 UTC: 56 ticks of 80 s, 561 frames). `deploy/mini.json` (arms = 5) funds FR-LAB with 15 lREACT and
@@ -230,7 +361,7 @@ Before `--open`, as the lab operator: `probe.schedule(times, assets)` from `repo
 then `probe.seal()`. The same slice runs locally with
 `REPRODUCE_WINDOW=onset REPRODUCE_DIR=reports/tmp/reproduce-onset make reproduce`.
 
-## 8. Spikes (scripts ready, not yet run)
+## 8. Spikes (v1.1 text: S0.2 has since run, and O2 is v1.2's first step; section 0)
 
 **S0.2, nested poke** (`script/00_SpikeNestedPoke.s.sol`). Uses any team allocator and a vault it registered (the
 Mini profile's allocator B and vault B). The file holds three contracts, so every `forge script` call needs
@@ -279,7 +410,7 @@ v1.2's split mode is not deployable as specified (build plan: escalate; the fall
 `PHASE=base` (8453), then `PHASE=configure` (1597); measure for 24 h; `PHASE=stop`. Record event counts, REACT burn and
 Cron100 → Base latency (`ProbeAck.landedAtMs` against the Reactive block time) in `docs/`.
 
-## 9. Mainnet shadow (Phase 2)
+## 9. Mainnet shadow (v1.1 phases; v1.2 adds `lockConfig` and the first-hour probe, section 0.4)
 
 ```bash
 PHASE=base     forge script script/DeployMainnet.s.sol --rpc-url $BASE_RPC     --account deployer --broadcast

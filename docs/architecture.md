@@ -28,8 +28,9 @@ Three facts make exits fail in a supply run:
    moves nothing; when one is cold it moves the cold liquidity market's funds into the hot ones.
 2. The allocator's liquidity reserve counts L's **free** liquidity. When L locks (u ≥ 99%) the reserve is gone, and
    `forceDeallocate` needs free liquidity too.
-3. RR ignores Morpho Supply/Withdraw by design (team decision D9: every run emits them). A supply run by other lenders
-   is seen only at the heartbeat (about 4.8 h) or on an incidental Borrow/Repay.
+3. The team's allocator never reacts to other lenders leaving its markets (team decision D9: every run emits the same
+   Supply/Withdraw events). With its shipped config a supply run by other lenders reaches it only through the vault's
+   own flows or the heartbeat (about 4.8 h); with market watching on, also on an incidental Borrow/Repay.
 
 KelpDAO, 2026-04-18 UTC, from archive reads: Aave Core WETH ≥ 99% at 19:45:23; L (wstETH/WETH-94.5) at 19:59:47;
 M1 (wstETH/WETH-96.5) at 20:02:35; M2 (weETH/WETH-94.5) at 20:11:59. A 25,133 ETH supply run by curator vaults, with
@@ -152,7 +153,7 @@ sequenceDiagram
   AL-->>FR: RebalanceProcessed (observed)
 ```
 
-The nested poke is the spec's answer to D9: FR's ack is the only trigger that sees a supply run. It is gated on RR's
+The nested poke is the spec's answer to D9: FR's ack is the only trigger that reacts to a supply run. It is gated on RR's
 own state (`inFlight == 0`, `failures == 0`, `attempts == 0`, min gap passed), so RR's backoff and
 `RetriesExhausted` stay intact; otherwise FR emits `RRPokeSkipped(reason)` and RR's own triggers run the vault.
 `test/e2e/FullLoop.t.sol` asserts this exact order and that the CallbackRequest, `RebalanceRequested` and `RRPoked`

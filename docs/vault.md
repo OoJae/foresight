@@ -173,7 +173,7 @@ context, L, maxMoveBps, header, floor, W before and after, need, trimmed, added,
 `MarketDiff` (q90 used; the allocation and deallocation of each plan). `explainVault(allocator, vault)` does the same
 on the allocator's own snapshot and configured params, in one `eth_call` for the dashboard.
 
-### 2.3 Why Foresight never leaves the vault less liquid than the bot
+### 2.3 Why, per run, the vault is at least as liquid as the team's bot would have left it from the same state
 
 After a run, what the vault can pay out is idle + min(vA_L, free_L). Moves into or out of L leave it unchanged.
 A run changes it by Δ = k (D_nL − A_nL), less whatever the allocator's reserve and headroom steps cut. Compare
@@ -195,8 +195,10 @@ Foresight's plan F with the bot's plan B, both shaped by the allocator from the 
 Hence (a): idle + withdrawable(F) ≥ the bot's executable outcome, up to per-action rounding in `_shape` (allocations
 rounded down, deallocations up) and Morpho share math. And (b): F's run is `Executed`, `NoOp` or `Cooldown`. Both are
 fuzzed through the real `_shape` and `execute` on real Morpho and Vault V2, including locked markets (section 4).
-The fuzzers allow 12 wei of rounding and passed 32,768 runs each. Over 256 deterministic worlds, the tightest
-measured margin of (a) was 0 wei. Per-market dominance after shaping is not claimed (spec 5.5).
+The fuzzers allow 12 wei of rounding (`ROUNDING` in `test/vault/ForesightDominance.t.sol`). They run at the repo's
+fuzz depth (512 runs by default, 4,096 with `FOUNDRY_PROFILE=ci`); a deeper pass reported during the v1.1 build has no
+recorded command or log, so no run count is quoted (spec v1.2 §11 "Liquidity per run"). Over 256 deterministic worlds,
+the tightest measured margin of (a) was 0 wei. Per-market dominance after shaping is not claimed (spec 5.5).
 
 ### 2.4 Never reverts, fails closed
 
@@ -247,8 +249,9 @@ the store's (0.02 ETH).
 ## 4. Tests
 
 Run `FOUNDRY_PROFILE=vault forge build`, then `FOUNDRY_PROFILE=vault forge test`: 71 tests across 7 suites, fuzz at
-512 runs. For the CI depth of 4,096 runs, run `FOUNDRY_PROFILE=vault FOUNDRY_FUZZ_RUNS=4096 forge test`. The
-dominance and trajectory fuzzers also passed 32,768 runs each.
+512 runs. For the CI depth of 4,096 runs, run `FOUNDRY_PROFILE=vault FOUNDRY_FUZZ_RUNS=4096 forge test`. A deeper
+pass of the dominance and trajectory fuzzers was reported during the v1.1 build, but its command and log were not
+recorded, so no count is quoted; a count can be quoted once its run is recorded under `reports/` with the command.
 
 | Suite | Tests | What |
 |---|---|---|
