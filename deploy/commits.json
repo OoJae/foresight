@@ -81,9 +81,9 @@
       {
         "kind": "TAPE",
         "source": "json",
-        "path": "reports/mini/tape.json",
+        "path": "reports/mini/mini.json",
         "field": ".probeScheduleHash",
-        "uri": "Mini window probe schedule hash (WithdrawProbe.seal; P4: reports/mini/tape.json probeScheduleHash)"
+        "uri": "Mini window probe schedule hash (WithdrawProbe.seal; P4: reports/mini/mini.json probeScheduleHash)"
       }
     ],
     "main": [
