@@ -31,16 +31,27 @@
 //   npx tsx ops/health.ts --rpc https://mainnet-rpc.rnk.dev --deploy reports/deployments/mainnet-reactive.json \
 //     --state reports/tmp/health-main.json
 //   options: [--state reports/tmp/health-state.json] [--profile lab|mini|main] [--window <fromBlock>[:<toBlock>]]
-//            [--lookback 100] [--max-blocks 2000] [--no-scan]
+//            [--lookback 100] [--max-blocks 2000] [--log-range 30000] [--no-scan]
 // Without --window an FR's calls count from its `ConfigLocked` block (configLocked() = true; a lock older than the scan
-// makes every scanned block count; an unlocked FR is still in setup and is not watched). Prints one JSON line
-// per contract and one for the scan, and exits 1 if any alert fired.
+// makes every scanned block count; an unlocked FR is still in setup and is not watched). The `ConfigLocked` lookup
+// reads logs in spans of at most --log-range blocks (Lasna refuses more than 30,000 per eth_getLogs; ops/loops.ts
+// LOG_RANGE), so a large --max-blocks or --window never sends one oversized range. Prints one JSON line per contract
+// and one for the scan, and exits 1 if any alert fired.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { createPublicClient, http, parseAbiItem, toFunctionSelector, type Address, type Hex } from "viem";
+import {
+  createPublicClient,
+  http,
+  parseAbiItem,
+  toFunctionSelector,
+  type Address,
+  type Hex,
+  type PublicClient,
+} from "viem";
 
 import { isMain } from "../tape/tapelib.ts";
+import { LOG_RANGE, logsChunked } from "./loops.ts";
 
 /** The Reactive system contract (Lasna and mainnet): `debt(address)`. */
 export const SYSTEM: Address = "0x8888888888888888888888888888888888888888";
@@ -371,6 +382,26 @@ const DEBT_ABI = [
 
 const CONFIG_LOCKED = parseAbiItem("event ConfigLocked(bytes32 tierParamsHash, bytes32 modelParamsHash, bytes32 stateHash)");
 
+/**
+ * The block of an FR's first `ConfigLocked` in [from, to], or undefined: logs read in spans of at most `range` blocks
+ * (default Lasna's 30,000), a refused span halved (ops/loops.ts `logsChunked`).
+ */
+export async function lockBlockIn(
+  pc: PublicClient,
+  fr: Address,
+  from: bigint,
+  to: bigint,
+  range: bigint = LOG_RANGE.lasna,
+): Promise<bigint | undefined> {
+  const logs = await logsChunked(
+    (f, t) => pc.getLogs({ address: fr, event: CONFIG_LOCKED, fromBlock: f, toBlock: t }),
+    from,
+    to,
+    range,
+  );
+  return logs.length > 0 ? (logs[0].blockNumber ?? undefined) : undefined;
+}
+
 const FR_ABI = [
   { type: "function", name: "owner", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "address" }] },
   { type: "function", name: "configLocked", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "bool" }] },
@@ -439,6 +470,7 @@ async function main(): Promise<void> {
       BigInt(arg("max-blocks", "2000")!),
       explicit,
     );
+    const logRange = BigInt(arg("log-range", LOG_RANGE.lasna.toString())!);
     const watch = new Map<string, FrWatch>();
     const lockInScan = new Set<string>();
     for (const f of frs) {
@@ -449,9 +481,9 @@ async function main(): Promise<void> {
       const w: FrWatch = explicit ? { name: f.name, owner, ...explicit } : { name: f.name, owner };
       if (!explicit && locked && to >= from) {
         // The window opens at lockConfig: its block if it falls in this scan, else every scanned block counts.
-        const logs = await pc.getLogs({ address: f.address, event: CONFIG_LOCKED, fromBlock: from, toBlock: to });
-        w.fromBlock = logs.length > 0 ? logs[0].blockNumber : 0n;
-        if (logs.length > 0) lockInScan.add(f.address.toLowerCase());
+        const lock = await lockBlockIn(pc as PublicClient, f.address, from, to, logRange);
+        w.fromBlock = lock ?? 0n;
+        if (lock !== undefined) lockInScan.add(f.address.toLowerCase());
       } else if (!explicit && locked) {
         w.fromBlock = 0n;
       }

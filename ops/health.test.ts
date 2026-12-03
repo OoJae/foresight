@@ -1,4 +1,18 @@
-import { encodeFunctionData, parseAbi, toFunctionSelector, type Address, type Hex } from "viem";
+import {
+  createPublicClient,
+  custom,
+  encodeAbiParameters,
+  encodeEventTopics,
+  encodeFunctionData,
+  numberToHex,
+  parseAbi,
+  parseAbiItem,
+  parseAbiParameters,
+  toFunctionSelector,
+  type Address,
+  type Hex,
+  type PublicClient,
+} from "viem";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -8,6 +22,7 @@ import {
   ROLES,
   evaluate,
   innerSelector,
+  lockBlockIn,
   parseWindow,
   profileOf,
   rolesFor,
@@ -259,5 +274,80 @@ describe("ops/health J17 coverage: no block skipped between runs", () => {
   it("names the skipped span when a window starts before the scan", () => {
     const gap = scanGapAlerts(undefined, 9_900n, watch({ fromBlock: 9_000n, toBlock: 9_500n }));
     expect(gap.map((a) => a.detail.split(" of its")[0])).toEqual(["FR-MAIN: blocks 9000-9500"]);
+  });
+});
+
+describe("ops/health ConfigLocked lookup in spans (Lasna refuses more than 30,000 blocks per eth_getLogs)", () => {
+  const FR: Address = "0x00000000000000000000000000000000000000f1";
+  const LOCKED = parseAbiItem("event ConfigLocked(bytes32 tierParamsHash, bytes32 modelParamsHash, bytes32 stateHash)");
+
+  /** A scripted node that refuses ranges over `maxRange` (-32012, as Lasna) and holds one ConfigLocked at `lockAt`. */
+  function node(maxRange: bigint, lockAt?: bigint) {
+    const ranges: [bigint, bigint][] = [];
+    const pc = createPublicClient({
+      transport: custom(
+        {
+          async request({ method, params }) {
+            if (method !== "eth_getLogs") throw new Error(`scripted node: ${method} not scripted`);
+            const [f] = params as [{ fromBlock: Hex; toBlock: Hex }];
+            const lo = BigInt(f.fromBlock);
+            const hi = BigInt(f.toBlock);
+            ranges.push([lo, hi]);
+            if (hi - lo + 1n > maxRange) {
+              throw Object.assign(new Error("getLogs request exceeded max allowed range"), { code: -32012 });
+            }
+            if (lockAt === undefined || lockAt < lo || lockAt > hi) return [];
+            return [
+              {
+                address: FR,
+                topics: encodeEventTopics({ abi: [LOCKED], eventName: "ConfigLocked" }),
+                data: encodeAbiParameters(parseAbiParameters("bytes32, bytes32, bytes32"), [
+                  `0x${"11".repeat(32)}`,
+                  `0x${"22".repeat(32)}`,
+                  `0x${"33".repeat(32)}`,
+                ]),
+                blockNumber: numberToHex(lockAt),
+                transactionHash: `0x${"aa".repeat(32)}`,
+                transactionIndex: "0x0",
+                blockHash: `0x${"bb".repeat(32)}`,
+                logIndex: "0x0",
+                removed: false,
+              },
+            ];
+          },
+        },
+        { retryCount: 0 },
+      ),
+    }) as PublicClient;
+    return { pc, ranges };
+  }
+
+  it("finds a lock past the first 30,000 blocks of a large scan without an oversized range", async () => {
+    const n = node(30_000n, 9_870_123n);
+    expect(await lockBlockIn(n.pc, FR, 9_808_828n, 9_878_827n)).toBe(9_870_123n);
+    expect(n.ranges).toEqual([
+      [9_808_828n, 9_838_827n],
+      [9_838_828n, 9_868_827n],
+      [9_868_828n, 9_878_827n],
+    ]);
+    // The pre-fix call, one range over the whole scan, is refused.
+    await expect(
+      n.pc.getLogs({ address: FR, event: LOCKED, fromBlock: 9_808_828n, toBlock: 9_878_827n }),
+    ).rejects.toThrow(/max allowed range/);
+  });
+
+  it("reads one span for a normal run and returns undefined when the lock is older than the scan", async () => {
+    const n = node(30_000n);
+    expect(await lockBlockIn(n.pc, FR, 1_000n, 2_999n)).toBeUndefined();
+    expect(n.ranges).toEqual([[1_000n, 2_999n]]);
+  });
+
+  it("honours a smaller --log-range and halves a span a stricter node refuses", async () => {
+    const n = node(5_000n, 12_345n);
+    expect(await lockBlockIn(n.pc, FR, 0n, 19_999n, 10_000n)).toBe(12_345n);
+    expect(n.ranges.filter(([lo, hi]) => hi - lo + 1n > 5_000n)).toEqual([
+      [0n, 9_999n],
+      [10_000n, 19_999n],
+    ]);
   });
 });

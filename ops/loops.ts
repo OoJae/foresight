@@ -11,12 +11,14 @@
 // sender, so an accepted request proves rvmId = RR, not SpikePoker. Latency is measured on Base alone (ping block to
 // RebalanceProcessed block), because block timestamps of two chains are not comparable at second resolution.
 //
-// Every value is eth_getLogs, eth_getBlockByNumber or eth_call; nothing is signed or sent.
+// Every value is eth_getLogs, eth_getBlockByNumber or eth_call; nothing is signed or sent. Logs are read in spans the
+// endpoints accept (LOG_RANGE: Lasna refuses more than 30,000 blocks per eth_getLogs, Base Sepolia's publicnode more
+// than 50,000); a span refused anyway is halved and retried.
 //
 // Usage:
 //   npx tsx ops/loops.ts [--base https://base-sepolia-rpc.publicnode.com] [--lasna https://lasna-rpc.rnk.dev]
 //                        [--spike reports/deployments/spike-s02.json] [--mini reports/deployments/mini-base.json]
-//                        [--json reports/s02-loops.json]
+//                        [--json reports/s02-loops.json] [--lasna-range 30000] [--base-range 50000]
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { createPublicClient, http, parseAbiItem, type Address, type Hex, type PublicClient } from "viem";
@@ -36,7 +38,7 @@ export const SKIP_REASON: Record<number, string> = {
   8: "poke reverted",
 };
 
-const EV = {
+export const EV = {
   ping: parseAbiItem("event Ping(uint256 indexed n)"),
   poked: parseAbiItem("event Poked(uint256 indexed n)"),
   skipped: parseAbiItem("event Skipped(uint256 indexed n, uint8 reason)"),
@@ -97,17 +99,7 @@ export interface Loop {
  * sends inside SpikePoker's `react()`); the Base callback and the Lasna ack by request id. Request ids whose high bits
  * are not `rrBase` (another RR's) are ignored.
  */
-export function joinLoops(
-  legs: {
-    pings: PingLeg[];
-    pokes: PokeLeg[];
-    skips: SkipLeg[];
-    requests: RequestLeg[];
-    processed: ProcessedLeg[];
-    acks: AckLeg[];
-  },
-  rrDeployBlock: bigint,
-): Loop[] {
+export function joinLoops(legs: Legs, rrDeployBlock: bigint): Loop[] {
   const rrBase = rrDeployBlock << 24n;
   const ours = (id: bigint) => id >> 24n === rrDeployBlock && id > rrBase;
   const requestByTx = new Map(legs.requests.filter((r) => ours(r.requestId)).map((r) => [r.tx.toLowerCase(), r]));
@@ -197,29 +189,106 @@ export function tally(loops: Loop[]) {
   return { pings: loops.length, skipped, poked, passed, failed, open: poked - passed - failed };
 }
 
-/** eth_getLogs in chunks; halves the chunk on an RPC range error (public endpoints cap ranges, some at 200 blocks). */
-async function logsChunked<T>(
-  client: PublicClient,
+/**
+ * The most blocks one eth_getLogs may span (inclusive) on the default endpoints. Lasna refuses a larger range with
+ * -32012 "getLogs request exceeded max allowed range" (`requestRange` = toBlock - fromBlock + 1, `maxAllowedRange`
+ * 30000); Base Sepolia's publicnode with -32701 "exceed maximum block range: 50000". `--lasna-range` and
+ * `--base-range` override them for other endpoints.
+ */
+export const LOG_RANGE = { lasna: 30_000n, base: 50_000n } as const;
+
+/** Inclusive block spans of at most `size` blocks covering [from, to], oldest first (none when to < from). */
+export function spans(from: bigint, to: bigint, size: bigint): [bigint, bigint][] {
+  if (size < 1n) throw new Error(`a log span must be at least one block (got ${size})`);
+  const out: [bigint, bigint][] = [];
+  for (let lo = from; lo <= to; lo += size) out.push([lo, lo + size - 1n < to ? lo + size - 1n : to]);
+  return out;
+}
+
+/**
+ * eth_getLogs over [from, to] in spans of at most `size` blocks, oldest first, results in block order. A span the RPC
+ * refuses anyway (a stricter endpoint, a response too large) is halved and retried, down to `minSpan` blocks; below
+ * that the error is thrown. ops/health.ts uses it too.
+ */
+export async function logsChunked<T>(
   fetch: (from: bigint, to: bigint) => Promise<T[]>,
   from: bigint,
   to: bigint,
-  step = 2_000n,
+  size: bigint,
+  minSpan = 50n,
 ): Promise<T[]> {
-  const out: T[] = [];
-  let lo = from;
-  let s = step;
-  while (lo <= to) {
-    const hi = lo + s - 1n < to ? lo + s - 1n : to;
+  const one = async (lo: bigint, hi: bigint): Promise<T[]> => {
     try {
-      out.push(...(await fetch(lo, hi)));
-      lo = hi + 1n;
+      return await fetch(lo, hi);
     } catch (e) {
-      if (s <= 50n) throw e;
-      s /= 2n;
+      if (hi - lo + 1n <= minSpan) throw e;
+      const mid = lo + (hi - lo) / 2n;
+      return [...(await one(lo, mid)), ...(await one(mid + 1n, hi))];
     }
-  }
-  void client;
+  };
+  const out: T[] = [];
+  for (const [lo, hi] of spans(from, to, size)) out.push(...(await one(lo, hi)));
   return out;
+}
+
+export interface Spike {
+  ping: Address;
+  poker: Address;
+  rr: Address;
+}
+
+/** The legs `joinLoops` takes. */
+export interface Legs {
+  pings: PingLeg[];
+  pokes: PokeLeg[];
+  skips: SkipLeg[];
+  requests: RequestLeg[];
+  processed: ProcessedLeg[];
+  acks: AckLeg[];
+}
+
+/**
+ * Every leg's logs: on Base the pings and the allocator's callbacks over [baseFrom, baseTo], on Lasna the pokes, skips,
+ * the RR's requests and acks over [lasnaFrom, lasnaTo], each in spans of at most `range` blocks per chain.
+ */
+export async function fetchLegs(q: {
+  base: PublicClient;
+  lasna: PublicClient;
+  spike: Spike;
+  allocator: Address;
+  baseFrom: bigint;
+  baseTo: bigint;
+  lasnaFrom: bigint;
+  lasnaTo: bigint;
+  range?: { base: bigint; lasna: bigint };
+}): Promise<Legs> {
+  const { base, lasna, spike, allocator } = q;
+  const range = q.range ?? LOG_RANGE;
+  const onBase = <T>(fetch: (f: bigint, t: bigint) => Promise<T[]>) => logsChunked(fetch, q.baseFrom, q.baseTo, range.base);
+  const onLasna = <T>(fetch: (f: bigint, t: bigint) => Promise<T[]>) =>
+    logsChunked(fetch, q.lasnaFrom, q.lasnaTo, range.lasna);
+  const [pings, processed, pokes, skips, requests, acks] = await Promise.all([
+    onBase((f, t) => base.getLogs({ address: spike.ping, event: EV.ping, fromBlock: f, toBlock: t })),
+    onBase((f, t) => base.getLogs({ address: allocator, event: EV.processed, fromBlock: f, toBlock: t })),
+    onLasna((f, t) => lasna.getLogs({ address: spike.poker, event: EV.poked, fromBlock: f, toBlock: t })),
+    onLasna((f, t) => lasna.getLogs({ address: spike.poker, event: EV.skipped, fromBlock: f, toBlock: t })),
+    onLasna((f, t) => lasna.getLogs({ address: spike.rr, event: EV.requested, fromBlock: f, toBlock: t })),
+    onLasna((f, t) => lasna.getLogs({ address: spike.rr, event: EV.ack, fromBlock: f, toBlock: t })),
+  ]);
+  return {
+    pings: pings.map((l) => ({ tx: l.transactionHash!, block: l.blockNumber!, n: l.args.n! })),
+    pokes: pokes.map((l) => ({ tx: l.transactionHash!, block: l.blockNumber!, n: l.args.n! })),
+    skips: skips.map((l) => ({ tx: l.transactionHash!, block: l.blockNumber!, n: l.args.n!, reason: Number(l.args.reason) })),
+    requests: requests.map((l) => ({ tx: l.transactionHash!, block: l.blockNumber!, requestId: l.args.requestId! })),
+    processed: processed.map((l) => ({
+      tx: l.transactionHash!,
+      block: l.blockNumber!,
+      requestId: l.args.requestId!,
+      status: Number(l.args.status),
+      moved: l.args.moved!,
+    })),
+    acks: acks.map((l) => ({ tx: l.transactionHash!, block: l.blockNumber!, requestId: l.args.requestId!, status: Number(l.args.status) })),
+  };
 }
 
 async function main() {
@@ -248,34 +317,22 @@ async function main() {
   const baseHead = await base.getBlockNumber();
   const lasnaHead = await lasna.getBlockNumber();
 
-  const [pings, processed] = await Promise.all([
-    logsChunked(base as PublicClient, (f, t) => base.getLogs({ address: spike.ping, event: EV.ping, fromBlock: f, toBlock: t }), pingFrom, baseHead),
-    logsChunked(base as PublicClient, (f, t) => base.getLogs({ address: allocator, event: EV.processed, fromBlock: f, toBlock: t }), pingFrom, baseHead),
-  ]);
-  const [pokes, skips, requests, acks] = await Promise.all([
-    lasna.getLogs({ address: spike.poker, event: EV.poked, fromBlock: rrDeployBlock, toBlock: lasnaHead }),
-    lasna.getLogs({ address: spike.poker, event: EV.skipped, fromBlock: rrDeployBlock, toBlock: lasnaHead }),
-    lasna.getLogs({ address: spike.rr, event: EV.requested, fromBlock: rrDeployBlock, toBlock: lasnaHead }),
-    lasna.getLogs({ address: spike.rr, event: EV.ack, fromBlock: rrDeployBlock, toBlock: lasnaHead }),
-  ]);
-
-  const loops = joinLoops(
-    {
-      pings: pings.map((l) => ({ tx: l.transactionHash!, block: l.blockNumber!, n: l.args.n! })),
-      pokes: pokes.map((l) => ({ tx: l.transactionHash!, block: l.blockNumber!, n: l.args.n! })),
-      skips: skips.map((l) => ({ tx: l.transactionHash!, block: l.blockNumber!, n: l.args.n!, reason: Number(l.args.reason) })),
-      requests: requests.map((l) => ({ tx: l.transactionHash!, block: l.blockNumber!, requestId: l.args.requestId! })),
-      processed: processed.map((l) => ({
-        tx: l.transactionHash!,
-        block: l.blockNumber!,
-        requestId: l.args.requestId!,
-        status: Number(l.args.status),
-        moved: l.args.moved!,
-      })),
-      acks: acks.map((l) => ({ tx: l.transactionHash!, block: l.blockNumber!, requestId: l.args.requestId!, status: Number(l.args.status) })),
-    },
-    rrDeployBlock,
-  );
+  const range = {
+    lasna: BigInt(arg("lasna-range") ?? LOG_RANGE.lasna.toString()),
+    base: BigInt(arg("base-range") ?? LOG_RANGE.base.toString()),
+  };
+  const legs = await fetchLegs({
+    base: base as PublicClient,
+    lasna: lasna as PublicClient,
+    spike: { ping: spike.ping, poker: spike.poker, rr: spike.rr },
+    allocator,
+    baseFrom: pingFrom,
+    baseTo: baseHead,
+    lasnaFrom: rrDeployBlock,
+    lasnaTo: lasnaHead,
+    range,
+  });
+  const loops = joinLoops(legs, rrDeployBlock);
 
   // Ping -> callback time from Base block timestamps (both legs on Base, so one clock).
   const ts = new Map<bigint, bigint>();

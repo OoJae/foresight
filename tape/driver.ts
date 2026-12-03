@@ -9,22 +9,48 @@
 // the chain refuses early items (TapeDriver.Early). After an interruption, --rebase-after N shifts the on-chain clock
 // by the lag (if it exceeds N seconds), so the rest of the tape keeps its speed; the shift is logged on-chain.
 //
-// Accounts: TAPE_DRIVER_PK (env) signs locally; otherwise --from <address> sends through the node (anvil's unlocked
-// accounts). No key is ever read from a file or the command line.
+// Accounts: --account <name> signs with a foundry keystore (~/.foundry/keystores/<name>, Web3 secret-storage v3,
+// scrypt or pbkdf2, as `cast wallet import` writes it): the password is prompted on the terminal with hidden input and
+// the key is decrypted in this process, used to sign, and never written, logged or passed on. Otherwise --from
+// <address> sends through the node (anvil's unlocked accounts; a public RPC has none). No key is read from the
+// environment, a file other than the keystore, or the command line: TAPE_DRIVER_PK is refused.
 //
 // Usage: npx tsx tape/driver.ts --rpc <url> --driver <address> --tape <encoded.hex> [--speed 1] [--open] [--close]
-//                               [--from <address>] [--max-batch 20] [--max-gas 12000000] [--max-items n]
-//                               [--rebase-after seconds]
+//                               [--account <keystore name> | --from <address>] [--max-batch 20] [--max-gas 12000000]
+//                               [--max-items n] [--rebase-after seconds] [--poll-ms 1000]
+//
+// O4 on Base Sepolia (docs/operations.md section 0.4), once `make mini` has prepared the window in
+// reports/tmp/mini-kelpdao and the Mini's wiring has run: the probe's schedule and seal (cast, the operator's keystore),
+// a read-only check that the sealed hash is the file's (the two hashes printed must be equal), then the window's tape
+// at 1x. After any interruption rerun the last command: it resumes from the chain's nextSeq and nextTickNo. The same
+// lines are in `O4_USAGE` below and in `--help`:
+//
+//   PROBE=$(jq -r .probe reports/deployments/mini-base.json)
+//   DRIVER=$(jq -r .driver reports/deployments/mini-base.json)
+//   cast send $PROBE --data $(cast concat-hex $(cast sig 'schedule(uint64[],uint128[])') $(cat reports/tmp/mini-kelpdao/chunks/probe.hex)) --rpc-url $BASE_SEPOLIA_RPC --account deployer
+//   cast send $PROBE 'seal()' --rpc-url $BASE_SEPOLIA_RPC --account deployer
+//   cast call $PROBE 'scheduleHash()(bytes32)' --rpc-url $BASE_SEPOLIA_RPC
+//   cast keccak $(cat reports/tmp/mini-kelpdao/chunks/probe.hex)
+//   npx tsx tape/driver.ts --rpc $BASE_SEPOLIA_RPC --driver $DRIVER --tape reports/tmp/mini-kelpdao/encoded.hex --speed 1 --open --close --rebase-after 60 --account deployer
 
+import { createDecipheriv, pbkdf2 as pbkdf2Cb, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
 import {
+  bytesToHex,
   createPublicClient,
   createWalletClient,
+  hexToBytes,
   http,
+  keccak256,
   parseEventLogs,
   type Account,
   type Address,
   type Chain,
   type Hex,
+  type LocalAccount,
   type PublicClient,
   type WalletClient,
 } from "viem";
@@ -32,6 +58,15 @@ import { privateKeyToAccount } from "viem/accounts";
 
 import { mergeItems, readEncoded, scheduleHash, type EncodedTape, type Item } from "./encode_frames.ts";
 import { FRAME_ABI, OPEN_ABI, TICK_ABI, isMain, type Frame, type Tick } from "./tapelib.ts";
+
+/** O4's commands on Base Sepolia (the header above): probe schedule and seal, the hash check, the window's tape. */
+export const O4_USAGE = `PROBE=$(jq -r .probe reports/deployments/mini-base.json)
+DRIVER=$(jq -r .driver reports/deployments/mini-base.json)
+cast send $PROBE --data $(cast concat-hex $(cast sig 'schedule(uint64[],uint128[])') $(cat reports/tmp/mini-kelpdao/chunks/probe.hex)) --rpc-url $BASE_SEPOLIA_RPC --account deployer
+cast send $PROBE 'seal()' --rpc-url $BASE_SEPOLIA_RPC --account deployer
+cast call $PROBE 'scheduleHash()(bytes32)' --rpc-url $BASE_SEPOLIA_RPC
+cast keccak $(cat reports/tmp/mini-kelpdao/chunks/probe.hex)
+npx tsx tape/driver.ts --rpc $BASE_SEPOLIA_RPC --driver $DRIVER --tape reports/tmp/mini-kelpdao/encoded.hex --speed 1 --open --close --rebase-after 60 --account deployer`;
 
 /* ---------------------------------------------------------------- TapeDriver ABI (the parts the driver uses) */
 
@@ -116,8 +151,10 @@ export interface DriverOptions {
   tape: string | EncodedTape;
   /** Tape seconds per wall-clock second; 0 = no waiting. Ignored for due times when on-chain pacing is set. */
   speed: number;
+  /** Sends through the node (an unlocked account: anvil). */
   from?: Address;
-  privateKey?: Hex;
+  /** Signs locally: the CLI builds it from a foundry keystore (`keystoreAccount`); there is no raw-key option. */
+  account?: LocalAccount;
   open?: boolean;
   close?: boolean;
   maxBatchItems?: number;
@@ -229,15 +266,16 @@ export async function runDriver(opts: DriverOptions): Promise<DriverResult> {
   const retries = opts.retries ?? 5;
   const tape = typeof opts.tape === "string" ? readEncoded(opts.tape) : opts.tape;
 
+  if (opts.account && opts.from) throw new Error("pass --account or --from, not both");
+  let account: Account | Address;
+  if (opts.account) account = opts.account;
+  else if (opts.from) account = opts.from;
+  else throw new Error(NO_ACCOUNT);
   const transport = http(opts.rpc, { timeout: 120_000 });
   const pollingInterval = opts.pollMs ?? 1000;
   const pc = createPublicClient({ transport, pollingInterval }) as PublicClient;
   const chainId = await pc.getChainId();
   const chain = { id: chainId, name: `chain-${chainId}`, nativeCurrency: { name: "ETH", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [opts.rpc] } } } as Chain;
-  let account: Account | Address;
-  if (opts.privateKey) account = privateKeyToAccount(opts.privateKey);
-  else if (opts.from) account = opts.from;
-  else throw new Error("no account: set TAPE_DRIVER_PK or pass --from");
   const wc = createWalletClient({ account, chain, transport, pollingInterval }) as WalletClient;
   const sender = typeof account === "string" ? account : account.address;
 
@@ -373,18 +411,231 @@ export async function runDriver(opts: DriverOptions): Promise<DriverResult> {
   return { applied, transactions, done, closed, state };
 }
 
+/* ---------------------------------------------------------------- keystore signer (foundry --account) */
+
+const NO_ACCOUNT =
+  "no account: pass --account <keystore name> (a foundry keystore in ~/.foundry/keystores; the password is prompted), " +
+  "or --from <address> on a local node with unlocked accounts";
+
+/** Why the environment key is refused (the project's rule: keys only through a keystore with a password prompt). */
+export const ENV_KEY_REFUSED =
+  "TAPE_DRIVER_PK is set: the driver no longer reads a key from the environment. Unset it (unset TAPE_DRIVER_PK) and " +
+  "sign with a foundry keystore instead: --account deployer (the password is prompted on the terminal).";
+
+/** The default foundry keystore folder (`cast wallet import <name> --interactive` writes there). */
+export const KEYSTORE_DIR = join(homedir(), ".foundry", "keystores");
+
+/** The keystore file of `--account <name>`: a bare name in `dir` (no paths, as foundry's own `--account`). */
+export function keystorePath(name: string, dir: string = KEYSTORE_DIR): string {
+  if (!/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(name)) {
+    throw new Error(`--account takes a keystore name from ${dir} (cast wallet list), not a path: ${JSON.stringify(name)}`);
+  }
+  return join(dir, name);
+}
+
+interface KdfScrypt {
+  dklen: number;
+  n: number;
+  r: number;
+  p: number;
+  salt: string;
+}
+interface KdfPbkdf2 {
+  dklen: number;
+  c: number;
+  prf: string;
+  salt: string;
+}
+interface CryptoV3 {
+  cipher: string;
+  cipherparams: { iv: string };
+  ciphertext: string;
+  kdf: string;
+  kdfparams: KdfScrypt | KdfPbkdf2;
+  mac: string;
+}
+
+const scryptAsync = promisify(scryptCb) as (
+  password: Buffer,
+  salt: Buffer,
+  keylen: number,
+  options: { N: number; r: number; p: number; maxmem: number },
+) => Promise<Buffer>;
+const pbkdf2Async = promisify(pbkdf2Cb);
+
+const unhex = (h: string, what: string): Buffer => {
+  const s = h.startsWith("0x") ? h.slice(2) : h;
+  if (!/^([0-9a-fA-F]{2})*$/.test(s)) throw new Error(`keystore: ${what} is not hex`);
+  return Buffer.from(s, "hex");
+};
+
+/**
+ * Decrypts a Web3 secret-storage v3 keystore (geth, foundry's `cast wallet import`): the key derived by scrypt or
+ * pbkdf2 (hmac-sha256) from the password, the MAC keccak256(derived[16..32] ++ ciphertext) checked in constant time,
+ * then aes-128-ctr with derived[0..16]. Node's crypto (OpenSSL) does the KDFs and the cipher, viem's keccak256 the MAC.
+ * Returns the 32-byte key; the caller zeroes it once the account is built. A wrong password is a MAC mismatch.
+ */
+export async function decryptKeystore(json: string | object, password: string): Promise<Uint8Array> {
+  const j = (typeof json === "string" ? JSON.parse(json) : json) as { version?: number; address?: string; crypto?: CryptoV3; Crypto?: CryptoV3 };
+  if (j.version !== 3) throw new Error(`keystore: version ${j.version} (only Web3 secret-storage v3)`);
+  const c = j.crypto ?? j.Crypto;
+  if (!c) throw new Error("keystore: no crypto section");
+  if (c.cipher !== "aes-128-ctr") throw new Error(`keystore: cipher ${c.cipher} (only aes-128-ctr)`);
+  const pw = Buffer.from(password.normalize("NFKC"), "utf8");
+  const pwRaw = Buffer.from(password, "utf8");
+  const salt = unhex(c.kdfparams.salt, "salt");
+  const dklen = c.kdfparams.dklen;
+  if (!Number.isInteger(dklen) || dklen < 32) throw new Error(`keystore: dklen ${dklen} (needs at least 32)`);
+  const derive = async (pass: Buffer): Promise<Buffer> => {
+    if (c.kdf === "scrypt") {
+      const k = c.kdfparams as KdfScrypt;
+      const ok = (x: number) => Number.isInteger(x) && x > 0;
+      if (!ok(k.n) || (k.n & (k.n - 1)) !== 0 || k.n < 2 || k.n > 2 ** 22 || !ok(k.r) || !ok(k.p) || k.r * k.p > 64) {
+        throw new Error(`keystore: scrypt parameters out of range (n ${k.n}, r ${k.r}, p ${k.p})`);
+      }
+      return scryptAsync(pass, salt, dklen, { N: k.n, r: k.r, p: k.p, maxmem: 256 * k.n * k.r + 64 * 1024 * 1024 });
+    }
+    if (c.kdf === "pbkdf2") {
+      const k = c.kdfparams as KdfPbkdf2;
+      if (k.prf !== "hmac-sha256") throw new Error(`keystore: pbkdf2 prf ${k.prf} (only hmac-sha256)`);
+      if (!Number.isInteger(k.c) || k.c < 1 || k.c > 10_000_000) throw new Error(`keystore: pbkdf2 count ${k.c}`);
+      return pbkdf2Async(pass, salt, k.c, dklen, "sha256");
+    }
+    throw new Error(`keystore: kdf ${c.kdf} (only scrypt or pbkdf2)`);
+  };
+  const ciphertext = unhex(c.ciphertext, "ciphertext");
+  const mac = unhex(c.mac, "mac");
+  const macOf = (dk: Buffer) => Buffer.from(hexToBytes(keccak256(Buffer.concat([dk.subarray(16, 32), ciphertext]))));
+  // The password as typed (foundry, geth), then its NFKC form (ethers) when that differs.
+  const tries = pw.equals(pwRaw) ? [pwRaw] : [pwRaw, pw];
+  try {
+    for (const pass of tries) {
+      const dk = await derive(pass);
+      try {
+        const m = macOf(dk);
+        if (m.length !== mac.length || !timingSafeEqual(m, mac)) continue;
+        const decipher = createDecipheriv("aes-128-ctr", dk.subarray(0, 16), unhex(c.cipherparams.iv, "iv"));
+        const key = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+        const out = new Uint8Array(key);
+        key.fill(0);
+        if (out.length !== 32) {
+          out.fill(0);
+          throw new Error(`keystore: the decrypted key is ${out.length} bytes, not 32`);
+        }
+        return out;
+      } finally {
+        dk.fill(0);
+      }
+    }
+  } finally {
+    pw.fill(0);
+    pwRaw.fill(0);
+  }
+  throw new Error("keystore: wrong password (MAC mismatch)");
+}
+
+/** The minimal terminal the prompt needs (process.stdin and process.stderr, or a test's fake). */
+export interface PromptIO {
+  input: NodeJS.ReadableStream & { isTTY?: boolean; setRawMode?: (raw: boolean) => unknown };
+  output: NodeJS.WritableStream;
+}
+
+/**
+ * Reads a password from the terminal with hidden input: raw mode, nothing echoed, Enter ends it, Backspace deletes,
+ * Ctrl-C aborts. Refuses without a TTY (no password file, pipe or environment variable).
+ */
+export function promptHidden(question: string, io: PromptIO = { input: process.stdin, output: process.stderr }): Promise<string> {
+  const { input, output } = io;
+  if (!input.isTTY || typeof input.setRawMode !== "function") {
+    return Promise.reject(
+      new Error("--account needs a terminal: the keystore password is prompted with hidden input (stdin is not a TTY)"),
+    );
+  }
+  output.write(question);
+  input.setRawMode(true);
+  input.resume();
+  return new Promise((resolve, reject) => {
+    let pw = "";
+    const finish = (err?: Error) => {
+      input.removeListener("data", onData);
+      input.setRawMode!(false);
+      input.pause();
+      output.write("\n");
+      if (err) reject(err);
+      else resolve(pw);
+    };
+    const onData = (chunk: Buffer | string) => {
+      // Arrow keys and other escape sequences are not part of a password.
+      const text = chunk.toString().replace(/\u001b\[[0-9;]*[A-Za-z~]/g, "");
+      for (const ch of text) {
+        if (ch === "\r" || ch === "\n" || ch === "\u0004") return finish();
+        if (ch === "\u0003") return finish(new Error("password prompt aborted (Ctrl-C)"));
+        if (ch === "\u007f" || ch === "\b") pw = pw.slice(0, -1);
+        else if (ch >= " ") pw += ch;
+      }
+    };
+    input.on("data", onData);
+  });
+}
+
+/**
+ * The signer of `--account <name>`: reads ~/.foundry/keystores/<name>, prompts for its password, decrypts in this
+ * process and returns a viem local account. The key bytes are zeroed after the account is built; neither the key nor
+ * the password is written or logged.
+ */
+export async function keystoreAccount(
+  name: string,
+  opts: { dir?: string; prompt?: (question: string) => Promise<string> } = {},
+): Promise<LocalAccount> {
+  const path = keystorePath(name, opts.dir);
+  if (!existsSync(path)) {
+    throw new Error(`no keystore ${path}: list them with cast wallet list, add one with cast wallet import ${name} --interactive`);
+  }
+  const password = await (opts.prompt ?? promptHidden)(`Enter keystore password for ${name}: `);
+  const file = JSON.parse(readFileSync(path, "utf8")) as { address?: string };
+  const key = await decryptKeystore(file, password);
+  let account: LocalAccount;
+  try {
+    account = privateKeyToAccount(bytesToHex(key));
+  } finally {
+    key.fill(0);
+  }
+  if (file.address && `0x${file.address.replace(/^0x/, "")}`.toLowerCase() !== account.address.toLowerCase()) {
+    throw new Error(`keystore ${name}: the decrypted key's address is not the file's (${file.address})`);
+  }
+  return account;
+}
+
 /* ---------------------------------------------------------------- CLI */
 
-function parseArgs(argv: string[]): DriverOptions {
+export const USAGE =
+  "usage: driver.ts --rpc <url> --driver <address> --tape <encoded.hex> [--speed 1] [--open] [--close]\n" +
+  "                 [--account <keystore name> | --from <address>] [--max-batch 20] [--max-gas 12000000]\n" +
+  "                 [--max-items n] [--rebase-after seconds] [--poll-ms 1000]\n" +
+  "O4 on Base Sepolia (probe schedule and seal, check, then the window's tape at 1x):\n" +
+  O4_USAGE;
+
+/** The CLI's options and the keystore to sign with. Refuses TAPE_DRIVER_PK and any raw-key flag. */
+export function parseArgs(
+  argv: string[],
+  env: Record<string, string | undefined> = process.env,
+): { opts: DriverOptions; accountName?: string } {
+  if (env.TAPE_DRIVER_PK !== undefined) throw new Error(ENV_KEY_REFUSED);
   const o: Partial<DriverOptions> = { speed: 1 };
+  let accountName: string | undefined;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    const next = () => argv[++i];
+    const next = () => {
+      const v = argv[++i];
+      if (v === undefined || v.startsWith("--")) throw new Error(`${a} needs a value\n${USAGE}`);
+      return v;
+    };
     if (a === "--rpc") o.rpc = next();
     else if (a === "--driver") o.driver = next() as Address;
     else if (a === "--tape") o.tape = next();
     else if (a === "--speed") o.speed = Number(next());
     else if (a === "--from") o.from = next() as Address;
+    else if (a === "--account") accountName = next();
     else if (a === "--open") o.open = true;
     else if (a === "--close") o.close = true;
     else if (a === "--max-batch") o.maxBatchItems = Number(next());
@@ -392,21 +643,38 @@ function parseArgs(argv: string[]): DriverOptions {
     else if (a === "--max-items") o.maxItems = Number(next());
     else if (a === "--rebase-after") o.rebaseAfter = Number(next());
     else if (a === "--poll-ms") o.pollMs = Number(next());
-    else throw new Error(`unknown argument ${a}`);
+    else if (a === "--help" || a === "-h") throw new Error(USAGE);
+    else if (/^--(private-key|pk|key|mnemonic)\b/.test(a)) {
+      throw new Error(`${a} is refused: keys come only from a foundry keystore (--account deployer)`);
+    } else throw new Error(`unknown argument ${a}\n${USAGE}`);
   }
-  if (!o.rpc || !o.driver || !o.tape) throw new Error("usage: driver.ts --rpc <url> --driver <address> --tape <encoded.hex> [options]");
-  const pk = process.env.TAPE_DRIVER_PK as Hex | undefined;
-  if (pk) o.privateKey = pk;
-  return o as DriverOptions;
+  if (!o.rpc || !o.driver || !o.tape) throw new Error(USAGE);
+  if (accountName !== undefined && o.from !== undefined) throw new Error("pass --account or --from, not both");
+  if (accountName !== undefined) keystorePath(accountName);
+  return { opts: o as DriverOptions, accountName };
+}
+
+async function cli(): Promise<void> {
+  const { opts, accountName } = parseArgs(process.argv.slice(2));
+  if (accountName !== undefined) {
+    opts.account = await keystoreAccount(accountName);
+    console.log(`[tape-driver] keystore ${accountName}: signing as ${opts.account.address}`);
+  }
+  const r = await runDriver(opts);
+  console.log(
+    JSON.stringify({
+      applied: r.applied,
+      done: r.done,
+      closed: r.closed,
+      nextSeq: r.state.nextSeq.toString(),
+      nextTickNo: r.state.nextTickNo.toString(),
+    }),
+  );
 }
 
 if (isMain(import.meta.url)) {
-  runDriver(parseArgs(process.argv.slice(2)))
-    .then((r) => {
-      console.log(JSON.stringify({ applied: r.applied, done: r.done, closed: r.closed, nextSeq: r.state.nextSeq.toString(), nextTickNo: r.state.nextTickNo.toString() }));
-    })
-    .catch((e) => {
-      console.error(e);
-      process.exit(1);
-    });
+  cli().catch((e) => {
+    console.error(e instanceof Error ? e.message : e);
+    process.exit(1);
+  });
 }
