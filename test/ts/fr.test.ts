@@ -3,12 +3,16 @@
 // committed warm-start files, the Foundry storage dumps of july-train word for word (ticks 0-200 line by line, and the
 // chain hash up to tick 1280, past the first D43/D44 difference at tick 1265, in both modes: reports/twin/
 // foundry-trace-julytrain-d44.json from the D44 core, foundry-trace-julytrain.json from 612bb0c), every TrainStep up to
-// tick 1280 recomputed from its Scored logs and the ring's x (twin/frTrain.ts), and a deterministic trace hash.
+// tick 1280 recomputed from its Scored logs and the ring's x (twin/frTrain.ts), the three instances' model-path event
+// chains at ticks 200, 1000 and 1280 against test/twin/FRTraceEvents.t.sol's
+// (reports/twin/foundry-events-julytrain-d44.json), and a deterministic trace hash.
 // With FR_TWIN_FULL=1: the whole july-train replay in both modes, which must give every hash and summary.json field of
-// that mode's make warmstart (D44: reports/warmstart; D43: reports/twin/d43-612bb0c) and every Foundry dump line.
+// that mode's make warmstart (D44: reports/warmstart; D43: reports/twin/d43-612bb0c), every Foundry dump line and (D44)
+// Foundry's event chains over the whole window and the install.
 // Run: npx vitest run test/ts/fr.test.ts; the full replays: FR_TWIN_FULL=1 npx vitest run test/ts/fr.test.ts
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { keccak256, toBytes } from "viem";
 import { describe, expect, it } from "vitest";
 
 import * as B from "../../twin/brain.ts";
@@ -28,8 +32,10 @@ import {
 } from "../../twin/fr.ts";
 import { TrainChain, decodeScored, recomputeTrainStep } from "../../twin/frTrain.ts";
 import {
+  EVENT_CHECKPOINT_TICKS,
   INSTANCES,
   LineChain,
+  MODEL_EVENTS,
   REPO_ROOT,
   brainSeed,
   checkMode,
@@ -41,6 +47,7 @@ import {
   prepareInMemory,
   replayWarmStart,
   type DumpFixture,
+  type EventFixture,
   type ModeCheck,
 } from "../../twin/warmStart.ts";
 import { scheduleHash, type EncodedTape } from "../../tape/encode_frames.ts";
@@ -256,6 +263,7 @@ describe("FR twin against the Foundry warm start: july-train to tick 1280, both 
   const hashes = json("reports/warmstart/hashes.json");
   const fx44 = json("reports/twin/foundry-trace-julytrain-d44.json") as DumpFixture;
   const fx43 = json("reports/twin/foundry-trace-julytrain.json") as DumpFixture;
+  const fxEv = json("reports/twin/foundry-events-julytrain-d44.json") as EventFixture;
   const CP = 1280;
 
   it("prepares july-train exactly as make warmstart (tapeHash, schedule hash, tape id)", () => {
@@ -272,6 +280,7 @@ describe("FR twin against the Foundry warm start: july-train to tick 1280, both 
     const lines: string[] = [];
     const d = deployment(FR.MODE_MODEL, 1);
     const train = new TrainChain(B.makeBrain(brainSeed()), d.w0, d.model.etaQ24);
+    const evAt = new Map<number, { step: number; chains: { events: number; hash: string }[] }>();
     replayWarmStart(tape, {
       dump: (l) => {
         chain.add(l);
@@ -279,7 +288,23 @@ describe("FR twin against the Foundry warm start: july-train to tick 1280, both 
       },
       stopAfterTick: BigInt(CP),
       onEvents: (k, evs, fr) => k === 0 && train.onEvents(evs, fr),
+      onEventStep: (step, tick, chains) => {
+        if (EVENT_CHECKPOINT_TICKS.includes(tick)) {
+          evAt.set(tick, { step, chains: chains.map((c) => ({ events: c.n, hash: c.hash })) });
+        }
+      },
     });
+    // The model-path event chains (FRTraceEvents.t.sol) at every committed checkpoint up to CP: 200, 1000 and 1280.
+    const evCps = fxEv.checkpoints.filter((c) => c.tick <= CP);
+    expect(evCps.map((c) => c.tick)).toEqual([200, 1000, 1280]);
+    for (const c of evCps) {
+      const got = evAt.get(c.tick)!;
+      expect(got.step, `driver steps at tick ${c.tick}`).toBe(c.step);
+      INSTANCES.forEach((inst, k) => {
+        const where = `${inst.key} at tick ${c.tick}: run npx tsx twin/warmStart.ts --events-diff <checkpoints.jsonl>`;
+        expect(got.chains[k], where).toEqual(c.instances[inst.key]);
+      });
+    }
     lines.forEach((l, i) => {
       const at = JSON.parse(l);
       const where = `tick ${at.tick}, instance ${at.fr}: run npx tsx twin/warmStart.ts --diff <dump>`;
@@ -301,6 +326,21 @@ describe("FR twin against the Foundry warm start: july-train to tick 1280, both 
     expect(chain.n).toBe(cp.lines);
     expect(chain.hash, "run npx tsx twin/warmStart.ts --d43 --diff <612bb0c dump>").toBe(cp.chainHash);
   }, 30_000);
+
+  it("the event list: each model-path signature hashes to the twin's topic0 and to the Foundry fixture's", () => {
+    expect(fxEv.events.map((x) => x.name)).toEqual(MODEL_EVENTS.map((x) => x.name));
+    MODEL_EVENTS.forEach((x, i) => {
+      const t0 = keccak256(toBytes(x.signature));
+      expect(BigInt(t0), x.name).toBe(EV[x.name]);
+      expect(fxEv.events[i]!.topic0, x.name).toBe(t0);
+      expect(fxEv.events[i]!.signature, x.name).toBe(x.signature);
+    });
+    // Foundry's integrity: no handler failed and no model-path log after the window, on any instance.
+    for (const x of Object.values(fxEv.instances)) {
+      expect(x.reactFailed).toBe(0);
+      expect(x.afterWindow).toBe(0);
+    }
+  });
 
   it("recomputeTrainStep: no label leaves W as it was, one label moves it; Scored y must be a Q15 label", () => {
     const d = deployment(FR.MODE_MODEL, 1);
@@ -359,6 +399,22 @@ describe.runIf(process.env.FR_TWIN_FULL === "1")("FR_TWIN_FULL=1: the whole july
     }
     expect(c.foundryTrace!.lines.equal, `${c.mode} Foundry dump lines`).toBe(true);
     expect(c.foundryTrace!.chainHash.equal, `${c.mode} Foundry dump chain`).toBe(true);
+    // The event chains: compared in D44 (FRTraceEvents.t.sol ran on the D44 core); no D43 fixture.
+    if (c.mode === "d44") {
+      expect(c.foundryEvents, "d44 events fixture").not.toBeNull();
+      for (const [key, x] of Object.entries(c.instances)) {
+        const v = x.foundryEvents!;
+        const at = `${c.mode} ${key} events`;
+        expect(v.window.events.equal, `${at} window count`).toBe(true);
+        expect(v.window.hash.equal, `${at} window chain`).toBe(true);
+        expect(v.window.counts.equal, `${at} counts`).toBe(true);
+        expect(v.install.events.equal, `${at} install count`).toBe(true);
+        expect(v.install.hash.equal, `${at} install chain`).toBe(true);
+        expect(v.notFolded.twin, `${at}: the twin emits nothing off the model path in the window`).toBe(0);
+      }
+    } else {
+      expect(c.foundryEvents).toBeNull();
+    }
     expect(c.allEqual).toBe(true);
   };
 

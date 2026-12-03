@@ -2,6 +2,7 @@
   "note": "Foundry dump of FR-LAB, FR-BASE and FR-E storage after every july-train tick, replayed exactly as make warmstart (REPLAY in Foundry, not live). The FR-level twin (twin/warmStart.ts) must produce the same lines.",
   "generator": "TWIN_TRACE=1 TWIN_TRACE_TO=<last tick> forge test --match-path test/twin/FRTraceWarmStart.t.sol, then npx tsx twin/warmStart.ts --fixture <dump> --window-to <tick> --out <this file>",
   "sources": "612bb0c plus the uncommitted D44 core of 2026-12-03 (src/reactive: ForesightScore, ForesightTick, ForesightViews, Q, FRStorage, ForesightReactive, IForesightReactive; the tree P4's D44 make warmstart ran on), test/e2e/helpers/LabStack.sol and test/lab/helpers/LabFixture.sol as at 612bb0c; test/twin/FRTraceWarmStart.t.sol; prepared tape tapeHash 0x9d74fabf6ce04b8acdaab3205aa9efa7b29a9735259386b59850147a1cbd41c6",
+  "reverified": "phase E (2026-12-03): FRTraceWarmStart.t.sol rerun (TWIN_TRACE=1 TWIN_TRACE_TO=5400) on 96e4d15 plus the working tree with P1's closed-gate poke rule in src/reactive; its 16,203 masked lines give the same window line hashes, tick-1280 checkpoint and full chain hash as this file",
   "mask": "core word bit 29 (F_MATERIAL) cleared on both sides: it depends on lastQ90, i.e. the publish state machine, not twinned yet",
   "lineHash": "keccak256 of the masked line (UTF-8); chainHash: h <- keccak256(h || lineHash), from h = 0, over every line",
   "window": {

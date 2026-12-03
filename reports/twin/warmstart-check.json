@@ -1,5 +1,5 @@
 {
-  "note": "twin/warmStart.ts --check: make warmstart replayed by the FR-level twin (TypeScript, spec-v1.2 10) in both semantics modes, every hash compared with that mode's Foundry reference. REPLAY of july-train, not live. d44 (the default; spec D44, POST HOC, disclosed) scores min(lane, 2^15) and puts q*_FRZ on the wide grid; d43 is the code as committed at 612bb0c. equal: null means the reference holds no such value. The tape hashes come from tape/encode_frames.ts and the seed from src/brain/BrainSeed.sol, not from the FR twin; summary.json's publishes and pokes count the publish state machine's events, which the twin does not cover.",
+  "note": "twin/warmStart.ts --check: make warmstart replayed by the FR-level twin (TypeScript, spec-v1.2 10) in both semantics modes, every hash compared with that mode's Foundry reference. REPLAY of july-train, not live. d44 (the default; spec D44, POST HOC, disclosed) scores min(lane, 2^15) and puts q*_FRZ on the wide grid; d43 is the code as committed at 612bb0c. equal: null means the reference holds no such value. The tape hashes come from tape/encode_frames.ts and the seed from src/brain/BrainSeed.sol, not from the FR twin; summary.json's publishes and pokes count the publish state machine's events, which the twin does not cover. foundryEvents (d44 only): the twin's keccak chain over each instance's model-path logs (MODEL_EVENTS: no publish path, no RebalanceObserved) from openTape to the tape's last advance, and over every log of freezeTwin and the install, against test/twin/FRTraceEvents.t.sol's on the same replay. The publish path is not twinned, so spec 10's R12 stays open.",
   "generator": "npx tsx twin/warmStart.ts --check",
   "tape": "REPLAY of Ethereum mainnet july-train, blocks 22913695-22949536. NOT LIVE.",
   "allEqual": true,
@@ -105,6 +105,85 @@
             "traceHash": "0xcd5e64134954d32afbbc4f538a64b8175ce90c87e0f7508fe6103b1d0ec41df0",
             "events": 43210
           },
+          "foundryEvents": {
+            "window": {
+              "events": {
+                "twin": "43181",
+                "reference": "43181",
+                "equal": true
+              },
+              "hash": {
+                "twin": "0xb0a44b2669063eccf55a097047eae4fecf3ab3a301e0e7f47634c0b7e9e46832",
+                "reference": "0xb0a44b2669063eccf55a097047eae4fecf3ab3a301e0e7f47634c0b7e9e46832",
+                "equal": true
+              },
+              "counts": {
+                "equal": true,
+                "twin": {
+                  "Committed": 5400,
+                  "EnsembleStep": 5392,
+                  "Scored": 16176,
+                  "TierChanged": 24,
+                  "TrainStep": 5392,
+                  "TickContinue": 10792,
+                  "LabelDropped": 0,
+                  "IntegrityStrike": 0,
+                  "MirrorDrift": 5,
+                  "ReorgSuspected": 0,
+                  "LearnLost": 0
+                }
+              }
+            },
+            "install": {
+              "events": {
+                "twin": "29",
+                "reference": "29",
+                "equal": true
+              },
+              "hash": {
+                "twin": "0x2951b41d6b180755280d7c71c1d3b69c20d45c7004244e1418c92ba4ab840d4e",
+                "reference": "0x2951b41d6b180755280d7c71c1d3b69c20d45c7004244e1418c92ba4ab840d4e",
+                "equal": true
+              },
+              "names": [
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "TwinFrozen",
+                "KindSet",
+                "SlotsReset",
+                "StateInitialized",
+                "ConfigLocked"
+              ]
+            },
+            "foundryReactFailed": 0,
+            "foundryAfterWindow": 0,
+            "notFolded": {
+              "foundry": 2011,
+              "twin": 0
+            }
+          },
           "summary": {
             "compared": 48,
             "equal": 48,
@@ -174,6 +253,84 @@
           "twinTrace": {
             "traceHash": "0x76a6be4d54b27f42b402c16dbf18c441bb03d542331ddbd9216928b11033d129",
             "events": 27009
+          },
+          "foundryEvents": {
+            "window": {
+              "events": {
+                "twin": "27005",
+                "reference": "27005",
+                "equal": true
+              },
+              "hash": {
+                "twin": "0x611f30a340d5853c91a53be5ad9a29d81b46894a693f491b25c93a9845c3aeed",
+                "reference": "0x611f30a340d5853c91a53be5ad9a29d81b46894a693f491b25c93a9845c3aeed",
+                "equal": true
+              },
+              "counts": {
+                "equal": true,
+                "twin": {
+                  "Committed": 5400,
+                  "EnsembleStep": 0,
+                  "Scored": 16176,
+                  "TierChanged": 24,
+                  "TrainStep": 0,
+                  "TickContinue": 5400,
+                  "LabelDropped": 0,
+                  "IntegrityStrike": 0,
+                  "MirrorDrift": 5,
+                  "ReorgSuspected": 0,
+                  "LearnLost": 0
+                }
+              }
+            },
+            "install": {
+              "events": {
+                "twin": "28",
+                "reference": "28",
+                "equal": true
+              },
+              "hash": {
+                "twin": "0xc45dd9dc1c4c9a25168d456c0ccc8a9c76f3abd3da4ab9ad957636087881f3b6",
+                "reference": "0xc45dd9dc1c4c9a25168d456c0ccc8a9c76f3abd3da4ab9ad957636087881f3b6",
+                "equal": true
+              },
+              "names": [
+                "KindSet",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "SlotsReset",
+                "StateInitialized",
+                "ConfigLocked"
+              ]
+            },
+            "foundryReactFailed": 0,
+            "foundryAfterWindow": 0,
+            "notFolded": {
+              "foundry": 2083,
+              "twin": 0
+            }
           },
           "summary": {
             "compared": 48,
@@ -245,6 +402,84 @@
             "traceHash": "0x3c5f165a2f1c7c24801b604a60e1eb6b3c82b4903c45463097993cb233944fac",
             "events": 26985
           },
+          "foundryEvents": {
+            "window": {
+              "events": {
+                "twin": "26981",
+                "reference": "26981",
+                "equal": true
+              },
+              "hash": {
+                "twin": "0x64f10f2cdf0a59ea66f44852ed69ee1c17cce6e40399e8f4b010172ec06033ea",
+                "reference": "0x64f10f2cdf0a59ea66f44852ed69ee1c17cce6e40399e8f4b010172ec06033ea",
+                "equal": true
+              },
+              "counts": {
+                "equal": true,
+                "twin": {
+                  "Committed": 5400,
+                  "EnsembleStep": 0,
+                  "Scored": 16176,
+                  "TierChanged": 0,
+                  "TrainStep": 0,
+                  "TickContinue": 5400,
+                  "LabelDropped": 0,
+                  "IntegrityStrike": 0,
+                  "MirrorDrift": 5,
+                  "ReorgSuspected": 0,
+                  "LearnLost": 0
+                }
+              }
+            },
+            "install": {
+              "events": {
+                "twin": "28",
+                "reference": "28",
+                "equal": true
+              },
+              "hash": {
+                "twin": "0xe9a90329991257ac1a1024fbabb3ff218909a5ef2d6fd3d174624bdf9361155c",
+                "reference": "0xe9a90329991257ac1a1024fbabb3ff218909a5ef2d6fd3d174624bdf9361155c",
+                "equal": true
+              },
+              "names": [
+                "KindSet",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "LabelDropped",
+                "SlotsReset",
+                "StateInitialized",
+                "ConfigLocked"
+              ]
+            },
+            "foundryReactFailed": 0,
+            "foundryAfterWindow": 0,
+            "notFolded": {
+              "foundry": 655,
+              "twin": 0
+            }
+          },
           "summary": {
             "compared": 48,
             "equal": 48,
@@ -269,6 +504,24 @@
           "reference": "0xa8a8fa0ebf7d6bc2192b3a927d7d9a31ace250601f9578fd48073344a753edac",
           "equal": true
         }
+      },
+      "foundryEvents": {
+        "fixture": "reports/twin/foundry-events-julytrain-d44.json",
+        "sources": "96e4d15 plus the phase E working tree of 2026-12-03: the D44 core with P1's closed-gate poke rule (src/reactive/ForesightReactive.sol sha256 705b60e2f3ed43ec..., lib/FRStorage.sol e5d7efd818e91358..., lib/Pack.sol dae663e6e953048b...), test/e2e/helpers/LabStack.sol ce89164c1eb533ac..., test/twin/FRTraceEvents.t.sol 37cf34761dc6cbaa...; every src, test, script and deploy file of the Foundry run equal to the working tree; prepared tape tapeHash 0x9d74fabf6ce04b8acdaab3205aa9efa7b29a9735259386b59850147a1cbd41c6 (make twin-check's reports/tmp/p3-july-train)",
+        "window": "openTape (TapeTick 0 and every reaction it causes) through the tape's last advance() call and its reactions; the wiring before it and closeTape after it are outside",
+        "events": [
+          "Committed",
+          "EnsembleStep",
+          "Scored",
+          "TierChanged",
+          "TrainStep",
+          "TickContinue",
+          "LabelDropped",
+          "IntegrityStrike",
+          "MirrorDrift",
+          "ReorgSuspected",
+          "LearnLost"
+        ]
       },
       "allEqual": true
     },
@@ -373,6 +626,7 @@
             "traceHash": "0x0c14ed56929a644a57fd786f197509e6a907421f16c7b629cf90691e8817ab22",
             "events": 43210
           },
+          "foundryEvents": null,
           "summary": {
             "compared": 48,
             "equal": 48,
@@ -443,6 +697,7 @@
             "traceHash": "0x76a6be4d54b27f42b402c16dbf18c441bb03d542331ddbd9216928b11033d129",
             "events": 27009
           },
+          "foundryEvents": null,
           "summary": {
             "compared": 48,
             "equal": 48,
@@ -513,6 +768,7 @@
             "traceHash": "0x3c5f165a2f1c7c24801b604a60e1eb6b3c82b4903c45463097993cb233944fac",
             "events": 26985
           },
+          "foundryEvents": null,
           "summary": {
             "compared": 48,
             "equal": 48,
@@ -538,6 +794,7 @@
           "equal": true
         }
       },
+      "foundryEvents": null,
       "allEqual": true
     }
   }

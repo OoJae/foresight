@@ -11,7 +11,9 @@
 // without a board), then WarmStart.t.sol's install of each file on its own instance: setKind(3, true) -> initState ->
 // lockConfig. The result is each instance's stateHash = keccak256(abi.encode(InitState)), modelHash (D30),
 // weightsHash, the StateInitialized and ConfigLocked hashes, and the summary.json fields the twin computes, compared
-// with reports/warmstart/hashes.json and summary.json.
+// with reports/warmstart/hashes.json and summary.json; and two event chains per instance, compared with
+// test/twin/FRTraceEvents.t.sol's (reports/twin/foundry-events-julytrain-d44.json): the model-path logs (MODEL_EVENTS)
+// from openTape to the tape's last advance, and every log of freezeTwin and the install.
 //
 // Semantics: D44 by default (the chain since D44: scores on min(lane, 2^15), q*_FRZ on the wide grid), compared with
 // reports/warmstart (make warmstart rerun on the D44 core). --d43 runs the code as committed at 612bb0c and compares
@@ -25,15 +27,22 @@
 //          [--d43 | --d44 | --only-score-cap | --only-frz-wide] [--dump <file> --from A --to B] [--write <json>]
 //          [--quiet]
 //        npx tsx twin/warmStart.ts --check [--write reports/twin/warmstart-check.json]   both modes: every hash,
-//          summary.json field and Foundry storage-fixture chain against that mode's reference
+//          summary.json field, Foundry storage-fixture chain and (d44) Foundry event chain against that mode's
+//          reference
 //        npx tsx twin/warmStart.ts [--d43] --diff <foundry dump>   first diverging tick, instance and storage word
 //        npx tsx twin/warmStart.ts --fixture <foundry dump> --window-to 200 --checkpoints 1280
 //          --out reports/twin/foundry-trace-julytrain-d44.json --sources <text>
+//        npx tsx twin/warmStart.ts --events-diff <TWIN_EVENTS_OUT>.checkpoints.jsonl   the first driver step whose
+//          event chain differs from FRTraceEvents.t.sol's; [--events-dump <file>] writes the twin's checkpoint lines,
+//          [--events-detail <file> --from A --to B] every folded log while the last tick played is in [A, B]
+//        npx tsx twin/warmStart.ts --events-fixture <TWIN_EVENTS_OUT>
+//          --out reports/twin/foundry-events-julytrain-d44.json --sources <text>
 // The tape directory is prepare_tape.ts's output, as `make warmstart` makes it:
 //   npx tsx script/reproduce/prepare_tape.ts tape/raw/july-train --out reports/tmp/p3-july-train --no-schedule
 // A Foundry dump is test/twin/FRTraceWarmStart.t.sol's (TWIN_TRACE=1): the same storage words, one JSON line per tick
-// and instance. Exit code 1 when a hash or summary field differs from the mode's reference (none for the one-switch
-// diagnostics --only-score-cap and --only-frz-wide) or when --diff finds a divergence.
+// and instance. Foundry's event chains are test/twin/FRTraceEvents.t.sol's (TWIN_EVENTS=1). Exit code 1 when a hash
+// or summary field differs from the mode's reference (none for the one-switch diagnostics --only-score-cap and
+// --only-frz-wide) or when --diff or --events-diff finds a divergence.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -91,6 +100,8 @@ const ADAPTER = [
   0xada0000000000000000000000000000000000001n,
 ];
 const TAPE_FLAG_AAVE_FILTER = 8;
+/** script/reproduce/prepare_tape.ts's default --chunks, which make warmstart uses: merged items per Foundry chunk. */
+export const PREPARE_TAPE_CHUNK = 250;
 /** Data kind 3 (TAPE_TEST): the board the warm-start files are installed under (WarmStart.t.sol, make reproduce). */
 const KIND_TAPE_TEST = 3;
 const FLAGS_DEFAULT = 1 | 2 | 8;
@@ -279,8 +290,21 @@ export interface ReplayOptions {
   dumpTo?: bigint;
   /** Stop after this tick (no freeze, no export). */
   stopAfterTick?: bigint;
+  /**
+   * Merged items per chunk (prepare_tape.ts --chunks; make warmstart uses the default, 250). Foundry plays the tape
+   * chunk by chunk, so a group of one tape time that straddles two chunks is two `advance` calls: the replay does the
+   * same. It changes the driver step count only, never what an instance computes (FRTraceEvents.t.sol's checkpoints).
+   */
+  perChunk?: number;
   /** Called after every step that played a tick, with the instances. */
   onTick?: (tick: bigint, frs: ForesightReactiveTwin[]) => void;
+  /**
+   * Called after openTape (step 0, tick 0) and after every later driver step that played a tick, with each instance's
+   * model-path event chain (FRTraceEvents.t.sol's checkpoints). `tick` is the last tick played so far.
+   */
+  onEventStep?: (step: number, tick: number, chains: readonly ModelEventChain[]) => void;
+  /** Called for every log folded into an instance's model-path event chain (FRTraceEvents.t.sol's detail lines). */
+  onModelEvent?: (k: number, step: number, tick: number, e: Emitted, chain: ModelEventChain) => void;
 }
 
 export interface InstanceResult {
@@ -306,6 +330,10 @@ export interface InstanceResult {
   summary: Record<string, unknown> | null;
   /** WarmStart.t.sol's install: setKind(3, true) -> initState(file) -> lockConfig; null if the run stopped early. */
   install: InstallResult | null;
+  /** The model-path event chain over the window (see MODEL_EVENTS), as test/twin/FRTraceEvents.t.sol folds it. */
+  modelEvents: { events: number; hash: Hex; counts: Record<string, number>; notFolded: number };
+  /** The chain over every log of FR-LAB's freezeTwin and of the install; null if the run stopped early. */
+  installEvents: InstallEvents | null;
 }
 
 /** The hashes of StateInitialized and ConfigLocked when the exported file is installed (WarmStart.t.sol). */
@@ -314,6 +342,8 @@ export interface InstallResult {
   configLocked: { tierParamsHash: Hex; modelParamsHash: Hex; stateHash: Hex };
   /** With a board: exportState right after initState is the file again. */
   fixedPoint: boolean | null;
+  /** Every log of the install (setKind, initState, lockConfig), in order. */
+  events: Emitted[];
 }
 
 export interface ReplayResult {
@@ -328,13 +358,90 @@ export interface ReplayResult {
 
 const hex = (v: bigint): Hex => `0x${Q.u256(v).toString(16).padStart(64, "0")}`;
 
+/* ================================================================================================ the event chains */
+
+/**
+ * The model path's events (spec-v1.2 10): every log the twin emits from the tick pipeline, whatever the publish state
+ * machine does. The order is that of the counts in an event chain and in test/twin/FRTraceEvents.t.sol. Not on the
+ * list: the publish path (PublishRequested, PublishFailed, AckReceived, LateAck, PublishTimedOut, PublishStalled,
+ * RRPoked, RRPokeSkipped, PublishReset, the Callback requests) and RebalanceObserved, which the twin does not cover;
+ * ReactFailed, which must not occur (the twin does not model the revert reason); the wiring and owner events, which
+ * are outside the window.
+ */
+export const MODEL_EVENTS = [
+  { name: "Committed", signature: "Committed(uint64,uint256[])" },
+  { name: "EnsembleStep", signature: "EnsembleStep(uint64,uint256[])" },
+  { name: "Scored", signature: "Scored(uint64,uint8,uint8,uint64,uint256,bool)" },
+  { name: "TierChanged", signature: "TierChanged(uint8,uint8,uint8,uint64,uint64,int64)" },
+  { name: "TrainStep", signature: "TrainStep(uint64,uint8,bytes32)" },
+  { name: "TickContinue", signature: "TickContinue(uint64,uint8,uint256)" },
+  { name: "LabelDropped", signature: "LabelDropped(uint64,bytes32,uint8)" },
+  { name: "IntegrityStrike", signature: "IntegrityStrike(uint64,uint8,uint64)" },
+  { name: "MirrorDrift", signature: "MirrorDrift(uint64,bytes32,uint128,uint128,uint128,uint128)" },
+  { name: "ReorgSuspected", signature: "ReorgSuspected(uint256,uint64,uint32,uint64,uint64)" },
+  { name: "LearnLost", signature: "LearnLost(uint64)" },
+] as const satisfies readonly { name: keyof typeof EVT; signature: string }[];
+
+const MODEL_INDEX = new Map<bigint, number>(MODEL_EVENTS.map((x, i) => [EVT[x.name], i]));
+const EVENT_NAME = new Map<bigint, string>(Object.entries(EVT).map(([k, v]) => [v, k]));
+
+/** One log's step in an event chain: h <- keccak256(h || topic0..topicN || data). */
+export const foldLog = (h: Hex, e: Emitted): Hex => keccak256(concat([h, wordsHex(e.topics), wordsHex(e.data)]));
+
+/** The fold of an instance's model-path logs over the window (openTape to the last advance of the tape). */
+export class ModelEventChain {
+  hash: Hex = hex(0n);
+  n = 0;
+  readonly counts: number[] = MODEL_EVENTS.map(() => 0);
+  /** Folds `e` if it is a model-path event; returns whether it did. */
+  add(e: Emitted): boolean {
+    const i = MODEL_INDEX.get(e.topics[0]!);
+    if (i === undefined) return false;
+    this.hash = foldLog(this.hash, e);
+    this.n++;
+    this.counts[i]!++;
+    return true;
+  }
+  countsByName(): Record<string, number> {
+    return Object.fromEntries(MODEL_EVENTS.map((x, i) => [x.name, this.counts[i]!]));
+  }
+}
+
+/** The fold of every log of freezeTwin and the install (setKind(3, true) -> initState -> lockConfig). */
+export interface InstallEvents {
+  events: number;
+  hash: Hex;
+  names: string[];
+}
+
+function foldInstall(evs: readonly Emitted[]): InstallEvents {
+  let hash = hex(0n);
+  for (const e of evs) hash = foldLog(hash, e);
+  return { events: evs.length, hash, names: evs.map((e) => EVENT_NAME.get(e.topics[0]!) ?? hex(e.topics[0]!)) };
+}
+
+/** A running event chain after a driver step, in test/twin/FRTraceEvents.t.sol's checkpoint line format. */
+export const eventCheckpointLine = (step: number, tick: number, k: number, c: ModelEventChain): string =>
+  `{"step":${step},"tick":${tick},"fr":${k},"n":${c.n},"h":"${c.hash}"}`;
+
+/** One folded log, in test/twin/FRTraceEvents.t.sol's detail line format. */
+export const eventDetailLine = (step: number, tick: number, k: number, e: Emitted, c: ModelEventChain): string =>
+  `{"step":${step},"tick":${tick},"fr":${k},"i":${c.n - 1},` +
+  `"topics":[${e.topics.map((t) => `"${hex(t)}"`).join(",")}],"data":"${wordsHex(e.data)}","h":"${c.hash}"}`;
+
 /**
  * Folds the instance's new events into its trace hash and counters, then drops them (memory stays flat). The counters
  * are WarmStart.t.sol's `_tally` (which counts the driver steps' events only: `frozen` stops them before freezeTwin).
+ * While `windowOn`, the model-path events also go into `modelEvents` (the chain compared with FRTraceEvents.t.sol).
  */
 class TraceFold {
   hash: Hex = hex(0n);
   n = 0;
+  windowOn = false;
+  modelEvents = new ModelEventChain();
+  /** In the window, the logs that are not model-path events (the twin emits none: no publish path, no rebalance). */
+  notFolded = 0;
+  onModelEvent?: (e: Emitted, c: ModelEventChain) => void;
   reactFailed = 0;
   learnLost = 0;
   scored = 0;
@@ -350,8 +457,12 @@ class TraceFold {
   frozen = false;
   fold(fr: ForesightReactiveTwin, tick = -1): void {
     for (const e of fr.events) {
-      this.hash = keccak256(concat([this.hash, wordsHex(e.topics), wordsHex(e.data)]));
+      this.hash = foldLog(this.hash, e);
       this.n++;
+      if (this.windowOn) {
+        if (this.modelEvents.add(e)) this.onModelEvent?.(e, this.modelEvents);
+        else this.notFolded++;
+      }
       if (this.frozen) continue;
       const t = e.topics[0];
       if (t === EVT.ReactFailed) this.reactFailed++;
@@ -562,9 +673,20 @@ export function replayWarmStart(e: EncodedTape, opts: ReplayOptions = {}): Repla
     }
   };
 
+  // The event window opens with openTape (step 0, tick 0) and closes after the tape's last advance (as in
+  // FRTraceEvents.t.sol).
+  let curStep = 0;
+  let curTick = 0;
+  const chains = folds.map((f) => f.modelEvents);
+  folds.forEach((f, k) => {
+    f.windowOn = true;
+    if (opts.onModelEvent) f.onModelEvent = (ev, c) => opts.onModelEvent!(k, curStep, curTick, ev, c);
+  });
+
   // openTape: TapeTick 0 with truth0 (the open's other events are not routed to FR).
   const tt0 = e.open.truth0;
   step([driver.tapeTick(0n, tt0.tapeTime, tt0.truth)], e.open.fromTime);
+  opts.onEventStep?.(0, 0, chains);
   const dumpTick = (tk: bigint) => {
     if (!opts.dump) return;
     const from = opts.dumpFrom ?? 0n;
@@ -574,8 +696,10 @@ export function replayWarmStart(e: EncodedTape, opts: ReplayOptions = {}): Repla
   };
   dumpTick(0n);
 
-  // advance(): frames and ticks in merge order; every group of items with one tape time is one driver call.
+  // advance(): frames and ticks in merge order; every group of items with one tape time within one chunk is one driver
+  // call (LabFixture._group over WarmStart.t.sol's playChunk).
   const items = mergeItems(e);
+  const perChunk = opts.perChunk ?? PREPARE_TAPE_CHUNK;
   let ticks = 0;
   let steps = 0;
   let stopped = false;
@@ -586,7 +710,8 @@ export function replayWarmStart(e: EncodedTape, opts: ReplayOptions = {}): Repla
     const time = head.kind === "frame" ? head.frame.tapeTime : head.tick.tapeTime;
     const logs: LogRecord[] = [];
     const played: bigint[] = [];
-    for (; i < items.length; i++) {
+    const chunkEnd = Math.min(items.length, (Math.floor(i / perChunk) + 1) * perChunk);
+    for (; i < chunkEnd; i++) {
       const it = items[i]!;
       const t = it.kind === "frame" ? it.frame.tapeTime : it.tick.tapeTime;
       if (t !== time) break;
@@ -596,9 +721,12 @@ export function replayWarmStart(e: EncodedTape, opts: ReplayOptions = {}): Repla
         played.push(it.tick.tickNo);
       }
     }
+    curStep = steps + 1;
+    for (const tk of played) if (Number(tk) > curTick) curTick = Number(tk);
     step(logs, time, played.length ? Number(played[played.length - 1]) : -1);
     steps++;
     if (played.length) frs.forEach((fr, k) => fr.s.core.tier >= FR.TIER_CALIBRATED && openTicks[k]!++);
+    if (played.length) opts.onEventStep?.(steps, curTick, chains);
     for (const tk of played) {
       ticks++;
       dumpTick(tk);
@@ -609,11 +737,14 @@ export function replayWarmStart(e: EncodedTape, opts: ReplayOptions = {}): Repla
 
   // End of the warm-up (FR-LAB only), then the summary (WarmStart.t.sol: from the live state after the freeze, whose
   // events it does not tally), then exportState with WarmStart.t.sol's normalisations.
+  folds.forEach((f) => (f.windowOn = false));
   let summaries: (Record<string, unknown> | null)[] = [null, null, null];
+  let frozen: Emitted[] = [];
   if (!stopped) {
     frs[0]!.env = env(e.ticks[e.ticks.length - 1]!.tapeTime);
     folds.forEach((f) => (f.frozen = true));
     frs[0]!.freezeTwin();
+    frozen = [...frs[0]!.events];
     folds[0]!.fold(frs[0]!);
     summaries = frs.map((fr, k) => twinSummary(fr, folds[k]!, openTicks[k]!));
   }
@@ -627,6 +758,7 @@ export function replayWarmStart(e: EncodedTape, opts: ReplayOptions = {}): Repla
       st.board = { header: 0n, window: 0n, blocks: new Array<bigint>(9).fill(0n) };
     }
     const f = folds[k]!;
+    const install = stopped ? null : installAndLock(fr, st);
     return {
       key: INSTANCES[k]!.key,
       name: INSTANCES[k]!.name,
@@ -645,7 +777,14 @@ export function replayWarmStart(e: EncodedTape, opts: ReplayOptions = {}): Repla
       tierChanges: f.tierChanges,
       tierChangeTicks: f.tierChangeTicks,
       summary: summaries[k]!,
-      install: stopped ? null : installAndLock(fr, st),
+      install,
+      modelEvents: {
+        events: f.modelEvents.n,
+        hash: f.modelEvents.hash,
+        counts: f.modelEvents.countsByName(),
+        notFolded: f.notFolded,
+      },
+      installEvents: install ? foldInstall([...(k === 0 ? frozen : []), ...install.events]) : null,
     };
   });
   return { tape: e.open.label, tapeId: e.open.tapeId, ticks, steps, instances, d44, ms: Date.now() - t0ms };
@@ -657,8 +796,8 @@ export function replayWarmStart(e: EncodedTape, opts: ReplayOptions = {}): Repla
  */
 export function installAndLock(fr: ForesightReactiveTwin, st: InitState): InstallResult {
   const sh = stateHashOf(st);
-  fr.setKind(KIND_TAPE_TEST, true);
   const from = fr.events.length;
+  fr.setKind(KIND_TAPE_TEST, true);
   fr.initState(sh, st);
   const fixedPoint = st.hasBoard ? stateHashOf(fr.exportState()) === sh : null;
   fr.lockConfig();
@@ -671,6 +810,7 @@ export function installAndLock(fr: ForesightReactiveTwin, st: InitState): Instal
     stateInitialized: { stateHash: hex(si.data[0]!), modelHash: hex(si.data[1]!), weightsHash: hex(si.data[2]!) },
     configLocked: { tierParamsHash: hex(cl.data[0]!), modelParamsHash: hex(cl.data[1]!), stateHash: hex(cl.data[2]!) },
     fixedPoint,
+    events: evs,
   };
 }
 
@@ -734,6 +874,7 @@ export const MODES = {
     d44: Q.D44_ON,
     expect: "reports/warmstart",
     fixture: "reports/twin/foundry-trace-julytrain-d44.json",
+    events: "reports/twin/foundry-events-julytrain-d44.json" as string | null,
     reference:
       "reports/warmstart/{hashes,summary}.json and the three initstate files: make warmstart rerun on the D44 core " +
       "(P4, REPLAY in Foundry)",
@@ -742,6 +883,7 @@ export const MODES = {
     d44: Q.D43,
     expect: "reports/twin/d43-612bb0c",
     fixture: "reports/twin/foundry-trace-julytrain.json",
+    events: null as string | null,
     reference:
       "reports/twin/d43-612bb0c: reports/warmstart/{hashes,summary}.json and the three initstate files as committed " +
       "at 612bb0c (D43), byte for byte (git show 612bb0c:reports/warmstart/<file>)",
@@ -769,14 +911,26 @@ export interface InstanceCheck {
   stateInitialized: { stateHash: HashCheck; modelHash: HashCheck; weightsHash: HashCheck };
   configLocked: { reference: string; tierParamsHash: HashCheck; modelParamsHash: HashCheck; stateHash: HashCheck };
   installFixedPoint: boolean | null;
-  /** The twin's own keccak chain over the instance's emitted logs (no Foundry reference yet: spec 10's trace hash). */
+  /** The twin's own keccak chain over every log the instance emitted, wiring and freeze included (no reference). */
   twinTrace: { traceHash: Hex; events: number };
+  /** The model-path event chain and the install chain against FRTraceEvents.t.sol's (null: no events fixture). */
+  foundryEvents: EventsCheck | null;
   summary: {
     compared: number;
     equal: number;
     differing: { field: string; twin: unknown; reference: unknown }[];
     notTwinned: string[];
   };
+}
+
+export interface EventsCheck {
+  window: { events: HashCheck; hash: HashCheck; counts: { equal: boolean; twin: Record<string, number> } };
+  install: { events: HashCheck; hash: HashCheck; names: string[] };
+  /** Foundry's own integrity: no FR handler failed, no model-path log after the window. */
+  foundryReactFailed: number;
+  foundryAfterWindow: number;
+  /** FR logs in the window that neither side folds: Foundry's publish path; the twin's must be 0. */
+  notFolded: { foundry: number; twin: number };
 }
 
 export interface ModeCheck {
@@ -788,6 +942,7 @@ export interface ModeCheck {
   top: Record<string, HashCheck>;
   instances: Record<string, InstanceCheck>;
   foundryTrace: { fixture: string; sources: string; lines: HashCheck; chainHash: HashCheck } | null;
+  foundryEvents: { fixture: string; sources: string; window: string; events: string[] } | null;
   allEqual: boolean;
 }
 
@@ -823,6 +978,7 @@ export function checkRun(
   mode: ModeName,
   expectDir: string,
   dump?: { chain: LineChain; fixture: DumpFixture; path: string },
+  events?: { fixture: EventFixture; path: string },
 ): ModeCheck {
   const h = JSON.parse(readFileSync(join(expectDir, "hashes.json"), "utf8"));
   const sum = JSON.parse(readFileSync(join(expectDir, "summary.json"), "utf8"));
@@ -866,6 +1022,7 @@ export function checkRun(
       },
       installFixedPoint: ins.fixedPoint,
       twinTrace: { traceHash: x.traceHash, events: x.events },
+      foundryEvents: events ? compareEvents(x, events.fixture) : null,
       summary: compareSummary(x.summary!, sum[x.key]),
     };
   }
@@ -886,6 +1043,12 @@ export function checkRun(
     checks.push(extra.length === 0);
   }
   if (foundryTrace) checks.push(foundryTrace.lines, foundryTrace.chainHash);
+  for (const c of Object.values(instances)) {
+    const v = c.foundryEvents;
+    if (!v) continue;
+    checks.push(v.window.events, v.window.hash, v.window.counts.equal, v.install.events, v.install.hash);
+    checks.push(v.foundryReactFailed === 0, v.foundryAfterWindow === 0, v.notFolded.twin === 0);
+  }
   const allEqual = checks.every((c) => c === null || c === true || (typeof c === "object" && c.equal !== false));
   return {
     mode,
@@ -896,7 +1059,36 @@ export function checkRun(
     top,
     instances,
     foundryTrace,
+    foundryEvents: events
+      ? {
+          fixture: events.path,
+          sources: events.fixture.sources,
+          window: events.fixture.window,
+          events: events.fixture.events.map((x) => x.name),
+        }
+      : null,
     allEqual,
+  };
+}
+
+/** One instance's event chains against the Foundry events fixture. */
+function compareEvents(x: InstanceResult, fx: EventFixture): EventsCheck {
+  const f = fx.instances[x.key]!;
+  const ie = x.installEvents!;
+  return {
+    window: {
+      events: hc(String(x.modelEvents.events), String(f.events)),
+      hash: hc(x.modelEvents.hash, f.hash),
+      counts: { equal: JSON.stringify(x.modelEvents.counts) === JSON.stringify(f.counts), twin: x.modelEvents.counts },
+    },
+    install: {
+      events: hc(String(ie.events), String(f.install.events)),
+      hash: hc(ie.hash, f.install.hash),
+      names: ie.names,
+    },
+    foundryReactFailed: f.reactFailed,
+    foundryAfterWindow: f.afterWindow,
+    notFolded: { foundry: f.notFolded, twin: x.modelEvents.notFolded },
   };
 }
 
@@ -905,9 +1097,18 @@ export function checkMode(e: EncodedTape, mode: ModeName, opts: Pick<ReplayOptio
   const m = MODES[mode];
   const fixturePath = join(REPO_ROOT, m.fixture);
   const fixture = existsSync(fixturePath) ? (JSON.parse(readFileSync(fixturePath, "utf8")) as DumpFixture) : null;
+  const evPath = m.events ? join(REPO_ROOT, m.events) : "";
+  const evFixture = evPath && existsSync(evPath) ? (JSON.parse(readFileSync(evPath, "utf8")) as EventFixture) : null;
   const chain = new LineChain();
   const r = replayWarmStart(e, { d44: m.d44, dump: fixture ? (l) => chain.add(l) : undefined, ...opts });
-  return checkRun(r, e, mode, join(REPO_ROOT, m.expect), fixture ? { chain, fixture, path: m.fixture } : undefined);
+  return checkRun(
+    r,
+    e,
+    mode,
+    join(REPO_ROOT, m.expect),
+    fixture ? { chain, fixture, path: m.fixture } : undefined,
+    evFixture ? { fixture: evFixture, path: m.events! } : undefined,
+  );
 }
 
 /* ================================================================================================ Foundry dumps */
@@ -987,6 +1188,115 @@ export function fixtureFromDump(
   };
 }
 
+/** test/twin/FRTraceEvents.t.sol's result (TWIN_EVENTS_OUT), per instance. */
+interface FoundryEventsInstance {
+  events: number;
+  hash: Hex;
+  counts: Record<string, number>;
+  reactFailed: number;
+  notFolded: number;
+  afterWindow: number;
+  install: InstallEvents;
+}
+
+/** The committed events fixture: FRTraceEvents.t.sol's result, its checkpoints at a few ticks, and how it was made. */
+export interface EventFixture {
+  note: string;
+  generator: string;
+  sources: string;
+  fold: string;
+  window: string;
+  notFolded: string;
+  install: string;
+  events: { name: string; signature: string; topic0: Hex }[];
+  tape: { tapeId: Hex; tapeHash: Hex; ticks: number; steps: number; lastTick: number };
+  instances: Record<string, FoundryEventsInstance>;
+  /** The chains after the step that played `tick`: `steps` driver steps, `events` logs folded so far. */
+  checkpoints: { tick: number; step: number; instances: Record<string, { events: number; hash: Hex }> }[];
+}
+
+export const EVENT_FIXTURE_TEXT = {
+  fold:
+    "per instance, from h = 0: h <- keccak256(h || topic0 || ... || topicN || data) over the instance's logs of the " +
+    "listed events, in emission order (the emitter is not hashed: the per-instance fold separates the instances)",
+  window:
+    "openTape (TapeTick 0 and every reaction it causes) through the tape's last advance() call and its reactions; " +
+    "the wiring before it and closeTape after it are outside",
+  notFolded:
+    "FR logs in the window that are not on the list: the publish path (PublishRequested, AckReceived, RRPoked, " +
+    "RRPokeSkipped, PublishTimedOut, LateAck, PublishStalled, PublishFailed, the Callback requests) and " +
+    "RebalanceObserved, which the twin does not cover; counted on the Foundry side, never folded. ReactFailed must " +
+    "be 0.",
+  install:
+    "after the window: FR-LAB.freezeTwin(), then each instance's normalised exportState() installed on itself " +
+    "(setKind(3, true) -> initState -> lockConfig, WarmStart.t.sol's order); every FR log of those calls, folded the " +
+    "same way into a second chain per instance",
+};
+
+/** The ticks whose event-chain checkpoints go into the committed fixture (200 and 1280: the default vitest replays). */
+export const EVENT_CHECKPOINT_TICKS = [200, 1000, 1280, 2000, 3000, 4000, 5000];
+
+/** The committed events fixture from FRTraceEvents.t.sol's result and checkpoint lines. */
+export function eventFixtureFrom(
+  result: {
+    tapeId: Hex;
+    tapeHash: Hex;
+    ticks: number;
+    steps: number;
+    lastTick: number;
+    events: string[];
+    instances: Record<string, FoundryEventsInstance>;
+  },
+  checkpointLines: string[],
+  sources: string,
+  ticks: number[],
+): EventFixture {
+  const names = MODEL_EVENTS.map((x) => x.name as string);
+  if (JSON.stringify(result.events) !== JSON.stringify(names)) {
+    throw new Error(`the Foundry event list ${result.events.join(",")} is not MODEL_EVENTS`);
+  }
+  const at = new Map<number, EventFixture["checkpoints"][number]>();
+  for (const l of checkpointLines) {
+    const j = JSON.parse(l) as { step: number; tick: number; fr: number; n: number; h: Hex };
+    if (!ticks.includes(j.tick)) continue;
+    const c = at.get(j.tick) ?? { tick: j.tick, step: j.step, instances: {} };
+    c.instances[INSTANCES[j.fr]!.key] = { events: j.n, hash: j.h };
+    at.set(j.tick, c);
+  }
+  return {
+    note:
+      "Foundry reference for the FR twin's event chains (spec-v1.2 10): july-train replayed exactly as make " +
+      "warmstart replays it (REPLAY in Foundry, not live), the model-path logs of FR-LAB, FR-BASE and FR-E folded " +
+      "per instance. twin/warmStart.ts --check must give the same chains.",
+    generator:
+      "TWIN_EVENTS=1 forge test --match-path test/twin/FRTraceEvents.t.sol --gas-limit 100000000000000, then " +
+      "npx tsx twin/warmStart.ts --events-fixture <TWIN_EVENTS_OUT> --out <this file> --sources <text>",
+    sources,
+    ...EVENT_FIXTURE_TEXT,
+    events: MODEL_EVENTS.map((x) => ({ name: x.name, signature: x.signature, topic0: hex(EVT[x.name]) })),
+    tape: {
+      tapeId: result.tapeId,
+      tapeHash: result.tapeHash,
+      ticks: result.ticks,
+      steps: result.steps,
+      lastTick: result.lastTick,
+    },
+    instances: Object.fromEntries(
+      Object.entries(result.instances).map(([k, x]) => [
+        k,
+        {
+          ...x,
+          install: {
+            ...x.install,
+            names: x.install.names.map((nm) => (nm.startsWith("0x") ? (EVENT_NAME.get(BigInt(nm)) ?? nm) : nm)),
+          },
+        },
+      ]),
+    ),
+    checkpoints: [...at.values()].sort((a, b) => a.tick - b.tick),
+  };
+}
+
 const readLines = (path: string): string[] => readFileSync(path, "utf8").split("\n").filter((l) => l.length > 0);
 
 /* ================================================================================================ CLI */
@@ -1017,12 +1327,23 @@ function printCheck(c: ModeCheck): boolean {
     for (const d of sm.differing.slice(0, 8)) {
       console.log(`      ${d.field}: twin ${JSON.stringify(d.twin)} vs ${JSON.stringify(d.reference)}`);
     }
+    const v = x.foundryEvents;
+    if (v) {
+      const pad = " ".repeat(key.length);
+      const counts = v.window.counts.equal ? "counts equal" : "COUNTS DIFFER";
+      const w = v.window;
+      const ins = v.install;
+      const chain = `chain ${w.hash.twin}${tag(w.hash)}`;
+      console.log(`    ${pad}  model-path events: ${w.events.twin} logs (${counts}), ${chain}`);
+      console.log(`    ${pad}  install events: ${ins.events.twin} logs, chain ${ins.hash.twin}${tag(ins.hash)}`);
+    }
   }
   if (c.foundryTrace) {
     const f = c.foundryTrace;
     const chain = `chain ${f.chainHash.twin}${tag(f.chainHash)}`;
     console.log(`    Foundry trace (${f.fixture}): ${f.lines.twin} lines, ${chain}`);
   }
+  if (c.foundryEvents) console.log(`    Foundry event chains: ${c.foundryEvents.fixture}`);
   console.log(c.allEqual ? "  every compared hash and field is equal" : "  MISMATCH");
   return c.allEqual;
 }
@@ -1043,6 +1364,10 @@ function main(argv: string[]): number {
   let to = 1n << 64n;
   let write = "";
   let quiet = false;
+  let eventsFixtureIn = "";
+  let eventsDump = "";
+  let eventsDetail = "";
+  let eventsDiff = "";
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     const next = () => argv[++i]!;
@@ -1064,6 +1389,10 @@ function main(argv: string[]): number {
     else if (a === "--to") to = BigInt(next());
     else if (a === "--write") write = resolve(next());
     else if (a === "--quiet") quiet = true;
+    else if (a === "--events-fixture") eventsFixtureIn = resolve(next());
+    else if (a === "--events-dump") eventsDump = resolve(next());
+    else if (a === "--events-detail") eventsDetail = resolve(next());
+    else if (a === "--events-diff") eventsDiff = resolve(next());
     else throw new Error(`unknown argument ${a}`);
   }
   const d44: Q.D44 =
@@ -1085,7 +1414,68 @@ function main(argv: string[]): number {
     return 0;
   }
 
+  // FRTraceEvents.t.sol's result into the committed events fixture (no replay).
+  if (eventsFixtureIn) {
+    if (!fixtureOut || !sources) throw new Error("--events-fixture needs --out <file> and --sources <text>");
+    const ticks = checkpoints.length ? checkpoints : EVENT_CHECKPOINT_TICKS;
+    const result = JSON.parse(readFileSync(eventsFixtureIn, "utf8"));
+    const fx = eventFixtureFrom(result, readLines(`${eventsFixtureIn}.checkpoints.jsonl`), sources, ticks);
+    mkdirSync(dirname(fixtureOut), { recursive: true });
+    writeFileSync(fixtureOut, JSON.stringify(fx, null, 2) + "\n");
+    const per = Object.entries(fx.instances).map(([k, x]) => `${k} ${x.events} logs ${x.hash}`);
+    console.log(`events fixture: ${per.join("; ")}; ${fx.checkpoints.length} checkpoints -> ${fixtureOut}`);
+    return 0;
+  }
+
   const e = loadPreparedTape(tapeDir);
+
+  // --events-dump / --events-detail / --events-diff: the model-path event chains, in FRTraceEvents.t.sol's line
+  // formats (checkpoints after every step that played a tick; with --events-detail every folded log in [from, to]).
+  if (eventsDump || eventsDetail || eventsDiff) {
+    for (const f of [eventsDump, eventsDetail]) {
+      if (!f) continue;
+      mkdirSync(dirname(f), { recursive: true });
+      writeFileSync(f, "");
+    }
+    const ref = eventsDiff ? readLines(eventsDiff) : [];
+    let compared = 0;
+    let first = "";
+    const r = replayWarmStart(e, {
+      d44,
+      onEventStep: (step, tick, chains) =>
+        chains.forEach((c, k) => {
+          const l = eventCheckpointLine(step, tick, k, c);
+          if (eventsDump) appendFileSync(eventsDump, l + "\n");
+          if (!eventsDiff || compared >= ref.length) return;
+          const want = ref[compared++]!;
+          if (!first && want !== l) first = `twin ${l}\n  foundry ${want}`;
+        }),
+      onModelEvent: eventsDetail
+        ? (k, step, tick, ev, c) => {
+            if (BigInt(tick) >= from && BigInt(tick) <= to) {
+              appendFileSync(eventsDetail, eventDetailLine(step, tick, k, ev, c) + "\n");
+            }
+          }
+        : undefined,
+      stopAfterTick: eventsDetail && !eventsDump && !eventsDiff && to < 1n << 63n ? to : undefined,
+    });
+    for (const x of r.instances) {
+      const m = x.modelEvents;
+      console.log(`  ${x.key}: ${m.events} model-path logs, chain ${m.hash}`);
+      const ie = x.installEvents;
+      if (ie) console.log(`  ${" ".repeat(x.key.length)}  install: ${ie.events} logs, chain ${ie.hash}`);
+    }
+    if (eventsDiff) {
+      if (first) {
+        console.log(`twin (${mode}) vs Foundry event checkpoints: first difference (of ${compared}):\n  ${first}`);
+        console.log("  then --events-detail <file> --from <tick - 1> --to <tick> on both sides; diff them sorted");
+        return 1;
+      }
+      console.log(`twin (${mode}) vs Foundry event checkpoints: ${compared} of ${ref.length} lines, all equal`);
+      return compared === ref.length ? 0 : 1;
+    }
+    return 0;
+  }
 
   // --check: both modes, every hash, against each mode's reference and Foundry fixture.
   if (check) {
@@ -1102,7 +1492,11 @@ function main(argv: string[]): number {
         "d44 (the default; spec D44, POST HOC, disclosed) scores min(lane, 2^15) and puts q*_FRZ on the wide grid; " +
         "d43 is the code as committed at 612bb0c. equal: null means the reference holds no such value. The tape " +
         "hashes come from tape/encode_frames.ts and the seed from src/brain/BrainSeed.sol, not from the FR twin; " +
-        "summary.json's publishes and pokes count the publish state machine's events, which the twin does not cover.",
+        "summary.json's publishes and pokes count the publish state machine's events, which the twin does not cover. " +
+        "foundryEvents (d44 only): the twin's keccak chain over each instance's model-path logs (MODEL_EVENTS: no " +
+        "publish path, no RebalanceObserved) from openTape to the tape's last advance, and over every log of " +
+        "freezeTwin and the install, against test/twin/FRTraceEvents.t.sol's on the same replay. The publish path is " +
+        "not twinned, so spec 10's R12 stays open.",
       generator: "npx tsx twin/warmStart.ts --check",
       tape: e.open.label,
       allEqual: modes.every((c) => c.allEqual),

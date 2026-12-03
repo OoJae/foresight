@@ -1,0 +1,366 @@
+{
+  "note": "Foundry reference for the FR twin's event chains (spec-v1.2 10): july-train replayed exactly as make warmstart replays it (REPLAY in Foundry, not live), the model-path logs of FR-LAB, FR-BASE and FR-E folded per instance. twin/warmStart.ts --check must give the same chains.",
+  "generator": "TWIN_EVENTS=1 forge test --match-path test/twin/FRTraceEvents.t.sol --gas-limit 100000000000000, then npx tsx twin/warmStart.ts --events-fixture <TWIN_EVENTS_OUT> --out <this file> --sources <text>",
+  "sources": "96e4d15 plus the phase E working tree of 2026-12-03: the D44 core with P1's closed-gate poke rule (src/reactive/ForesightReactive.sol sha256 705b60e2f3ed43ec..., lib/FRStorage.sol e5d7efd818e91358..., lib/Pack.sol dae663e6e953048b...), test/e2e/helpers/LabStack.sol ce89164c1eb533ac..., test/twin/FRTraceEvents.t.sol 37cf34761dc6cbaa...; every src, test, script and deploy file of the Foundry run equal to the working tree; prepared tape tapeHash 0x9d74fabf6ce04b8acdaab3205aa9efa7b29a9735259386b59850147a1cbd41c6 (make twin-check's reports/tmp/p3-july-train)",
+  "fold": "per instance, from h = 0: h <- keccak256(h || topic0 || ... || topicN || data) over the instance's logs of the listed events, in emission order (the emitter is not hashed: the per-instance fold separates the instances)",
+  "window": "openTape (TapeTick 0 and every reaction it causes) through the tape's last advance() call and its reactions; the wiring before it and closeTape after it are outside",
+  "notFolded": "FR logs in the window that are not on the list: the publish path (PublishRequested, AckReceived, RRPoked, RRPokeSkipped, PublishTimedOut, LateAck, PublishStalled, PublishFailed, the Callback requests) and RebalanceObserved, which the twin does not cover; counted on the Foundry side, never folded. ReactFailed must be 0.",
+  "install": "after the window: FR-LAB.freezeTwin(), then each instance's normalised exportState() installed on itself (setKind(3, true) -> initState -> lockConfig, WarmStart.t.sol's order); every FR log of those calls, folded the same way into a second chain per instance",
+  "events": [
+    {
+      "name": "Committed",
+      "signature": "Committed(uint64,uint256[])",
+      "topic0": "0x18a14632bee351f0645cf186fc8afb17fe0317b1d917819a9160ec75a254b72a"
+    },
+    {
+      "name": "EnsembleStep",
+      "signature": "EnsembleStep(uint64,uint256[])",
+      "topic0": "0xdcff185210e9456075c56d771f78b959a2b76af0de79a31216c4412125848c49"
+    },
+    {
+      "name": "Scored",
+      "signature": "Scored(uint64,uint8,uint8,uint64,uint256,bool)",
+      "topic0": "0x0d74b519edd4ce9c1ab9b9f2a50bb525a286de65ed3c1ccb2d8fe3be44d16349"
+    },
+    {
+      "name": "TierChanged",
+      "signature": "TierChanged(uint8,uint8,uint8,uint64,uint64,int64)",
+      "topic0": "0xa8bbf3cdacf3041d2c6d5e2b9c2c1c86b4f1756f6692f2980829d95b531b6842"
+    },
+    {
+      "name": "TrainStep",
+      "signature": "TrainStep(uint64,uint8,bytes32)",
+      "topic0": "0x31c9e161441c0c41528ef39e471e496690efad704e79f6143c98da56160377a1"
+    },
+    {
+      "name": "TickContinue",
+      "signature": "TickContinue(uint64,uint8,uint256)",
+      "topic0": "0x2bdc423aeed6d55a8f12a627db5bfa1137312ef81a22ac54c46e9c421d474f78"
+    },
+    {
+      "name": "LabelDropped",
+      "signature": "LabelDropped(uint64,bytes32,uint8)",
+      "topic0": "0x093f8b5867582099509faadeec7d7ab2451da919fccd89708bb736c46b2f3382"
+    },
+    {
+      "name": "IntegrityStrike",
+      "signature": "IntegrityStrike(uint64,uint8,uint64)",
+      "topic0": "0xdb54570e86a82816cd4707500b00e14f8bddbb2ef7b4175400ac02245c2ba3df"
+    },
+    {
+      "name": "MirrorDrift",
+      "signature": "MirrorDrift(uint64,bytes32,uint128,uint128,uint128,uint128)",
+      "topic0": "0x8e2f006bc6ed3ce9cbde2e28a7138a246562c5b1f7cafa37b5a78c6f93205964"
+    },
+    {
+      "name": "ReorgSuspected",
+      "signature": "ReorgSuspected(uint256,uint64,uint32,uint64,uint64)",
+      "topic0": "0xf5df96f719fc0f6a2e4e90d39a68fdb4a645ef4b40f7e9b7b1921961acce2b08"
+    },
+    {
+      "name": "LearnLost",
+      "signature": "LearnLost(uint64)",
+      "topic0": "0x202b00999db88ae2a3bbb812c7d5dff77b358bcf9a621c9e1dc6c19226a5ec25"
+    }
+  ],
+  "tape": {
+    "tapeId": "0x8a79ef12af502656ee0367a89e41ef41ad751e0ace45e832631b15f280b41911",
+    "tapeHash": "0x9d74fabf6ce04b8acdaab3205aa9efa7b29a9735259386b59850147a1cbd41c6",
+    "ticks": 5400,
+    "steps": 13398,
+    "lastTick": 5400
+  },
+  "instances": {
+    "frLab": {
+      "events": 43181,
+      "hash": "0xb0a44b2669063eccf55a097047eae4fecf3ab3a301e0e7f47634c0b7e9e46832",
+      "counts": {
+        "Committed": 5400,
+        "EnsembleStep": 5392,
+        "Scored": 16176,
+        "TierChanged": 24,
+        "TrainStep": 5392,
+        "TickContinue": 10792,
+        "LabelDropped": 0,
+        "IntegrityStrike": 0,
+        "MirrorDrift": 5,
+        "ReorgSuspected": 0,
+        "LearnLost": 0
+      },
+      "reactFailed": 0,
+      "notFolded": 2011,
+      "afterWindow": 0,
+      "install": {
+        "events": 29,
+        "hash": "0x2951b41d6b180755280d7c71c1d3b69c20d45c7004244e1418c92ba4ab840d4e",
+        "names": [
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "TwinFrozen",
+          "KindSet",
+          "SlotsReset",
+          "StateInitialized",
+          "ConfigLocked"
+        ]
+      }
+    },
+    "frBase": {
+      "events": 27005,
+      "hash": "0x611f30a340d5853c91a53be5ad9a29d81b46894a693f491b25c93a9845c3aeed",
+      "counts": {
+        "Committed": 5400,
+        "EnsembleStep": 0,
+        "Scored": 16176,
+        "TierChanged": 24,
+        "TrainStep": 0,
+        "TickContinue": 5400,
+        "LabelDropped": 0,
+        "IntegrityStrike": 0,
+        "MirrorDrift": 5,
+        "ReorgSuspected": 0,
+        "LearnLost": 0
+      },
+      "reactFailed": 0,
+      "notFolded": 2083,
+      "afterWindow": 0,
+      "install": {
+        "events": 28,
+        "hash": "0xc45dd9dc1c4c9a25168d456c0ccc8a9c76f3abd3da4ab9ad957636087881f3b6",
+        "names": [
+          "KindSet",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "SlotsReset",
+          "StateInitialized",
+          "ConfigLocked"
+        ]
+      }
+    },
+    "frE": {
+      "events": 26981,
+      "hash": "0x64f10f2cdf0a59ea66f44852ed69ee1c17cce6e40399e8f4b010172ec06033ea",
+      "counts": {
+        "Committed": 5400,
+        "EnsembleStep": 0,
+        "Scored": 16176,
+        "TierChanged": 0,
+        "TrainStep": 0,
+        "TickContinue": 5400,
+        "LabelDropped": 0,
+        "IntegrityStrike": 0,
+        "MirrorDrift": 5,
+        "ReorgSuspected": 0,
+        "LearnLost": 0
+      },
+      "reactFailed": 0,
+      "notFolded": 655,
+      "afterWindow": 0,
+      "install": {
+        "events": 28,
+        "hash": "0xe9a90329991257ac1a1024fbabb3ff218909a5ef2d6fd3d174624bdf9361155c",
+        "names": [
+          "KindSet",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "LabelDropped",
+          "SlotsReset",
+          "StateInitialized",
+          "ConfigLocked"
+        ]
+      }
+    }
+  },
+  "checkpoints": [
+    {
+      "tick": 200,
+      "step": 410,
+      "instances": {
+        "frLab": {
+          "events": 1552,
+          "hash": "0xeafd8533247fc526eb588c07f0122eb88afd975f6b93a26a57dde3d5cad8d3e8"
+        },
+        "frBase": {
+          "events": 976,
+          "hash": "0x5f63b367ffc631a9f06c9a0ddd892b04558ffbd4a62a3f1fc6fd8ffd299d8b29"
+        },
+        "frE": {
+          "events": 976,
+          "hash": "0x5f63b367ffc631a9f06c9a0ddd892b04558ffbd4a62a3f1fc6fd8ffd299d8b29"
+        }
+      }
+    },
+    {
+      "tick": 1000,
+      "step": 2075,
+      "instances": {
+        "frLab": {
+          "events": 7956,
+          "hash": "0x68cf4f59b2c72f77c64412cac73f386af54a3716c71cbaa730381c3e858566e1"
+        },
+        "frBase": {
+          "events": 4980,
+          "hash": "0xed8cfe2779328692f011631bec80892df96e0c15e723bc3f379b917827764d86"
+        },
+        "frE": {
+          "events": 4977,
+          "hash": "0x6887ee9a1df1df167564d624e50c0bafddc70f96b127903e446bc8c0e9e9d2de"
+        }
+      }
+    },
+    {
+      "tick": 1280,
+      "step": 2625,
+      "instances": {
+        "frLab": {
+          "events": 10197,
+          "hash": "0x3befc39eb72eeb9d21ff17a18e3d106bc896254735fad7ff3db8f3986587ad21"
+        },
+        "frBase": {
+          "events": 6382,
+          "hash": "0x9b86e11aa85edbdc67931fed7084e93762356ece623dc78d884ae64a46ef391a"
+        },
+        "frE": {
+          "events": 6377,
+          "hash": "0x3479703a721aba4fb725a7aaa0fa7d1cfb6d0919eb184379cd950fcd91a05266"
+        }
+      }
+    },
+    {
+      "tick": 2000,
+      "step": 4200,
+      "instances": {
+        "frLab": {
+          "events": 15960,
+          "hash": "0x3173c7bc5350df83bbe0c5e52a484a36a52fd9f08c3948b5aa30ed3d5c86b3e9"
+        },
+        "frBase": {
+          "events": 9984,
+          "hash": "0x7253c5f06c307b60777420d367c8f684407cd5a784ea54d66d388e24a3443bea"
+        },
+        "frE": {
+          "events": 9977,
+          "hash": "0x7d1cddaf1e0a08e587ee8fd09d312bdee4553a15b66fbab00e144a8d3dad9b0b"
+        }
+      }
+    },
+    {
+      "tick": 3000,
+      "step": 6972,
+      "instances": {
+        "frLab": {
+          "events": 23966,
+          "hash": "0x7e9d0d96a88bddafae556849c713b96d97cac68fab64625afae019d940728106"
+        },
+        "frBase": {
+          "events": 14990,
+          "hash": "0x054d7418b9d108b0d7c4e0bfa99a8fb01197aac717e606534f0db5c1dbfe645b"
+        },
+        "frE": {
+          "events": 14978,
+          "hash": "0x684140c8c0a9bc051f972ab39d27a9374b40bd632e4f1cc2555b854d2531f7fa"
+        }
+      }
+    },
+    {
+      "tick": 4000,
+      "step": 9610,
+      "instances": {
+        "frLab": {
+          "events": 31970,
+          "hash": "0x8bc2162999d6015e19503bf78fa5e682c707df293817517ff616e934cec2fac4"
+        },
+        "frBase": {
+          "events": 19994,
+          "hash": "0x5a4f28744afd7c2fa4924bd9a58738f3043aed819fb676195d03ab210eee8252"
+        },
+        "frE": {
+          "events": 19979,
+          "hash": "0xae8454e03912f6119194d644785f4f24d5d02f85060350a37235315a8a66db4a"
+        }
+      }
+    },
+    {
+      "tick": 5000,
+      "step": 12294,
+      "instances": {
+        "frLab": {
+          "events": 39978,
+          "hash": "0xa7d1a4cad1485e063e344a08a6a2aa2c8172a54db58578b3a3c8bf5ab939d386"
+        },
+        "frBase": {
+          "events": 25004,
+          "hash": "0xc44d2c2505b55bb1bfa685f9995763a97137b9210bb8cc378ecc5e744e2e681a"
+        },
+        "frE": {
+          "events": 24981,
+          "hash": "0xb4d0a7174fdca4532ffbcca27b0eda691bada08bee38dc4b4960794f83e02903"
+        }
+      }
+    }
+  ]
+}

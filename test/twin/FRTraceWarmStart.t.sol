@@ -45,7 +45,8 @@ contract FRTraceWarmStart is LabStack {
         outFile = vm.envOr("TWIN_TRACE_OUT", string("reports/tmp/p3-trace/foundry.jsonl"));
         fromTick = vm.envOr("TWIN_TRACE_FROM", uint256(0));
         toTick = vm.envOr("TWIN_TRACE_TO", uint256(40));
-        open_ = abi.decode(vm.parseBytes(vm.trim(vm.readFile(string.concat(tapeDir, "/chunks/open.hex")))), (OpenParams));
+        open_ =
+            abi.decode(vm.parseBytes(vm.trim(vm.readFile(string.concat(tapeDir, "/chunks/open.hex")))), (OpenParams));
         StackConfig memory c;
         c.tapeId = open_.tapeId;
         c.marketIds = open_.marketIds;
