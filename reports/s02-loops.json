@@ -6,18 +6,18 @@
     "rr": "0xD99A08E72be2437d73f11AAcc8965Da2c78064e0"
   },
   "rrDeployBlock": "9808828",
-  "baseHead": "66812985",
-  "lasnaHead": "9838882",
+  "baseHead": "66919205",
+  "lasnaHead": "9858450",
   "tally": {
-    "pings": 8,
+    "pings": 11,
     "skipped": 1,
-    "poked": 7,
-    "passed": 7,
+    "poked": 10,
+    "passed": 10,
     "failed": 0,
     "open": 0
   },
   "passMark": 10,
-  "verdict": "S0.2: not yet (7 passing, 10 needed).",
+  "verdict": "S0.2: pass (10 passing, 10 needed).",
   "loops": [
     {
       "n": "1",
@@ -251,6 +251,99 @@
         "status": 2
       },
       "baseSeconds": 1
+    },
+    {
+      "n": "9",
+      "ping": {
+        "tx": "0x74e53393f6217971763e21b846291dd48d9d1b57588ae1d5dabec7bb23b08516",
+        "block": "66916147",
+        "n": "9"
+      },
+      "outcome": "NoOp",
+      "pass": true,
+      "poke": {
+        "tx": "0x81fd1c9ce471fddb37b13439dab247b360cc3011f16029728f447b8ec012c966",
+        "block": "9857906",
+        "n": "9"
+      },
+      "requestId": "164564826062859",
+      "processed": {
+        "tx": "0xc68abf33bc0a7640bffd838df47481c2118654d5c4b0ab38833ba416b9a5451a",
+        "block": "66916154",
+        "requestId": "164564826062859",
+        "status": 1,
+        "moved": "0"
+      },
+      "baseBlocks": "7",
+      "ack": {
+        "tx": "0x406689fddf499a1cdc36f7e1fb8552de65aac05c17c77440585ad7a5b30602b0",
+        "block": "9857907",
+        "requestId": "164564826062859",
+        "status": 1
+      },
+      "baseSeconds": 1
+    },
+    {
+      "n": "10",
+      "ping": {
+        "tx": "0xdc99cce54ab73c018a2cdd390c9907dadcce09eb84778e22aacaafea125a111f",
+        "block": "66916905",
+        "n": "10"
+      },
+      "outcome": "Cooldown",
+      "pass": true,
+      "poke": {
+        "tx": "0xb794041a4ed6ecc216f71f9f9dfa409c9fd0143040ef22a554e8ee617e76c72f",
+        "block": "9858036",
+        "n": "10"
+      },
+      "requestId": "164564826062860",
+      "processed": {
+        "tx": "0xdd5b4f3c6a0b9701861680e382a981febbabb09e459c860243ff29f772a62a0f",
+        "block": "66916914",
+        "requestId": "164564826062860",
+        "status": 2,
+        "moved": "0"
+      },
+      "baseBlocks": "9",
+      "ack": {
+        "tx": "0xfb9f4018f522a084134ddc848ee7942a284c8a9e3878e27dcd9c9c50ba46d412",
+        "block": "9858037",
+        "requestId": "164564826062860",
+        "status": 2
+      },
+      "baseSeconds": 2
+    },
+    {
+      "n": "11",
+      "ping": {
+        "tx": "0x59034e06e4e6a17e5fcf9c781f3a8df79335ff6f43c628f4c29a7924e3cf3287",
+        "block": "66917825",
+        "n": "11"
+      },
+      "outcome": "Cooldown",
+      "pass": true,
+      "poke": {
+        "tx": "0x5a6f544a0fd95b616495a09074a5f7d7d6096a8ed68104cce71bcd590039021a",
+        "block": "9858200",
+        "n": "11"
+      },
+      "requestId": "164564826062861",
+      "processed": {
+        "tx": "0xbd958835e81804ff9dc2654c0f3c38ab4fd7ddb87856c3b2571ec73409e84ceb",
+        "block": "66917832",
+        "requestId": "164564826062861",
+        "status": 2,
+        "moved": "0"
+      },
+      "baseBlocks": "7",
+      "ack": {
+        "tx": "0x81dfeda90dbc45e21562f2a9f95f392b3fb9f9ab3484a0256406ce74a4310e81",
+        "block": "9858201",
+        "requestId": "164564826062861",
+        "status": 2
+      },
+      "baseSeconds": 2
     }
   ]
 }
