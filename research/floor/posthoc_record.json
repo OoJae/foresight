@@ -1,0 +1,5 @@
+{
+ "addendum2_md_sha256": "caca324dd8fbe51a97347e8a1f75f37ac9fb4043a495b42080fb0e197ea36011",
+ "created_utc": "2026-12-02T22:47:18+00:00",
+ "note": "POST HOC: written after the first out-of-sample run (results.json), before posthoc_same_config.py ran"
+}
