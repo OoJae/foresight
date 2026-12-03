@@ -174,8 +174,19 @@ export function toMarkdown(loops: Loop[]): string {
   return (
     `${head}${rows.map((r) => `| ${r} |`).join("\n")}\n\n` +
     `${t.passed} of ${t.poked} poked loops closed with a passing status (Executed, NoOp or Cooldown, ack seen); ` +
-    `${t.skipped} pings skipped by SpikePoker's own gate; ${t.open} still open; ${t.failed} failed.\n`
+    `${t.skipped} ping${t.skipped === 1 ? "" : "s"} skipped by SpikePoker's own gate; ${t.open} still open; ` +
+    `${t.failed} failed. ${s02Verdict(t)}\n`
   );
+}
+
+/** S0.2's pass mark (build plan section 4 O1): 10 poked loops closed with a passing status, none failed. */
+export const PASS_MARK = 10;
+
+/** The S0.2 verdict line: passed once PASS_MARK poked loops passed with none failed or open. */
+export function s02Verdict(t: ReturnType<typeof tally>): string {
+  if (t.failed > 0) return `S0.2: ${t.failed} loop(s) failed.`;
+  if (t.passed >= PASS_MARK && t.open === 0) return `S0.2: pass (${t.passed} passing, ${PASS_MARK} needed).`;
+  return `S0.2: not yet (${t.passed} passing, ${PASS_MARK} needed${t.open > 0 ? `; ${t.open} still open` : ""}).`;
 }
 
 export function tally(loops: Loop[]) {
@@ -286,7 +297,17 @@ async function main() {
     writeFileSync(
       jsonPath,
       JSON.stringify(
-        { allocator, spike, rrDeployBlock, baseHead, lasnaHead, loops },
+        {
+          allocator,
+          spike,
+          rrDeployBlock,
+          baseHead,
+          lasnaHead,
+          tally: tally(loops),
+          passMark: PASS_MARK,
+          verdict: s02Verdict(tally(loops)),
+          loops,
+        },
         (_k, v) => (typeof v === "bigint" ? v.toString() : v),
         2,
       ),

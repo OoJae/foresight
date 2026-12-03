@@ -75,6 +75,26 @@ describe("ops/loops joinLoops", () => {
     const md = toMarkdown(joinLoops(legs(), RR_BLOCK));
     expect(md.split("\n").filter((r) => r.startsWith("| 1 ") || r.startsWith("| 2 ") || r.startsWith("| 3 "))).toHaveLength(3);
     expect(md).toContain("2 of 2 poked loops closed with a passing status");
-    expect(md).toContain("1 pings skipped");
+    expect(md).toContain("1 ping skipped");
+    expect(md).toContain("S0.2: not yet (2 passing, 10 needed).");
+  });
+});
+
+describe("ops/loops S0.2 verdict", () => {
+  it("passes at 10 passing loops with none failed or open, and never with a failure", async () => {
+    const { s02Verdict, PASS_MARK } = await import("./loops.ts");
+    expect(PASS_MARK).toBe(10);
+    expect(s02Verdict({ pings: 8, skipped: 1, poked: 7, passed: 7, failed: 0, open: 0 })).toBe(
+      "S0.2: not yet (7 passing, 10 needed).",
+    );
+    expect(s02Verdict({ pings: 11, skipped: 1, poked: 10, passed: 10, failed: 0, open: 0 })).toBe(
+      "S0.2: pass (10 passing, 10 needed).",
+    );
+    expect(s02Verdict({ pings: 11, skipped: 0, poked: 11, passed: 10, failed: 1, open: 0 })).toBe(
+      "S0.2: 1 loop(s) failed.",
+    );
+    expect(s02Verdict({ pings: 11, skipped: 0, poked: 11, passed: 10, failed: 0, open: 1 })).toBe(
+      "S0.2: not yet (10 passing, 10 needed; 1 still open).",
+    );
   });
 });

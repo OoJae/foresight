@@ -11,7 +11,7 @@ import { LabDeploy } from "./lib/LabDeploy.sol";
 /// `.fr.params` (deploy/fr-params.json). Kind, initState and lockConfig come last, in Wire PHASE=lasna. forge deploys
 /// and links the FR libraries (ForesightBrain, Mirror, ForesightTick, ForesightAdmin, ForesightState, ForesightViews) in
 /// the same broadcast.
-///   PROFILE=lab forge script script/DeployLasna.s.sol --rpc-url https://lasna-rpc.rnk.dev --account <keystore> --broadcast
+///   PROFILE=lab forge script script/DeployLasna.s.sol --rpc-url https://lasna-rpc.rnk.dev --account deployer --broadcast
 /// Writes reports/deployments/<profile>-lasna.json.
 contract DeployLasna is LabDeploy {
     using stdJson for string;

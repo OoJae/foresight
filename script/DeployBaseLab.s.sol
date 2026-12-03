@@ -9,7 +9,7 @@ import { LabDeploy } from "./lib/LabDeploy.sol";
 /// canonical Morpho with the ACI IRM, the TapeDriver, WithdrawProbe and ExperimentMeter, the four arm vaults and
 /// adapters from the canonical factories, the team's Equalize and ReactiveAllocator x3, ForesightStrategy and the
 /// ForecastStore, with the vault wiring in the runbook's order and the funding of spec 5.6.
-///   PROFILE=lab forge script script/DeployBaseLab.s.sol --rpc-url $BASE_SEPOLIA_RPC --account <keystore> --broadcast
+///   PROFILE=lab forge script script/DeployBaseLab.s.sol --rpc-url $BASE_SEPOLIA_RPC --account deployer --broadcast
 /// Writes reports/deployments/<profile>-base.json. Parameters: deploy/<profile>.json. Keys: never in files.
 contract DeployBaseLab is LabDeploy {
     using stdJson for string;

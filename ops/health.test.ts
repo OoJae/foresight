@@ -4,11 +4,16 @@ import { describe, expect, it } from "vitest";
 import {
   BASELINE_WEI_PER_MIN,
   DEFAULTS,
+  MINI_ROLES,
   ROLES,
   evaluate,
   innerSelector,
   parseWindow,
+  profileOf,
+  rolesFor,
   rrCallAlerts,
+  scanGapAlerts,
+  scanRange,
   targetsOf,
   type FrWatch,
   type Sample,
@@ -168,5 +173,91 @@ describe("ops/health J17: calls that reach an owned RR inside a window", () => {
     expect(parseWindow("100")).toEqual({ fromBlock: 100n, toBlock: undefined });
     expect(parseWindow(undefined)).toBeUndefined();
     expect(() => parseWindow("x")).toThrow();
+  });
+});
+
+describe("ops/health profiles: the Mini's funding (deploy/mini.json)", () => {
+  it("picks the profile from --profile or the deployment file's name", () => {
+    expect(profileOf("reports/deployments/mini-lasna.json")).toBe("mini");
+    expect(profileOf("reports/tmp/mini-rehearsal/mini-lasna.json")).toBe("mini");
+    expect(profileOf("reports/deployments/mainnet-reactive.json")).toBe("main");
+    expect(profileOf("reports/deployments/lab-lasna.json")).toBe("lab");
+    expect(profileOf("reports/deployments/lab-lasna.json", "mini")).toBe("mini");
+    expect(() => profileOf("x.json", "demo")).toThrow();
+    expect(rolesFor("mini")).toBe(MINI_ROLES);
+    expect(rolesFor("lab")).toBe(ROLES);
+    expect(rolesFor("main")).toBe(ROLES);
+  });
+
+  it("is quiet for a Mini RR at 2 lREACT after a few reactions, where the lab's 2 lREACT floor would fire", () => {
+    // RR-A or RR-B funded with 2 lREACT; 10 reactions at 0.011 in 5 minutes (a burst of vault flows and acks).
+    const prev: Sample = { t: 0, balance: 2n * E, debt: 0n };
+    const cur: Sample = { t: 300, balance: 2n * E - (110n * E) / 1000n, debt: 0n };
+    expect(evaluate(prev, cur, MINI_ROLES.rr)).toEqual([]);
+    expect(evaluate(prev, cur, ROLES.rr).map((a) => a.kind)).toContain("LOW_BALANCE");
+  });
+
+  it("flags a Mini RR near debt (below 0.5 lREACT) and the same Withdraw spam as the lab", () => {
+    const low: Sample = { t: 0, balance: (4n * E) / 10n, debt: 0n };
+    expect(evaluate(undefined, low, MINI_ROLES.rr).map((a) => a.kind)).toEqual(["LOW_BALANCE"]);
+    const spent = (111n * E * 450n) / 10_000n / 3n; // 150 zero-asset Withdraw events in 5 minutes
+    const kinds = evaluate({ t: 0, balance: 2n * E, debt: 0n }, { t: 300, balance: 2n * E - spent, debt: 0n }, MINI_ROLES.rr)
+      .map((a) => a.kind);
+    expect(kinds).toContain("BURN_SPIKE");
+  });
+
+  it("is quiet for the Mini's FR-LAB at 1.8x its tick burn with 20 lREACT left, and warns under an hour of baseline", () => {
+    const perMin = (BASELINE_WEI_PER_MIN.frLab * 18n) / 10n;
+    const prev: Sample = { t: 0, balance: 20n * E, debt: 0n };
+    expect(evaluate(prev, { t: 300, balance: 20n * E - perMin * 5n, debt: 0n }, MINI_ROLES.frLab)).toEqual([]);
+    const low: Sample = { t: 0, balance: BASELINE_WEI_PER_MIN.frLab * 59n, debt: 0n };
+    expect(evaluate(undefined, low, MINI_ROLES.frLab).map((a) => a.kind)).toEqual(["LOW_BALANCE"]);
+    expect(MINI_ROLES.frLab.maxBurnWeiPerMin).toBe(ROLES.frLab.maxBurnWeiPerMin);
+    expect(MINI_ROLES.frMain).toBe(ROLES.frMain);
+  });
+});
+
+describe("ops/health J17 coverage: no block skipped between runs", () => {
+  const FR = "0x00000000000000000000000000000000000000f1";
+  const OWNER = "0x791A79F22C9e78e94Ce79494929d36E0c4481497" as const;
+  const watch = (w: Partial<FrWatch>) =>
+    new Map<string, FrWatch>([[FR, { name: "FR-MAIN", owner: OWNER, ...w }]]);
+
+  it("scans oldest first from the block after the last one, catching up at most --max-blocks a run", () => {
+    expect(scanRange(undefined, 10_000n, 100n, 2_000n)).toEqual({ from: 9_900n, to: 10_000n });
+    expect(scanRange(9_950n, 10_000n, 100n, 2_000n)).toEqual({ from: 9_951n, to: 10_000n });
+    // Five hours paused: the next runs continue from block 5,001 instead of jumping to the head.
+    expect(scanRange(5_000n, 10_000n, 100n, 2_000n)).toEqual({ from: 5_001n, to: 7_000n });
+    expect(scanRange(7_000n, 10_000n, 100n, 2_000n)).toEqual({ from: 7_001n, to: 9_000n });
+    expect(scanRange(10_000n, 10_000n, 100n, 2_000n)).toEqual({ from: 10_001n, to: 10_000n }); // nothing new
+  });
+
+  it("starts at --window's start on a first run and stops at its end", () => {
+    expect(scanRange(undefined, 10_000n, 100n, 2_000n, { fromBlock: 4_000n })).toEqual({ from: 4_000n, to: 5_999n });
+    expect(scanRange(undefined, 10_000n, 100n, 2_000n, { fromBlock: 4_000n, toBlock: 4_500n })).toEqual({
+      from: 4_000n,
+      to: 4_500n,
+    });
+    expect(scanRange(1_000n, 10_000n, 100n, 2_000n, { fromBlock: 4_000n })).toEqual({ from: 4_000n, to: 5_999n });
+  });
+
+  it("flags a first run that starts after the lock (window blocks before the scan), and nothing once covered", () => {
+    // Lock older than the first scan: fromBlock 0 = "before the scan".
+    const gap = scanGapAlerts(undefined, 9_900n, watch({ fromBlock: 0n }));
+    expect(gap).toHaveLength(1);
+    expect(gap[0].kind).toBe("SCAN_GAP");
+    expect(gap[0].detail).toContain("FR-MAIN: blocks before block 9900");
+    // The lock fell inside this scan, or --window starts the scan at the lock: no gap.
+    expect(scanGapAlerts(undefined, 9_900n, watch({ fromBlock: 9_950n }), new Set([FR]))).toEqual([]);
+    expect(scanGapAlerts(undefined, 4_000n, watch({ fromBlock: 4_000n }))).toEqual([]);
+    // Later runs continue from the last scanned block: no gap.
+    expect(scanGapAlerts(9_999n, 10_000n, watch({ fromBlock: 0n }))).toEqual([]);
+    // Unlocked FRs (no window) are not watched.
+    expect(scanGapAlerts(undefined, 9_900n, watch({}))).toEqual([]);
+  });
+
+  it("names the skipped span when a window starts before the scan", () => {
+    const gap = scanGapAlerts(undefined, 9_900n, watch({ fromBlock: 9_000n, toBlock: 9_500n }));
+    expect(gap.map((a) => a.detail.split(" of its")[0])).toEqual(["FR-MAIN: blocks 9000-9500"]);
   });
 });

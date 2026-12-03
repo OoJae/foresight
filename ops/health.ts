@@ -15,12 +15,23 @@
 // baseline burn (lab FRs 2 h, FR-MAIN one day: time to acquire REACT). RRs keep v1.1's absolute thresholds
 // (zero-asset Withdraw spam, docs/reviews/2026-12-review.md).
 //
+// Profiles (`--profile lab|mini|main`, default from the deployment file's name: mini-*.json is the Mini): the Mini funds
+// RR-A and RR-B with 2 lREACT each for a 2 h 41 min window (deploy/mini.json), so its RRs alert below 0.5 lREACT and
+// under 1 h of runway (the lab's 2 lREACT floor would fire on every run), and FR-LAB (30 lREACT) under 1 h of baseline
+// burn. Burn-spike factors are the same everywhere.
+//
+// J17 coverage: the scan reads every block after the last one it read, oldest first, at most --max-blocks a run (a run
+// that falls behind catches up over the next runs, and says how far behind the head it is), so no block is skipped
+// between runs. A first run starts --lookback blocks back, or at --window's start; window blocks before its start (a
+// lock older than the first run) are an alert (SCAN_GAP: an rrCall there would go unseen): rerun with
+// --window <lock block> and a fresh --state to cover them.
+//
 // Usage (every 5 minutes during a window; one RPC per run, so the lab and FR-MAIN run separately):
 //   npx tsx ops/health.ts --rpc https://lasna-rpc.rnk.dev --deploy reports/deployments/mini-lasna.json
 //   npx tsx ops/health.ts --rpc https://mainnet-rpc.rnk.dev --deploy reports/deployments/mainnet-reactive.json \
 //     --state reports/tmp/health-main.json
-//   options: [--state reports/tmp/health-state.json] [--window <fromBlock>[:<toBlock>]] [--lookback 100]
-//            [--max-blocks 2000] [--no-scan]
+//   options: [--state reports/tmp/health-state.json] [--profile lab|mini|main] [--window <fromBlock>[:<toBlock>]]
+//            [--lookback 100] [--max-blocks 2000] [--no-scan]
 // Without --window an FR's calls count from its `ConfigLocked` block (configLocked() = true; a lock older than the scan
 // makes every scanned block count; an unlocked FR is still in setup and is not watched). Prints one JSON line
 // per contract and one for the scan, and exits 1 if any alert fired.
@@ -50,7 +61,7 @@ export interface Thresholds {
   minRunwayMin: number;
 }
 
-export type AlertKind = "DEBT" | "LOW_BALANCE" | "BURN_SPIKE" | "LOW_RUNWAY" | "RR_CALL";
+export type AlertKind = "DEBT" | "LOW_BALANCE" | "BURN_SPIKE" | "LOW_RUNWAY" | "RR_CALL" | "SCAN_GAP";
 
 export interface Alert {
   kind: AlertKind;
@@ -110,6 +121,34 @@ export const ROLES: Record<Role, Thresholds> = {
 
 /** v1.1 names, kept for callers: `fr` is FR-LAB's. */
 export const DEFAULTS: Record<"fr" | "rr", Thresholds> = { fr: ROLES.frLab, rr: ROLES.rr };
+
+export type Profile = "lab" | "mini" | "main";
+
+/**
+ * The Mini (deploy/mini.json: FR-LAB 30 lREACT, RR-A and RR-B 2 each, a 161-minute window): the lab's absolute RR
+ * floor of 2 lREACT equals the Mini's funding, so it would fire on every run; the Mini's RRs alert below 0.5 lREACT
+ * (≈ 45 reactions at 0.011) or 1 h of runway, FR-LAB below 1 h of baseline burn (≈ 4.5 lREACT). Spike factors unchanged.
+ */
+export const MINI_ROLES: Record<Role, Thresholds> = {
+  ...ROLES,
+  frLab: frThresholds(BASELINE_WEI_PER_MIN.frLab, SPIKE_FACTOR.frLab, 60),
+  rr: { minBalanceWei: UNIT / 2n, maxBurnWeiPerMin: UNIT / 10n, minRunwayMin: 60 },
+};
+
+/** The thresholds of a profile (the lab's and FR-MAIN's are `ROLES`). */
+export function rolesFor(profile: Profile): Record<Role, Thresholds> {
+  return profile === "mini" ? MINI_ROLES : ROLES;
+}
+
+/** `--profile`, else from the deployment file's name: mini-*.json → mini, mainnet-*.json → main, else lab. */
+export function profileOf(deployPath: string, flag?: string): Profile {
+  if (flag !== undefined) {
+    if (flag !== "lab" && flag !== "mini" && flag !== "main") throw new Error("--profile lab|mini|main");
+    return flag;
+  }
+  const base = deployPath.split("/").pop() ?? deployPath;
+  return base.startsWith("mini") ? "mini" : base.startsWith("mainnet") ? "main" : "lab";
+}
 
 /** The alerts for one contract, from its previous and current samples. Pure: unit-tested in ops/health.test.ts. */
 export function evaluate(prev: Sample | undefined, cur: Sample, th: Thresholds): Alert[] {
@@ -254,6 +293,60 @@ export function rrCallAlerts(txs: readonly TxLite[], watch: ReadonlyMap<string, 
   return out;
 }
 
+/**
+ * SCAN_GAP: blocks of a watched FR's window that this run's scan [from, latest] did not read, so an rrCall in them
+ * would go unseen. `last` is the last block the previous run scanned (undefined on a first run). A gap is the part of
+ * (last, from) — or, on a first run, of [window start, from) — that lies inside some FR's window. Pure: unit-tested.
+ */
+export function scanGapAlerts(
+  last: bigint | undefined,
+  from: bigint,
+  watch: ReadonlyMap<string, FrWatch>,
+  lockInScan: ReadonlySet<string> = new Set(),
+): Alert[] {
+  const out: Alert[] = [];
+  for (const [addr, w] of watch) {
+    if (w.fromBlock === undefined) continue; // not in a window
+    let lo: bigint;
+    if (last !== undefined) lo = last + 1n;
+    else if (lockInScan.has(addr)) continue; // the window opened inside this scan
+    else lo = w.fromBlock; // a first run: the window may have opened before the scan (0 = unknown, before the scan)
+    if (w.fromBlock > lo) lo = w.fromBlock;
+    let hi = from - 1n;
+    if (w.toBlock !== undefined && w.toBlock < hi) hi = w.toBlock;
+    if (hi < lo) continue;
+    const span = lo === 0n && last === undefined ? `before block ${from} (since the lock)` : `${lo}-${hi}`;
+    out.push({
+      kind: "SCAN_GAP",
+      detail:
+        `${w.name}: blocks ${span} of its window were not scanned for rrCall; ` +
+        `rerun with --window <lock block> and a fresh --state to cover them`,
+    });
+  }
+  return out;
+}
+
+/**
+ * The blocks this run scans for J17, oldest first, so no block is ever skipped between runs: from the block after the
+ * last one scanned (a first run: `--window`'s start, else `lookback` blocks back), at most `maxBlocks` of them, never
+ * past `--window`'s end or the head. A run that is behind catches up over the next runs (the scan reports how far
+ * behind the head it is). Pure: unit-tested.
+ */
+export function scanRange(
+  last: bigint | undefined,
+  latest: bigint,
+  lookback: bigint,
+  maxBlocks: bigint,
+  window?: { fromBlock?: bigint; toBlock?: bigint },
+): { from: bigint; to: bigint } {
+  let from = last !== undefined ? last + 1n : (window?.fromBlock ?? (latest > lookback ? latest - lookback : 0n));
+  if (window?.fromBlock !== undefined && from < window.fromBlock) from = window.fromBlock;
+  let to = latest;
+  if (window?.toBlock !== undefined && window.toBlock < to) to = window.toBlock;
+  if (to >= from && to - from + 1n > maxBlocks) to = from + maxBlocks - 1n;
+  return { from, to };
+}
+
 /** `--window a[:b]` → { fromBlock: a, toBlock: b }. */
 export function parseWindow(s: string | undefined): { fromBlock?: bigint; toBlock?: bigint } | undefined {
   if (!s) return undefined;
@@ -306,6 +399,8 @@ async function main(): Promise<void> {
   if (!rpc) throw new Error("--rpc <Lasna or Reactive RPC> is required");
   const deployPath = arg("deploy", "reports/deployments/lab-lasna.json")!;
   const statePath = arg("state", "reports/tmp/health-state.json")!;
+  const profile = profileOf(deployPath, arg("profile"));
+  const roles = rolesFor(profile);
   const targets = targetsOf(JSON.parse(readFileSync(deployPath, "utf8")) as Record<string, unknown>);
   const prevState = loadState(statePath);
   const next: Stored = { samples: { ...prevState.samples }, scanned: { ...prevState.scanned } };
@@ -321,10 +416,12 @@ async function main(): Promise<void> {
     const cur: Sample = { t, balance, debt };
     const p = prevState.samples[name];
     const prev = p ? { t: p.t, balance: BigInt(p.balance), debt: BigInt(p.debt) } : undefined;
-    const a = evaluate(prev, cur, ROLES[role]);
+    const a = evaluate(prev, cur, roles[role]);
     alerts += a.length;
     next.samples[name] = { t, balance: balance.toString(), debt: debt.toString() };
-    console.log(JSON.stringify({ name, role, address, balance: balance.toString(), debt: debt.toString(), alerts: a }));
+    console.log(
+      JSON.stringify({ name, role, profile, address, balance: balance.toString(), debt: debt.toString(), alerts: a }),
+    );
   }
 
   // J17: calls that reach an owned RR, inside the window.
@@ -332,30 +429,38 @@ async function main(): Promise<void> {
   if (frs.length > 0 && !process.argv.includes("--no-scan")) {
     const chainId = String(await pc.getChainId());
     const latest = await pc.getBlockNumber();
-    const lookback = BigInt(arg("lookback", "100")!);
-    const maxBlocks = BigInt(arg("max-blocks", "2000")!);
-    const last = next.scanned[chainId];
-    let from = last !== undefined ? BigInt(last) + 1n : latest > lookback ? latest - lookback : 0n;
-    if (latest >= from && latest - from + 1n > maxBlocks) from = latest - maxBlocks + 1n; // the gap is reported below
     const explicit = parseWindow(arg("window"));
+    const lastS = next.scanned[chainId];
+    const last = lastS !== undefined ? BigInt(lastS) : undefined;
+    const { from, to } = scanRange(
+      last,
+      latest,
+      BigInt(arg("lookback", "100")!),
+      BigInt(arg("max-blocks", "2000")!),
+      explicit,
+    );
     const watch = new Map<string, FrWatch>();
+    const lockInScan = new Set<string>();
     for (const f of frs) {
       const [owner, locked] = await Promise.all([
         pc.readContract({ address: f.address, abi: FR_ABI, functionName: "owner" }),
         pc.readContract({ address: f.address, abi: FR_ABI, functionName: "configLocked" }),
       ]);
       const w: FrWatch = explicit ? { name: f.name, owner, ...explicit } : { name: f.name, owner };
-      if (!explicit && locked) {
+      if (!explicit && locked && to >= from) {
         // The window opens at lockConfig: its block if it falls in this scan, else every scanned block counts.
-        const logs = await pc.getLogs({ address: f.address, event: CONFIG_LOCKED, fromBlock: from, toBlock: latest });
+        const logs = await pc.getLogs({ address: f.address, event: CONFIG_LOCKED, fromBlock: from, toBlock: to });
         w.fromBlock = logs.length > 0 ? logs[0].blockNumber : 0n;
+        if (logs.length > 0) lockInScan.add(f.address.toLowerCase());
+      } else if (!explicit && locked) {
+        w.fromBlock = 0n;
       }
       watch.set(f.address.toLowerCase(), w);
     }
     const txs: TxLite[] = [];
-    for (let b = from; b <= latest; b += 8n) {
+    for (let b = from; b <= to; b += 8n) {
       const span: bigint[] = [];
-      for (let k = b; k < b + 8n && k <= latest; k++) span.push(k);
+      for (let k = b; k < b + 8n && k <= to; k++) span.push(k);
       const blocks = await Promise.all(span.map((n) => pc.getBlock({ blockNumber: n, includeTransactions: true })));
       for (const blk of blocks) {
         for (const tx of blk.transactions) {
@@ -363,21 +468,20 @@ async function main(): Promise<void> {
         }
       }
     }
-    const a = rrCallAlerts(txs, watch);
+    const a = [...rrCallAlerts(txs, watch), ...scanGapAlerts(last, from, watch, lockInScan)];
     alerts += a.length;
-    const gap = last !== undefined && from > BigInt(last) + 1n ? from - BigInt(last) - 1n : 0n;
     console.log(
       JSON.stringify({
         name: "J17 scan",
         chainId,
         fromBlock: from.toString(),
-        toBlock: latest.toString(),
-        unscannedGap: gap.toString(),
+        toBlock: to.toString(),
+        behindHead: (latest - (to >= from ? to : from - 1n)).toString(),
         frs: frs.map((f) => f.name),
         alerts: a,
       }),
     );
-    if (latest >= from) next.scanned[chainId] = latest.toString();
+    if (to >= from) next.scanned[chainId] = to.toString();
   }
 
   mkdirSync(dirname(statePath), { recursive: true });

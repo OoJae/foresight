@@ -25,7 +25,7 @@ import { FRConfig } from "./lib/FRConfig.sol";
 /// mini-lasna.json); `NEW_REGISTRY=true` deploys one first (O3 "deploy PreRegistry on Lasna if not yet") and writes
 /// reports/deployments/prereg-lasna.json.
 ///   GROUP=o3 forge script script/Commit.s.sol --rpc-url $LASNA_RPC                                   (dry run: the table)
-///   GROUP=o3 forge script script/Commit.s.sol --rpc-url $LASNA_RPC --account <keystore> --broadcast
+///   GROUP=o3 forge script script/Commit.s.sol --rpc-url $LASNA_RPC --account deployer --broadcast
 /// Environment: `GROUP` (default o3), `COMMITS_CFG` (default deploy/commits.json; rehearsals point at a plan under
 /// reports/tmp/), `REGISTRY`, `NEW_REGISTRY`, `DEPLOY_OUT_DIR`.
 contract Commit is Script {

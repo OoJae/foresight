@@ -1,0 +1,256 @@
+{
+  "allocator": "0x6b350aDc35A094cACA440E7a6165df43ee5680C6",
+  "spike": {
+    "ping": "0x52397CAf51910F18e7D5F2502c6B758961b039e5",
+    "poker": "0x4E50d2A1a5EB127033d2dd69dDA8B91ed0354678",
+    "rr": "0xD99A08E72be2437d73f11AAcc8965Da2c78064e0"
+  },
+  "rrDeployBlock": "9808828",
+  "baseHead": "66809345",
+  "lasnaHead": "9838207",
+  "tally": {
+    "pings": 8,
+    "skipped": 1,
+    "poked": 7,
+    "passed": 7,
+    "failed": 0,
+    "open": 0
+  },
+  "passMark": 10,
+  "verdict": "S0.2: not yet (7 passing, 10 needed).",
+  "loops": [
+    {
+      "n": "1",
+      "ping": {
+        "tx": "0xec16008f9ad0655fdcb57b55fe7f6fd5281c8f65e9c0b328ef32500efb20f754",
+        "block": "66652354",
+        "n": "1"
+      },
+      "outcome": "NoOp",
+      "pass": true,
+      "poke": {
+        "tx": "0xc6bf1ec28b500895470afd05b019f84ca1241b38b4f7bc2f2f373917633c6476",
+        "block": "9809289",
+        "n": "1"
+      },
+      "requestId": "164564826062849",
+      "processed": {
+        "tx": "0xd6a1f9a6c2555097779a87b05c4848e166f8fb02b7b5bcb045de3e8d20443d7c",
+        "block": "66652359",
+        "requestId": "164564826062849",
+        "status": 1,
+        "moved": "0"
+      },
+      "baseBlocks": "5",
+      "ack": {
+        "tx": "0x647f959a174a713696fb82afbeeaf7a664f1ad9106dfe5ed4d766d282d13d053",
+        "block": "9809290",
+        "requestId": "164564826062849",
+        "status": 1
+      },
+      "baseSeconds": 1
+    },
+    {
+      "n": "2",
+      "ping": {
+        "tx": "0x9898857550521daf2a6a959737dfdae9e84021bfa66579b6bdd7da128f2722eb",
+        "block": "66653935",
+        "n": "2"
+      },
+      "outcome": "Cooldown",
+      "pass": true,
+      "poke": {
+        "tx": "0xf7a58ff24f1918e6b4a258fc824ed42551bd5b52cd8256f563d1cda79cde7b09",
+        "block": "9809576",
+        "n": "2"
+      },
+      "requestId": "164564826062850",
+      "processed": {
+        "tx": "0xf66a9ee6da4291129e5695bda905e7b4161d1e81a6fc7d1c5da579b21ec4ab22",
+        "block": "66653940",
+        "requestId": "164564826062850",
+        "status": 2,
+        "moved": "0"
+      },
+      "baseBlocks": "5",
+      "ack": {
+        "tx": "0xed6727ee8864a10641552a09eb75c6a53fd7dddcee2de9ea14e2297e22a7d577",
+        "block": "9809577",
+        "requestId": "164564826062850",
+        "status": 2
+      },
+      "baseSeconds": 1
+    },
+    {
+      "n": "3",
+      "ping": {
+        "tx": "0xb89b1c088f22a72feb3a4701a76a36021ec420be521d7e6102b6402eeb2a3563",
+        "block": "66654614",
+        "n": "3"
+      },
+      "outcome": "Cooldown",
+      "pass": true,
+      "poke": {
+        "tx": "0xeb5fdddfb9a34491e22c5fff486b00fe8270622307d770a4d2a9c1040bbb28e5",
+        "block": "9809701",
+        "n": "3"
+      },
+      "requestId": "164564826062851",
+      "processed": {
+        "tx": "0x137fb68427d532c4f51437b1bc80e4809d0dbac8f59b914301c3815bcad62b1d",
+        "block": "66654621",
+        "requestId": "164564826062851",
+        "status": 2,
+        "moved": "0"
+      },
+      "baseBlocks": "7",
+      "ack": {
+        "tx": "0x3b43f30859dca10c2751393fb8d5fd85fb9c72ab9353981f3a8aa315ad2eeb1e",
+        "block": "9809702",
+        "requestId": "164564826062851",
+        "status": 2
+      },
+      "baseSeconds": 2
+    },
+    {
+      "n": "4",
+      "ping": {
+        "tx": "0x429143cf7c173dc5dd949fbc09037c1dc68b4c810ff76bec468ccc31193a2660",
+        "block": "66655279",
+        "n": "4"
+      },
+      "outcome": "Cooldown",
+      "pass": true,
+      "poke": {
+        "tx": "0x257968133cf886c08021d52acd5f834a85f5ed0d2bdde6494c1f36b6275bb570",
+        "block": "9809824",
+        "n": "4"
+      },
+      "requestId": "164564826062852",
+      "processed": {
+        "tx": "0x604834026cf5a6915850bc441a1a05a6c564b955c907abf4d1efce3cb52fbde2",
+        "block": "66655284",
+        "requestId": "164564826062852",
+        "status": 2,
+        "moved": "0"
+      },
+      "baseBlocks": "5",
+      "ack": {
+        "tx": "0x7e580f0cf3c1f50f22f29ced9a9ea7ac7ebfc89ce7be8a3f5ff4c431f1809f0b",
+        "block": "9809825",
+        "requestId": "164564826062852",
+        "status": 2
+      },
+      "baseSeconds": 1
+    },
+    {
+      "n": "5",
+      "ping": {
+        "tx": "0xe4e990e7839a48f908fb49b6d830250a12cc39ef339e869fb92e225969e34ad3",
+        "block": "66656458",
+        "n": "5"
+      },
+      "outcome": "skipped: min gap not passed",
+      "pass": false,
+      "skip": {
+        "tx": "0x86704f5d20f91396b9922a088fcaca7ed5786b2e424599cd3e09261246a2612e",
+        "block": "9810038",
+        "n": "5",
+        "reason": 7
+      }
+    },
+    {
+      "n": "6",
+      "ping": {
+        "tx": "0x994b4b7f419f18a2cc4c03192413d60466fe4069f0a9b6d265ab81378203f5cd",
+        "block": "66661152",
+        "n": "6"
+      },
+      "outcome": "NoOp",
+      "pass": true,
+      "poke": {
+        "tx": "0x20f652a093b800b04e9dd485809f18056837946454775c9da449c9f7c7b8679a",
+        "block": "9810900",
+        "n": "6"
+      },
+      "requestId": "164564826062854",
+      "processed": {
+        "tx": "0x5f0ef3acd867b6f0d3056752aa79a070047e6e5fb0bbb0e7bc2f96a0a4c7668f",
+        "block": "66661157",
+        "requestId": "164564826062854",
+        "status": 1,
+        "moved": "0"
+      },
+      "baseBlocks": "5",
+      "ack": {
+        "tx": "0xc9734fb58cee6a035a46bb5e09c9f4843bab0d4c68a21abc2e92d656701225db",
+        "block": "9810901",
+        "requestId": "164564826062854",
+        "status": 1
+      },
+      "baseSeconds": 1
+    },
+    {
+      "n": "7",
+      "ping": {
+        "tx": "0xbe86cf7a07732ac0e613d48f6b109a12e0fe1a0e8d6d4199afbf821688aaf429",
+        "block": "66744404",
+        "n": "7"
+      },
+      "outcome": "NoOp",
+      "pass": true,
+      "poke": {
+        "tx": "0xccf33e36352cddbb123e7b13a08536aded75915bb878b6e0e3528f6e0edac571",
+        "block": "9826264",
+        "n": "7"
+      },
+      "requestId": "164564826062855",
+      "processed": {
+        "tx": "0x63711ed8d3e9b6312f9ac322ba7eec468056cd2b3c8788e722225794feb95778",
+        "block": "66744410",
+        "requestId": "164564826062855",
+        "status": 1,
+        "moved": "0"
+      },
+      "baseBlocks": "6",
+      "ack": {
+        "tx": "0x4d2815f1023b0475c3b99a574d4c2535ee7428423553f699acbae647e86e86d9",
+        "block": "9826265",
+        "requestId": "164564826062855",
+        "status": 1
+      },
+      "baseSeconds": 1
+    },
+    {
+      "n": "8",
+      "ping": {
+        "tx": "0xc48df0c99ddbd0ac5da924c2f2521627f2214bcd9e944bdc3445605da12575c7",
+        "block": "66745028",
+        "n": "8"
+      },
+      "outcome": "Cooldown",
+      "pass": true,
+      "poke": {
+        "tx": "0xebf89e1c571ca181af6244993ce5d68ad73711b5e9685d1db8afb28e8f558dc7",
+        "block": "9826379",
+        "n": "8"
+      },
+      "requestId": "164564826062856",
+      "processed": {
+        "tx": "0xe30a9b6240c7cacea004dd22a7241fb5a9c56fcf68e19cb0f7e08e96f91640ae",
+        "block": "66745035",
+        "requestId": "164564826062856",
+        "status": 2,
+        "moved": "0"
+      },
+      "baseBlocks": "7",
+      "ack": {
+        "tx": "0xc3cc38bf4137bcedaebc7ea17128b6307a0a85d297e36aa37deefeb9651d4cca",
+        "block": "9826380",
+        "requestId": "164564826062856",
+        "status": 2
+      },
+      "baseSeconds": 1
+    }
+  ]
+}

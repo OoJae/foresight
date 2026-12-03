@@ -15,8 +15,8 @@ import { LabDeploy } from "./lib/LabDeploy.sol";
 ///               (hash-checked; `make warmstart` writes the lab's files) -> lockConfig (build plan P5 L2).
 /// Run PHASE=base first: an RR wired to a vault whose allocator does not accept it yet would see its first run fail
 /// and back the vault off (team operations.md, "Deployment order").
-///   PHASE=base  forge script script/Wire.s.sol --rpc-url $BASE_SEPOLIA_RPC --account <keystore> --broadcast
-///   PHASE=lasna forge script script/Wire.s.sol --rpc-url https://lasna-rpc.rnk.dev --account <keystore> --broadcast
+///   PHASE=base  forge script script/Wire.s.sol --rpc-url $BASE_SEPOLIA_RPC --account deployer --broadcast
+///   PHASE=lasna forge script script/Wire.s.sol --rpc-url https://lasna-rpc.rnk.dev --account deployer --broadcast
 contract Wire is LabDeploy {
     using stdJson for string;
 

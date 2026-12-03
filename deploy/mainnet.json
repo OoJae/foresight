@@ -3,7 +3,7 @@
   "reactive": {
     "chainId": 1597,
     "rpc": "https://mainnet-rpc.rnk.dev",
-    "fundingWei": 100000000000000000000
+    "_funding": "No default amount (orchestrator decision, phase D; spec-v1.2 5.6): DeployMainnet PHASE=reactive needs FR_MAIN_DAYS or FR_MAIN_FUND_WEI, refuses less than (119 x days + 10) REACT (about 119 REACT a day, spec-v1.2 9.4 O5, plus a 10 REACT reserve; days = 1 when only the amount is given) and prints the runway. The days are the user's choice (build plan section 4 O0)."
   },
   "base": {
     "chainId": 8453,
@@ -20,7 +20,7 @@
     "weth": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
   },
   "fr": {
-    "_comment": "v1.2 (build plan P5 L2/L3, script/lib/FRConfig.sol): parameters from `params` (the same TierParams as the lab's instances, spec-v1.2 4.4); split mode; setKind(0 = MAIN_FORWARD, true) -> initState (FR-LAB's committed model with the mirrors read at b0 by PHASE=mirrors, no board; its modelHash must equal reports/warmstart/fr-lab.initstate.json's, spec-v1.2 5.6, and the PreRegistry must hold it) -> lockConfig, last.",
+    "_comment": "v1.2 (build plan P5 L2/L3, script/lib/FRConfig.sol): parameters from `params` (the same TierParams as the lab's instances, spec-v1.2 4.4); split mode. PHASE=init, all while FR-MAIN is still paused: setKind(0 = MAIN_FORWARD, true) -> initState (FR-LAB's committed model with the mirrors read at b0 by PHASE=mirrors, no board; its modelHash must equal reports/warmstart/fr-lab.initstate.json's, spec-v1.2 5.6, and the PreRegistry must hold PREREG, CONFIG x2, MODEL and STATE) -> lockConfig; then resume, last (spec-v1.2 5.6, orchestrator decision of phase D).",
     "publishGas": 600000,
     "timeoutBlocks": 40,
     "maxTtl": 900,
@@ -32,13 +32,14 @@
     "_initState": "Written by DeployMainnet PHASE=mirrors (forge may write under ./reports only; ./deploy is read-only to it).",
     "modelFrom": "reports/warmstart/fr-lab.initstate.json",
     "pauseUntilInit": true,
-    "_pauseUntilInit": "PHASE=reactive pauses FR-MAIN right after construction (subscriptions recorded, none sent: no tick, event or publish is paid for before the committed model is in); PHASE=init resumes it, then setKind, initState, lockConfig.",
+    "_pauseUntilInit": "PHASE=reactive pauses FR-MAIN right after construction (subscriptions recorded, none sent: no tick, event or publish is paid for before the committed model is in). PHASE=init refuses an unpaused FR-MAIN, sends setKind, initState and lockConfig while it is paused, and resumes it last, so no Cron tick or Morpho event runs on the constructor's state.",
     "lock": true
   },
   "lasna": {
-    "_comment": "PHASE=init's hash check reads the PreRegistry on Lasna (REGISTRY env, else .registry of registryFrom): PREREG, MODEL = modelHash and STATE = FR-MAIN's stateHash must be committed first (O3).",
+    "_comment": "PHASE=init's hash check reads the PreRegistry on Lasna (REGISTRY env, else .registry of registryFrom; LASNA_RPC env, else rpc): PREREG, CONFIG (tierParamsHash and modelParamsHash of fr.params), MODEL = modelHash and STATE = FR-MAIN's stateHash must be committed first (O3, then Commit.s.sol GROUP=main).",
     "rpc": "https://lasna-rpc.rnk.dev",
-    "registryFrom": "reports/deployments/mini-lasna.json"
+    "registryFrom": "reports/deployments/mini-lasna.json",
+    "chainId": 5318007
   },
   "store": {
     "maxTtl": 900,
