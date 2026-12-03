@@ -486,8 +486,9 @@ contract MiniStateTest is MiniTape {
 ///   and theta_ENS of hop B(T - 1); recomputed only where the full mix reproduces the committed lane 192 exactly), and
 ///   the tier after the tick;
 /// - reactions per reactive contract (the subscription index applied to each log, and the cron firings), priced at
-///   spec-v1.2 9.3's fee, 100 gwei x (gas + 100k) per reaction: FR-LAB's at spec-v1.2 9.1's gas; each team RR reaction
-///   classed by what it did and priced at test/e2e/RRGas.t.sol's measured gas for that class (`_rrGas`).
+///   spec-v1.2 9.3's fee, 100 gwei x (gas + 100k) per reaction: FR-LAB's at spec-v1.2 9.1's gas (its phase F column),
+///   a publish priced by its FLAG_GATE_OPEN; each team RR reaction classed by what it did and priced at
+///   test/e2e/RRGas.t.sol's measured gas for that class (`_rrGas`).
 abstract contract MiniWindow is MiniTape {
     using SubscriptionIndex for SubscriptionStore;
 
@@ -502,22 +503,26 @@ abstract contract MiniWindow is MiniTape {
     bytes32 internal constant TOPIC_VAULT_DEPOSIT = keccak256("Deposit(address,address,uint256,uint256)");
     bytes32 internal constant TOPIC_VAULT_WITHDRAW = keccak256("Withdraw(address,address,address,uint256,uint256)");
 
-    /* ---- spec-v1.2 9.3 fees: 100 gwei x (gas + 100k) per reaction; gas from 9.1 (phase E measurements) ---- */
+    /* ---- spec-v1.2 9.3 fees: 100 gwei x (gas + 100k) per reaction; FR-LAB's gas from 9.1's phase F column
+       (P1's keeper-flag fix, b74985d; the current values) ---- */
     uint256 internal constant FEE_WEI_PER_GAS = 100 gwei;
     uint256 internal constant FEE_BASE_GAS = 100_000;
-    uint256 internal constant GAS_HOP_A = 277_369;
-    uint256 internal constant GAS_HOP_B = 207_454;
-    /// @dev A publishing hop B (the gate-open publish, 241,830) over a plain one.
-    uint256 internal constant GAS_PUBLISH_EXTRA = 34_376;
-    uint256 internal constant GAS_HOP_C = 175_777;
-    /// @dev Morpho Supply/Withdraw/Borrow/Repay/Liquidate: the largest measured (Supply, 71,503); AccrueInterest.
-    uint256 internal constant GAS_MORPHO = 71_503;
-    uint256 internal constant GAS_ACCRUE = 42_834;
-    uint256 internal constant GAS_AAVE = 27_894;
-    uint256 internal constant GAS_ACK = 27_379;
-    /// @dev ForecastAck + RR poke (92,759) over a plain ack. FR-LAB's poke of RR-B runs inside this reaction (RR-B's
+    uint256 internal constant GAS_HOP_A = 277_357;
+    uint256 internal constant GAS_HOP_B = 207_411;
+    /// @dev A publishing hop B over a plain one: hop B with a publish (236,560), for a publish without FLAG_GATE_OPEN
+    /// (a CLOSED status or a windDown) ...
+    uint256 internal constant GAS_PUBLISH_EXTRA = 29_149;
+    /// @dev ... and the gate-open publish (241,758) for one carrying FLAG_GATE_OPEN.
+    uint256 internal constant GAS_PUBLISH_OPEN_EXTRA = 34_347;
+    uint256 internal constant GAS_HOP_C = 175_765;
+    /// @dev Morpho Supply/Withdraw/Borrow/Repay/Liquidate: the largest measured (Supply, 71,491); AccrueInterest.
+    uint256 internal constant GAS_MORPHO = 71_491;
+    uint256 internal constant GAS_ACCRUE = 42_822;
+    uint256 internal constant GAS_AAVE = 27_882;
+    uint256 internal constant GAS_ACK = 27_367;
+    /// @dev ForecastAck + RR poke (92,746) over a plain ack. FR-LAB's poke of RR-B runs inside this reaction (RR-B's
     /// part, 47,917 when it sends, is in the figure): it is no RR reaction.
-    uint256 internal constant GAS_POKE_EXTRA = 65_380;
+    uint256 internal constant GAS_POKE_EXTRA = 65_379;
     /// @dev Not measured: an assumed figure for any other FR-LAB reaction, and for an RR reaction of a class the Mini
     /// never causes (`RR_OTHER`, e.g. a watched Morpho event; the Mini watches none).
     uint256 internal constant GAS_OTHER = 50_000;
@@ -610,6 +615,8 @@ abstract contract MiniWindow is MiniTape {
     /* ---- FR-LAB events ---- */
     mapping(bytes32 => uint256) internal labEvents;
     uint256 internal labPublishes;
+    /// @dev The PublishRequested among labPublishes whose flags carry FLAG_GATE_OPEN (priced as the gate-open publish).
+    uint256 internal labGateOpenPublishes;
     uint256 internal labPokes;
     uint256 internal labSkips;
     bytes32 internal traceHash;
@@ -998,7 +1005,8 @@ abstract contract MiniWindow is MiniTape {
             cyTierHash = _logHash(l);
         } else if (t0 == I.PublishRequested.selector) {
             ++labPublishes;
-            (,, uint8 trigger) = abi.decode(l.data, (uint8, uint32, uint8));
+            (uint8 flags,, uint8 trigger) = abi.decode(l.data, (uint8, uint32, uint8));
+            if (flags & T.FLAG_GATE_OPEN != 0) ++labGateOpenPublishes;
             uint64 epoch = uint64(uint256(l.topics[1]));
             Loop storage p = loops.push();
             p.epoch = epoch;
@@ -1289,7 +1297,9 @@ abstract contract MiniWindow is MiniTape {
             f = c[RX_HOP_A] * _fee(GAS_HOP_A) + c[RX_HOP_B] * _fee(GAS_HOP_B) + c[RX_HOP_C] * _fee(GAS_HOP_C)
                 + c[RX_MORPHO] * _fee(GAS_MORPHO) + c[RX_ACCRUE] * _fee(GAS_ACCRUE) + c[RX_AAVE] * _fee(GAS_AAVE)
                 + c[RX_ACK] * _fee(GAS_ACK) + (c[RX_CRON] + c[RX_OTHER]) * _fee(GAS_OTHER);
-            f += labPublishes * GAS_PUBLISH_EXTRA * FEE_WEI_PER_GAS + labPokes * GAS_POKE_EXTRA * FEE_WEI_PER_GAS;
+            f += (labPublishes - labGateOpenPublishes) * GAS_PUBLISH_EXTRA * FEE_WEI_PER_GAS;
+            f += labGateOpenPublishes * GAS_PUBLISH_OPEN_EXTRA * FEE_WEI_PER_GAS;
+            f += labPokes * GAS_POKE_EXTRA * FEE_WEI_PER_GAS;
         } else {
             for (uint8 i; i < RR_N; ++i) {
                 f += rrx[k - 1][i] * _fee(_rrGas(i));
@@ -1749,6 +1759,7 @@ abstract contract MiniWindow is MiniTape {
                 _dec(f, 1e18, 4),
                 ',"byClass":',
                 _classesJson(k),
+                k == 0 ? _labSurchargesJson() : "",
                 "}"
             );
         }
@@ -1758,14 +1769,29 @@ abstract contract MiniWindow is MiniTape {
             _dec(total, 1e18, 4),
             ',"rrClassMismatch":',
             vm.toString(rrMismatch),
-            ',"feeRule":"spec-v1.2 9.3: 100 gwei x (gas + 100k) per reaction; FR gas from spec-v1.2 9.1 (phase E): hop A ',
-            "277,369, hop B 207,454 (+34,376 with a publish), hop C 175,777, Morpho event 71,503 (AccrueInterest 42,834), ",
-            "Aave 27,894, ack 27,379 (+65,380 with a poke, RR-B's part of the poke included); any other FR reaction at an ",
+            ',"feeRule":"spec-v1.2 9.3: 100 gwei x (gas + 100k) per reaction; FR gas from spec-v1.2 9.1, phase F column ',
+            "(b74985d): hop A 277,357, hop B 207,411 (with a publish 236,560, +29,149; with a gate-open publish 241,758, ",
+            "+34,347), hop C 175,765, Morpho event 71,491 (AccrueInterest 42,822), Aave 27,882, ack 27,367 (with a poke ",
+            "92,746, +65,379, RR-B's part of the poke included); the surcharges once per PublishRequested (by its ",
+            "FLAG_GATE_OPEN) and per RRPoked; any other FR reaction at an ",
             "assumed 50,000 (not measured). Each team RR reaction classed by what it did, at test/e2e/RRGas.t.sol's ",
             "measured gas (phase F): flow that sends 46,048, marks dirty 13,288, dust 5,522; ack 20,928, after a timeout ",
             "26,228 (a late ack, not measured, as 26,228), repeated 10,002, an ack that resends (not measured) 78,901; ",
             "Cron1000 idle 17,268, dirty within the gap 17,769, request in flight 19,996, sends 51,334, timeout and resend ",
             '78,901. An estimate, not a measurement of this window."}'
+        );
+    }
+
+    /// @dev FR-LAB's surcharges over its reaction classes: the publishes (those with FLAG_GATE_OPEN apart) and pokes.
+    function _labSurchargesJson() internal view returns (string memory) {
+        return string.concat(
+            ',"surcharges":{"publishes":',
+            vm.toString(labPublishes),
+            ',"gateOpenPublishes":',
+            vm.toString(labGateOpenPublishes),
+            ',"pokes":',
+            vm.toString(labPokes),
+            "}"
         );
     }
 

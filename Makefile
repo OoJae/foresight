@@ -190,10 +190,13 @@ demo-fixture: mini-state-fixture
 # gate: a harness check, not the Mini's configuration", one whole loop TierChanged -> setForecast (the system contract's
 # callback request) -> ForecastAck -> RRPoked -> RebalanceProcessed, each log by keccak256(abi.encode(emitter, topics,
 # data)), the chain hash, and one explainVault diff; it writes reports/tmp/fixture/demo-open-gate/demo.json (each link's
-# preimage, for cast keccak). MINI_TAPE is cleared: with it set, the test would skip. The build skips forge's lint pass,
-# whose warnings would bury the loop.
+# preimage, for cast keccak). MINI_TAPE is cleared: with it set, the test would skip. The build skips forge's lint pass
+# and runs with --quiet, so the compiler's warnings (about 330 lines on a first build) do not bury the loop; a compile
+# error still prints and stops make (checked on a cold copy in phase G). A first build takes about 6 minutes (349 s on a
+# cold copy) and is silent unless it fails; later runs take about 10 s.
 demo-loop:
-	forge build --no-lint
+	@echo "make demo-loop: forge build, quiet (a first build takes about 6 minutes; a compile error prints and stops here)"
+	forge build --no-lint --quiet
 	MINI_TAPE= forge test --match-path test/integration/Demo.t.sol --match-contract '^DemoOpenGateFixtureTest$$' -vv
 
 # The experiment, v1.2 (build plan P4): runs 1 and 2 (REPRODUCE_RUN), every FR from the warm start (reports/warmstart/)
