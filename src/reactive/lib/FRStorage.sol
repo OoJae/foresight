@@ -63,7 +63,8 @@ library FR {
     /// @dev Test harness only. reactive-test-lib@omni delivers logIndex = blockHash = txHash = 0 for every log; with
     /// this flag such records get a running per-block index instead of being dropped as duplicates.
     uint8 internal constant F_SYNTH_INDEX = 1 << 1;
-    /// @dev Keeper fallback (spec 5.4): publish with FLAG_KEEPER at the keeper gas limit.
+    /// @dev Keeper fallback (spec 5.4): a material publish carries FLAG_KEEPER at the keeper gas limit, so the store
+    /// pokes the allocator; any other publish carries neither (spec-v1.2 4.1, phase F: a closed gate never pokes).
     uint8 internal constant F_KEEPER = 1 << 2;
     uint8 internal constant F_PAUSED = 1 << 3;
     /// @dev The head and LIN bias lanes are frozen (after warm-up).

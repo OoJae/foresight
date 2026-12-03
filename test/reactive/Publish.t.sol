@@ -209,9 +209,30 @@ contract PublishTest is FRTestBase {
         assertEq(_pub().pending & FR.P_MATERIAL, 0, "a CLOSED BASELINE status is not material");
     }
 
+    /// The keeper fallback (spec 5.4; spec-v1.2 4.1, phase F): with F_KEEPER on, a material publish (here the opening
+    /// tier change, gate open) carries FLAG_KEEPER at the keeper gas limit; the CLOSED status before it carries neither
+    /// (every case: ClosedGatePoke.t.sol). One hop, a permissive gate (test only).
     function test_keeperFlag_raisesTheGasLimitAndFlags() public {
+        _deploy(FR.MODE_MODEL, 4, false);
+        fr.setTierParams(_permissive());
         fr.setFlags(FR.F_KEEPER);
+        _tick();
         Call memory c = _tickCall();
+        assertEq(c.trigger, FR.P_STATUS, "a CLOSED status first");
+        assertEq(c.gasLimit, 600_000, "not material: the normal gas limit");
+        assertEq(c.flags & T.FLAG_KEEPER, 0, "not material: no FLAG_KEEPER");
+        uint256 guard;
+        while (fr.tier().tier == FR.TIER_CLOSED && guard++ < 300) {
+            _randomFlows(guard, 2);
+            Pub memory p = _pub();
+            if (p.inFlight != 0) _ack(uint64(p.inFlight), FR.ACK_STORED);
+            c = _tickCall();
+        }
+        assertEq(fr.tier().tier, FR.TIER_CALIBRATED, "the window filled and the gate opened");
+        assertTrue(c.found, "the tier change published at once");
+        assertTrue(c.trigger & FR.P_TIER != 0);
+        assertEq(c.flags & T.FLAG_GATE_OPEN, T.FLAG_GATE_OPEN);
+        assertEq(_pub().pending & FR.P_MATERIAL, FR.P_MATERIAL, "material");
         assertEq(c.gasLimit, FR.KEEPER_GAS);
         assertEq(c.flags & T.FLAG_KEEPER, T.FLAG_KEEPER);
     }

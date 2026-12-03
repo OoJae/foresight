@@ -3,6 +3,7 @@ pragma solidity ^0.8.29;
 
 import { Vm } from "forge-std/Vm.sol";
 import { IReactive } from "@reactive/src/interfaces/IReactive.sol";
+import { ISystemContract } from "@reactive/src/interfaces/ISystemContract.sol";
 import { ReallocationReactive } from "@team/ReallocationReactive.sol";
 
 import { IForesightReactive as I } from "../../src/reactive/IForesightReactive.sol";
@@ -12,14 +13,20 @@ import { FR, Pub } from "../../src/reactive/lib/FRStorage.sol";
 import { FRTestBase } from "./helpers/FRTestBase.sol";
 
 /// @notice "A closed gate never pokes", without exception (spec-v1.2 4.1, the paragraph on a downgrade to CLOSED; 11
-/// "Worst case"; phase E). A MODEL instance (one hop, H = 4, test-only tier parameters that open the gate as soon as
-/// the window is full) owns a real, unmodified ReallocationReactive that is idle and past its min gap whenever an ack
-/// arrives, so any poke attempt would show as RRPoked or RRPokeSkipped:
-/// - a downgrade to CLOSED publishes windDown, not material: its Stored or Clamped ack emits neither event;
-/// - a material publish sent while CALIBRATED whose gate closes before its ack: the ack does not poke;
+/// "Worst case"; phases E and F). A MODEL or BASELINE instance (one hop, H = 4, test-only tier parameters that open
+/// the gate as soon as the window is full) owns a real, unmodified ReallocationReactive that is idle and past its min
+/// gap whenever an ack arrives, so any poke attempt would show as RRPoked or RRPokeSkipped:
+/// - a downgrade to CLOSED publishes windDown, not material: its Stored or Clamped ack emits neither event (MODEL and
+///   BASELINE);
+/// - a material publish sent while CALIBRATED whose gate closes before its ack: the ack does not poke (MODEL and
+///   BASELINE);
 /// - a material publish requeued (timeout, or `resetPublish`) after the gate closed is resent not material;
 /// - controls: EARNED -> CALIBRATED still publishes windDown with the gate open and pokes on a Stored ack, and TRIGGER
 ///   (FR-E, no gate, tier CLOSED) still pokes on a material Stored or Clamped ack, the requeued resend included.
+/// The keeper fallback (F_KEEPER; phase F): the store pokes the allocator synchronously on any written publish that
+/// carries FLAG_KEEPER, so FR sets FLAG_KEEPER (and the keeper gas limit) only on a material publish. A CLOSED status,
+/// a downgrade's windDown, a material publish resent after the gate closed and a gate-open heartbeat carry neither;
+/// a gate-open material publish, EARNED -> CALIBRATED's windDown and TRIGGER's material publish carry both.
 /// The v1.1-style flows test (`test_noPokeWhileClosed_modelAndBaseline`, Baseline.t.sol) stays as it is.
 contract ClosedGatePokeTest is FRTestBase {
     uint8 internal constant H = 4;
@@ -46,6 +53,9 @@ contract ClosedGatePokeTest is FRTestBase {
         tp.eCloseQ24 = eClose;
     }
 
+    /// @dev The setForecast request's gas limit without and with the keeper fallback (FRTestBase's `setStore`).
+    uint64 internal constant PUBLISH_GAS = 600_000;
+
     function _wireRR() internal {
         rr = new ReallocationReactive(FR.CRON1000, 1);
         rr.setAllocator(BASE_SEPOLIA, allocator);
@@ -66,12 +76,17 @@ contract ClosedGatePokeTest is FRTestBase {
         fr.acceptRrOwnership();
     }
 
-    /// @dev A MODEL instance (one hop) with an owned RR, initialised (tick 0).
-    function _model(int64 eOpen, int64 eClose) internal {
-        _deploy(FR.MODE_MODEL, H, false);
+    /// @dev A MODEL or BASELINE instance (one hop) with an owned RR, initialised (tick 0).
+    function _instance(uint8 mode, int64 eOpen, int64 eClose) internal {
+        _deploy(mode, H, false);
         fr.setTierParams(_tiers(eOpen, eClose));
         _wireRR();
         _tick();
+    }
+
+    /// @dev A MODEL instance (one hop) with an owned RR, initialised (tick 0).
+    function _model(int64 eOpen, int64 eClose) internal {
+        _instance(FR.MODE_MODEL, eOpen, eClose);
     }
 
     function _rrState() internal view returns (ReallocationReactive.VaultState memory s) {
@@ -158,21 +173,68 @@ contract ClosedGatePokeTest is FRTestBase {
         rs = _requests(logs, address(fr));
     }
 
+    /// @dev The gas limit of every callback FR requested among `logs` (the system contract's CallbackRequest), in
+    /// order: one per setForecast request of `_requests`.
+    function _gasLimits(Vm.Log[] memory logs) internal view returns (uint64[] memory out) {
+        out = new uint64[](logs.length);
+        uint256 n;
+        for (uint256 i; i < logs.length; ++i) {
+            if (logs[i].emitter != SYS || logs[i].topics[0] != CALLBACK_REQUEST_T0) continue;
+            if (address(uint160(uint256(logs[i].topics[2]))) != address(fr)) continue;
+            (, bytes memory cfgBytes) = abi.decode(logs[i].data, (uint8, bytes));
+            out[n++] = abi.decode(cfgBytes, (ISystemContract.CallbackConfiguration_V_1_0)).gasLimit;
+        }
+        assembly ("memory-safe") {
+            mstore(out, n)
+        }
+    }
+
+    /// @dev One tick that sends exactly one setForecast request: the request and its gas limit.
+    function _tickOneSend() internal returns (Req memory r, uint64 gasLimit) {
+        (Req[] memory rs, Vm.Log[] memory logs) = _tickRequests();
+        uint64[] memory gs = _gasLimits(logs);
+        assertEq(rs.length, 1, "one setForecast request");
+        assertEq(gs.length, 1, "one callback request");
+        return (rs[0], gs[0]);
+    }
+
+    /// @dev With F_KEEPER on, the publish just sent carries FLAG_KEEPER and the keeper gas limit iff it is material
+    /// (phase F), and `material` says which it must be.
+    function _assertKeeper(Req memory r, uint64 gasLimit, bool material, string memory what) internal view {
+        assertEq(_pub().inFlight, r.epoch, what);
+        assertEq(_pub().pending & FR.P_MATERIAL != 0, material, string.concat(what, ": materiality"));
+        if (material) {
+            assertEq(r.flags & T.FLAG_KEEPER, T.FLAG_KEEPER, string.concat(what, ": FLAG_KEEPER"));
+            assertEq(gasLimit, FR.KEEPER_GAS, string.concat(what, ": keeper gas limit"));
+        } else {
+            assertEq(r.flags & T.FLAG_KEEPER, 0, string.concat(what, ": no FLAG_KEEPER"));
+            assertEq(gasLimit, PUBLISH_GAS, string.concat(what, ": the normal gas limit"));
+        }
+    }
+
     /* ----------------------------------- (a) a downgrade to CLOSED never pokes ------------------------------------ */
 
     function test_closedGate_downgradeWindDown_ackStored_neverPokes() public {
-        _downgradeWindDownNeverPokes(FR.ACK_STORED);
+        _downgradeWindDownNeverPokes(FR.MODE_MODEL, FR.ACK_STORED);
     }
 
     function test_closedGate_downgradeWindDown_ackClamped_neverPokes() public {
-        _downgradeWindDownNeverPokes(FR.ACK_CLAMPED);
+        _downgradeWindDownNeverPokes(FR.MODE_MODEL, FR.ACK_CLAMPED);
+    }
+
+    function test_closedGate_baseline_downgradeWindDown_ackStored_neverPokes() public {
+        _downgradeWindDownNeverPokes(FR.MODE_BASELINE, FR.ACK_STORED);
+    }
+
+    function test_closedGate_baseline_downgradeWindDown_ackClamped_neverPokes() public {
+        _downgradeWindDownNeverPokes(FR.MODE_BASELINE, FR.ACK_CLAMPED);
     }
 
     /// CALIBRATED, then a lost tick: an integrity strike downgrades to CLOSED, and the tier change publishes windDown
     /// at once (the last q90 for the rest of its TTL, gate closed). It is not material, and its ack (`status`) emits
     /// neither RRPoked nor RRPokeSkipped while RR would accept a poke.
-    function _downgradeWindDownNeverPokes(uint8 status) internal {
-        _model(type(int64).max, type(int64).max); // CALIBRATED only
+    function _downgradeWindDownNeverPokes(uint8 mode, uint8 status) internal {
+        _instance(mode, type(int64).max, type(int64).max); // CALIBRATED only
         _openTo(FR.TIER_CALIBRATED);
 
         ++nextTick; // a lost tick: strike, CLOSED in this tick's scoring
@@ -198,11 +260,19 @@ contract ClosedGatePokeTest is FRTestBase {
 
     /* ------------------------- (b) a material publish whose gate closes before its ack ---------------------------- */
 
+    function test_closedGate_materialSentWhileCalibrated_closedBeforeAck_neverPokes() public {
+        _closedBeforeAckNeverPokes(FR.MODE_MODEL);
+    }
+
+    function test_closedGate_baseline_materialSentWhileCalibrated_closedBeforeAck_neverPokes() public {
+        _closedBeforeAckNeverPokes(FR.MODE_BASELINE);
+    }
+
     /// A material publish (P_DELTA) goes out while CALIBRATED; the gate closes (lost tick) before its ack arrives. The
     /// ack finds the tier CLOSED and does not poke. The windDown that waited for the free slot goes out at the next
     /// tick, not material, and its ack does not poke either.
-    function test_closedGate_materialSentWhileCalibrated_closedBeforeAck_neverPokes() public {
-        _model(type(int64).max, type(int64).max);
+    function _closedBeforeAckNeverPokes(uint8 mode) internal {
+        _instance(mode, type(int64).max, type(int64).max);
         fr.setStore(BASE_SEPOLIA, store, 600_000, 200, 900); // a 200-block timeout: the publish outlives one tick (74)
         _openTo(FR.TIER_CALIBRATED);
         uint64 e = _materialInFlight();
@@ -357,5 +427,157 @@ contract ClosedGatePokeTest is FRTestBase {
         vm.expectEmit(true, false, false, false, address(fr));
         emit I.RRPoked(e + 1);
         _ack(e + 1, FR.ACK_CLAMPED);
+    }
+
+    /* ------------------------ (f) the keeper fallback: FLAG_KEEPER only on a material publish --------------------- */
+
+    /// @dev Like `_materialInFlight`, from an acked state: moves a market per tick until a material publish goes out;
+    /// returns its request and gas limit. Every non-material publish on the way (gate-open heartbeats) carries no
+    /// FLAG_KEEPER.
+    function _materialSend() internal returns (Req memory, uint64) {
+        for (uint256 i; i < 40; ++i) {
+            _ackAndSettle();
+            uint256 m = i % 3;
+            uint256 a = (tsa[m] - tba[m]) / 4;
+            if (i % 2 == 0) _borrow(m, a);
+            else _repay(m, a);
+            (Req[] memory rs, Vm.Log[] memory logs) = _tickRequests();
+            if (rs.length == 0) continue;
+            uint64[] memory gs = _gasLimits(logs);
+            if (_pub().pending & FR.P_MATERIAL != 0) return (rs[0], gs[0]);
+            _assertKeeper(rs[0], gs[0], false, "a non-material publish on the way");
+        }
+        revert("no material publish");
+    }
+
+    /// F_KEEPER on, gate CLOSED (MODEL and BASELINE): the status carries no FLAG_KEEPER and goes out at the normal gas
+    /// limit, so the store, which pokes the allocator on FLAG_KEEPER, does not poke. Before phase F every publish of a
+    /// keeper instance carried FLAG_KEEPER.
+    function test_keeper_closedStatus_noKeeperFlag() public {
+        uint8[2] memory modes = [FR.MODE_MODEL, FR.MODE_BASELINE];
+        for (uint256 i; i < modes.length; ++i) {
+            _instance(modes[i], type(int64).max, type(int64).max);
+            fr.setFlags(FR.F_KEEPER);
+            (Req memory r, uint64 g) = _tickOneSend();
+            assertEq(fr.tier().tier, FR.TIER_CLOSED);
+            assertEq(r.trigger, FR.P_STATUS, "the first status");
+            assertEq(r.flags & T.FLAG_GATE_OPEN, 0, "gate closed");
+            _assertKeeper(r, g, false, "a CLOSED status");
+        }
+    }
+
+    /// F_KEEPER on (MODEL and BASELINE): CALIBRATED, then a lost tick downgrades to CLOSED, and the windDown goes out
+    /// without FLAG_KEEPER at the normal gas limit: the store does not poke the allocator with the gate closed.
+    function test_keeper_downgradeWindDown_noKeeperFlag() public {
+        uint8[2] memory modes = [FR.MODE_MODEL, FR.MODE_BASELINE];
+        for (uint256 i; i < modes.length; ++i) {
+            _instance(modes[i], type(int64).max, type(int64).max);
+            fr.setFlags(FR.F_KEEPER);
+            _openTo(FR.TIER_CALIBRATED);
+
+            ++nextTick; // a lost tick: strike, CLOSED in this tick's scoring
+            (Req memory r, uint64 g) = _tickOneSend();
+            assertEq(fr.tier().tier, FR.TIER_CLOSED);
+            assertEq(fr.tier().reason, FR.R_INTEGRITY);
+            assertEq(r.trigger & (FR.P_TIER | FR.P_WIND), FR.P_TIER | FR.P_WIND, "a tier change with windDown");
+            assertEq(r.flags & T.FLAG_WIND_DOWN, T.FLAG_WIND_DOWN, "WIND_DOWN");
+            assertEq(r.flags & T.FLAG_GATE_OPEN, 0, "gate closed");
+            _assertKeeper(r, g, false, "the windDown of a downgrade to CLOSED");
+        }
+    }
+
+    /// F_KEEPER on: a material publish sent while CALIBRATED (FLAG_KEEPER, keeper gas) that times out across a lost
+    /// tick is resent with the gate closed: not material, so without FLAG_KEEPER and at the normal gas limit.
+    function test_keeper_materialResentAfterClose_noKeeperFlag() public {
+        _model(type(int64).max, type(int64).max);
+        fr.setFlags(FR.F_KEEPER);
+        _openTo(FR.TIER_CALIBRATED);
+        (Req memory r, uint64 g) = _materialSend();
+        assertEq(r.flags & T.FLAG_GATE_OPEN, T.FLAG_GATE_OPEN, "sent with the gate open");
+        _assertKeeper(r, g, true, "the material publish while CALIBRATED");
+        uint64 e = r.epoch;
+        _rrSettle();
+
+        ++nextTick; // a lost tick: CLOSED, then the publish times out (74 blocks > 20) and is resent at once
+        (r, g) = _tickOneSend();
+        assertEq(fr.tier().tier, FR.TIER_CLOSED);
+        assertEq(r.epoch, e + 1, "under a new epoch");
+        assertEq(r.trigger & (FR.P_RESEND | FR.P_DELTA), FR.P_RESEND | FR.P_DELTA, "a requeued material publish");
+        assertEq(r.flags & T.FLAG_GATE_OPEN, 0, "gate closed");
+        _assertKeeper(r, g, false, "the material publish resent after the gate closed");
+    }
+
+    /// F_KEEPER on, gate open (MODEL, CALIBRATED): the opening tier change and a >= 2 pp delta are material and carry
+    /// FLAG_KEEPER at the keeper gas limit (the store pokes at the send's tier, so the gate is open at the poke); a
+    /// heartbeat alone is not material and carries neither, as its ack does not poke RR.
+    function test_keeper_gateOpenMaterial_flagAndKeeperGas_heartbeatWithout() public {
+        _model(type(int64).max, type(int64).max);
+        fr.setFlags(FR.F_KEEPER);
+        Req memory r;
+        uint64 g;
+        uint256 guard;
+        while (fr.tier().tier == FR.TIER_CLOSED && guard++ < 300) {
+            _randomFlows(guard, 2);
+            _ackAndSettle();
+            (Req[] memory rs, Vm.Log[] memory logs) = _tickRequests();
+            if (rs.length == 0) continue;
+            (r, g) = (rs[0], _gasLimits(logs)[0]);
+            if (fr.tier().tier == FR.TIER_CLOSED) _assertKeeper(r, g, false, "a CLOSED status on the way");
+        }
+        assertEq(fr.tier().tier, FR.TIER_CALIBRATED, "the window filled and the gate opened");
+        assertEq(r.trigger & FR.P_TIER, FR.P_TIER, "the tier change published at once");
+        assertEq(r.flags & T.FLAG_GATE_OPEN, T.FLAG_GATE_OPEN);
+        _assertKeeper(r, g, true, "the opening tier change");
+
+        (r, g) = _materialSend();
+        assertEq(r.trigger & FR.P_DELTA, FR.P_DELTA, "a delta");
+        assertEq(r.flags & T.FLAG_GATE_OPEN, T.FLAG_GATE_OPEN);
+        _assertKeeper(r, g, true, "a gate-open delta");
+
+        bool hb;
+        for (uint256 i; i < 12 && !hb; ++i) {
+            _ackAndSettle();
+            (Req[] memory rs, Vm.Log[] memory logs) = _tickRequests();
+            if (rs.length == 0) continue;
+            assertEq(fr.tier().tier, FR.TIER_CALIBRATED, "the gate stays open");
+            bool material = rs[0].trigger & (FR.P_DELTA | FR.P_TIER | FR.P_WIND) != 0;
+            _assertKeeper(rs[0], _gasLimits(logs)[0], material, "a gate-open publish");
+            if (!material && rs[0].trigger & FR.P_HEARTBEAT != 0) hb = true;
+        }
+        assertTrue(hb, "a heartbeat alone went out with the gate open");
+    }
+
+    /// F_KEEPER on: EARNED -> CALIBRATED publishes windDown with the gate open, material as before: FLAG_KEEPER.
+    function test_keeper_earnedToCalibrated_windDown_keepsKeeperFlag() public {
+        _model(type(int64).min, type(int64).min);
+        fr.setFlags(FR.F_KEEPER);
+        _openTo(FR.TIER_EARNED);
+        fr.setTierParams(_tiers(type(int64).max, type(int64).max));
+
+        (Req memory r, uint64 g) = _tickOneSend();
+        assertEq(fr.tier().tier, FR.TIER_CALIBRATED);
+        assertEq(r.trigger & (FR.P_TIER | FR.P_WIND), FR.P_TIER | FR.P_WIND);
+        assertEq(r.flags & T.FLAG_WIND_DOWN, T.FLAG_WIND_DOWN, "WIND_DOWN");
+        assertEq(r.flags & T.FLAG_GATE_OPEN, T.FLAG_GATE_OPEN, "gate still open");
+        _assertKeeper(r, g, true, "EARNED -> CALIBRATED windDown");
+    }
+
+    /// F_KEEPER on, FR-E (TRIGGER: no gate, tier CLOSED, gateOpen = 0): a material publish carries FLAG_KEEPER at the
+    /// keeper gas limit, and so does its resend after a timeout.
+    function test_keeper_trigger_materialWhileClosed_keepsKeeperFlag() public {
+        _deploy(FR.MODE_TRIGGER, H, false);
+        _wireRR();
+        fr.setFlags(FR.F_KEEPER);
+        _tick();
+        (Req memory r, uint64 g) = _tickOneSend(); // the first forecast: material (the q90 moved from nothing)
+        assertEq(fr.tier().tier, FR.TIER_CLOSED, "TRIGGER's tier is CLOSED");
+        assertEq(r.flags & T.FLAG_GATE_OPEN, 0, "gateOpen = 0");
+        _assertKeeper(r, g, true, "TRIGGER's material publish");
+
+        uint64 e = r.epoch;
+        (r, g) = _tickOneSend(); // 74 blocks > 20: timeout, resend
+        assertEq(r.epoch, e + 1);
+        assertEq(r.trigger & (FR.P_RESEND | FR.P_DELTA), FR.P_RESEND | FR.P_DELTA);
+        _assertKeeper(r, g, true, "TRIGGER's resend at tier CLOSED");
     }
 }

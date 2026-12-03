@@ -49,7 +49,9 @@ import { Pack } from "./lib/Pack.sol";
 /// Authority (spec 5.6): FR publishes forecasts with `setForecast` through the Reactive callback proxy, and, after a
 /// Stored or Clamped ack of a material publish, pokes the team's `ReallocationReactive` it owns, only while the gate is
 /// open (tier >= CALIBRATED; TRIGGER at any tier) and only when RR's own state machine is idle (no request in flight, no
-/// failures, no attempts, the min gap passed). A closed gate never pokes (spec-v1.2 4.1). It holds no vault power.
+/// failures, no attempts, the min gap passed). With the keeper fallback on (F_KEEPER), only a material publish carries
+/// FLAG_KEEPER, on which the store pokes the allocator. A closed gate never pokes, through either channel (spec-v1.2
+/// 4.1, phases E and F). It holds no vault power.
 contract ForesightReactive is AbstractReactive, IForesightReactive {
     /// @dev Feature centre (int32 Q24) lanes 0..7 and 8..9, inverse scale (uint32 Q24) lanes 0..7 and 8..9.
     uint256 private immutable SC0;
@@ -306,12 +308,20 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
     /// TRIGGER (no gate, any tier). So a downgrade to CLOSED publishes its windDown as not material, and so does a
     /// material publish resent (`_requeue`) after the gate closed: a closed gate never pokes. A downgrade from EARNED to
     /// CALIBRATED publishes its windDown with the gate open, material as before.
+    /// Keeper fallback (F_KEEPER; spec-v1.2 4.1, phase F): the store pokes the allocator synchronously, in the callback
+    /// that writes the publish, whenever FLAG_KEEPER is set, so the send's tier is the poke's tier. FLAG_KEEPER and the
+    /// keeper gas limit therefore go only on a material publish; a status, a heartbeat, a CLOSED windDown and a resend
+    /// after the gate closed carry neither and use the publish gas limit of `setStore`. The closed-gate rule holds on
+    /// both channels (the ack's RR poke and the store's keeper poke).
     function _publish(Layout storage s, Core memory c, StoreCfg memory st, Pub memory p, uint256 t, uint8 trig, uint8 tr)
         private
     {
         uint256 ttl = uint256(c.tickSecs) * 8;
         if (ttl > st.maxTtl) ttl = st.maxTtl;
         if (ttl == 0) ttl = 1;
+        // Material: a delta, tier or windDown trigger, sent with the gate open or in TRIGGER (spec-v1.2 4.1, phase E).
+        bool material = trig & (FR.P_DELTA | FR.P_TIER | FR.P_WIND) != 0;
+        if (tr == FR.TIER_CLOSED && c.mode != FR.MODE_TRIGGER) material = false;
         bool keepLast;
         uint8 flags = uint8(c.kind << T.KIND_SHIFT);
         if (tr >= FR.TIER_CALIBRATED) flags |= T.FLAG_GATE_OPEN;
@@ -326,7 +336,8 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
                 }
             }
         }
-        if (c.flags & FR.F_KEEPER != 0) flags |= T.FLAG_KEEPER;
+        // Keeper fallback: only a material publish may make the store poke (phase F).
+        if (material && c.flags & FR.F_KEEPER != 0) flags |= T.FLAG_KEEPER;
 
         uint256 n;
         for (uint256 m; m < FR.MAX_SLOTS; ++m) {
@@ -351,14 +362,11 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
         uint64 epoch = uint64(p.epoch) + 1;
         bytes memory payload =
             abi.encodeWithSelector(FR.SET_FORECAST, address(0), epoch, uint32(ttl), flags, ids, q90, s.wHash);
-        // Material: a delta, tier or windDown trigger, sent with the gate open or in TRIGGER (spec-v1.2 4.1, phase E).
-        bool material = trig & (FR.P_DELTA | FR.P_TIER | FR.P_WIND) != 0;
-        if (tr == FR.TIER_CLOSED && c.mode != FR.MODE_TRIGGER) material = false;
         try SYSTEM.requestCallbackV_1_0(
             ISystemContract.CallbackConfiguration_V_1_0({
                 chainId: st.chainId,
                 recipient: st.store,
-                gasLimit: c.flags & FR.F_KEEPER != 0 ? FR.KEEPER_GAS : st.gasLimit,
+                gasLimit: flags & T.FLAG_KEEPER != 0 ? FR.KEEPER_GAS : st.gasLimit,
                 payload: payload
             })
         ) {

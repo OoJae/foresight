@@ -471,6 +471,30 @@ contract ForecastStoreTest is VaultTestBase {
         assertEq(_count(logs, REBALANCE_TOPIC), 0);
     }
 
+    /// The closed-gate case (spec-v1.2 4.1, phase F). The store pokes on FLAG_KEEPER alone and never reads the gate
+    /// flag (FR-E, TRIGGER, publishes its material forecasts with the gate flag clear, and those must poke), so "a
+    /// closed gate never pokes" is FR's rule: FR sets FLAG_KEEPER only on a material publish. A closed gate's publishes
+    /// as FR sends them (a downgrade's windDown, then a status: gate flag clear, no FLAG_KEEPER) are written and poke
+    /// nothing; the same windDown with FLAG_KEEPER, as FR sent it before phase F, pokes.
+    function test_keeper_closedGatePublishesAsFrSendsThem_neverPoke() public {
+        _keeperSetUp();
+        uint8 kind = T.KIND_TAPE << T.KIND_SHIFT;
+        uint8[2] memory sent = [kind | T.FLAG_WIND_DOWN, kind];
+        for (uint256 i; i < sent.length; ++i) {
+            vm.recordLogs();
+            vm.prank(proxy);
+            store.setForecast(source, uint64(i + 1), TTL, sent[i], _ids(), _q(1, 2, 3), MODEL_TAG);
+            Vm.Log[] memory logs = vm.getRecordedLogs();
+            assertEq(_onlyAck(logs).status, T.STATUS_STORED, "written");
+            assertEq(_count(logs, KEEPER_TOPIC), 0, "no keeper poke");
+            assertEq(_count(logs, REBALANCE_TOPIC), 0, "no run");
+        }
+        vm.recordLogs();
+        vm.prank(proxy);
+        store.setForecast(source, 3, TTL, kind | T.FLAG_WIND_DOWN | T.FLAG_KEEPER, _ids(), _q(1, 2, 3), MODEL_TAG);
+        assertEq(_count(vm.getRecordedLogs(), KEEPER_TOPIC), 1, "FLAG_KEEPER alone decides");
+    }
+
     function _count(Vm.Log[] memory logs, bytes32 topic) internal pure returns (uint256 n) {
         for (uint256 i; i < logs.length; ++i) {
             if (logs[i].topics[0] == topic) ++n;

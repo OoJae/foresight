@@ -8,6 +8,7 @@ import { IPayable } from "@reactive/src/interfaces/IPayable.sol";
 import { CallbackProxy } from "@system/omni/CallbackProxy.sol";
 
 import { ReallocationReactive } from "@team/ReallocationReactive.sol";
+import { ReactiveAllocator } from "@team/ReactiveAllocator.sol";
 import { Reallocation } from "@team/interfaces/IReallocationStrategy.sol";
 
 import { IForecastStore, ForesightTypes as T } from "../../src/interfaces/IForecastStore.sol";
@@ -34,6 +35,7 @@ contract UnhappyPathsTest is LabStack {
     uint8 internal constant STATUS_EXECUTED = 0;
     uint8 internal constant STATUS_NOOP = 1;
     uint8 internal constant STATUS_COOLDOWN = 2;
+    bytes32 internal constant TOPIC_KEEPER_POKED = keccak256("KeeperPoked(address,address,address,bool,uint8)");
 
     function setUp() public {
         StackConfig memory c = _handConfig(false, 4, true);
@@ -155,13 +157,7 @@ contract UnhappyPathsTest is LabStack {
         _handTicks(10);
         uint256 lastQ = _lastQ90(frLab);
 
-        // L's truth says 1 WETH more supply than the logs did: |du| = 0.0022 > the 1e-5 drift tolerance.
-        Tick memory k = _tickNow(nextTickNo);
-        k.truth[7] = _aaveWord(0.02e27, 0.03e27);
-        uint256 lw = k.truth[6];
-        k.truth[6] = ((lw >> 128) + 1e18) << 128 | (lw & type(uint128).max);
-        _step(_noFrames(), _ticks(k), k.tapeTime);
-        ++nextTickNo;
+        _strikeTick();
 
         _assertEmitted(address(frLab), I.IntegrityStrike.selector);
         (bool changed, Vm.Log memory tc) = _findEmitted(address(frLab), I.TierChanged.selector);
@@ -178,8 +174,9 @@ contract UnhappyPathsTest is LabStack {
             assertEq(q[i], uint64(lastQ >> (64 * i)), "the last q90 stays in force");
         }
         assertLe(h.validUntil, block.timestamp + 640, "only for the rest of its TTL");
-        (bool acked, Vm.Log memory ack) = _findEmitted(address(frLab), I.AckReceived.selector);
-        assertTrue(acked, "the windDown was acked");
+        // The ack checked is the windDown's own: the epoch (topic1) of the PublishRequested that carries WIND_DOWN.
+        (uint64 windDownEpoch,) = _publishWith(frLab, T.FLAG_WIND_DOWN, 0);
+        Vm.Log memory ack = _ackOf(frLab, windDownEpoch);
         (uint8 ackStatus,,) = abi.decode(ack.data, (uint8, uint64, uint64));
         assertEq(ackStatus, FR.ACK_STORED, "Stored");
         ReallocationReactive.VaultState memory rs = _rrState(rrB, ARM_B);
@@ -199,6 +196,47 @@ contract UnhappyPathsTest is LabStack {
         (bot, fs, tr,) = strategy.explainVault(allocB, address(vaults[ARM_B]));
         assertEq(uint8(tr.outcome), uint8(ForesightStrategy.Outcome.Expired));
         assertEq(keccak256(abi.encode(bot)), keccak256(abi.encode(fs)), "then the bot plan");
+    }
+
+    /// The keeper fallback (F_KEEPER; the build plan's O1 fail path, the keeper flag for vault B): the store pokes
+    /// allocator B synchronously after any written publish that carries FLAG_KEEPER, and FR-LAB sets FLAG_KEEPER only
+    /// on a material publish (spec-v1.2 4.1, phase F). The opening tier change is material: FLAG_KEEPER at the keeper
+    /// gas limit, and the store pokes allocator B (a run of vault B with request id 0). The windDown after an integrity
+    /// strike is not: no FLAG_KEEPER, the normal gas limit, the store acks it Stored and pokes nothing, and no keeper
+    /// run of vault B follows. A closed gate never pokes, through the RR or through the store.
+    function test_keeperFallback_windDownAfterAnIntegrityStrike_storeNeverPokes() public {
+        uint8 kept = _core(frLab).flags & (FR.F_SPLIT | FR.F_SYNTH_INDEX | FR.F_FREEZE_BIAS);
+        frLab.setFlags(kept | FR.F_KEEPER);
+        vm.prank(curator);
+        allocB.setKeeper(address(store), true);
+        vm.prank(storeOwner);
+        store.setKeeperTarget(address(frLab), address(allocB), address(vaults[ARM_B]));
+
+        _warmLabToCalibrated();
+        (uint64 e, uint8 flags) = _publishWith(frLab, 0, FR.P_TIER);
+        assertEq(flags & T.FLAG_GATE_OPEN, T.FLAG_GATE_OPEN, "the opening tier change, gate open");
+        (uint64 gasLimit, uint8 sent) = _storeCallOf(frLab, e);
+        assertEq(sent & T.FLAG_KEEPER, T.FLAG_KEEPER, "material: FLAG_KEEPER");
+        assertEq(gasLimit, FR.KEEPER_GAS, "material: the keeper gas limit");
+        assertEq(_keeperPokes(address(frLab)), 1, "the store poked allocator B");
+        assertEq(_keeperRuns(allocB, ARM_B), 1, "a keeper run of vault B");
+
+        _handTicks(10);
+        _strikeTick();
+        _assertEmitted(address(frLab), I.IntegrityStrike.selector);
+        assertEq(frLab.tier().tier, FR.TIER_CLOSED);
+
+        (e, flags) = _publishWith(frLab, T.FLAG_WIND_DOWN, 0);
+        assertEq(flags & T.FLAG_GATE_OPEN, 0, "the windDown, gate closed");
+        (uint8 ackStatus,,) = abi.decode(_ackOf(frLab, e).data, (uint8, uint64, uint64));
+        assertEq(ackStatus, FR.ACK_STORED, "Stored");
+        assertEq(_keeperPokes(address(frLab)), 0, "the store did not poke allocator B");
+        assertEq(_keeperRuns(allocB, ARM_B), 0, "no keeper run of vault B");
+        (gasLimit, sent) = _storeCallOf(frLab, e);
+        assertEq(sent & T.FLAG_KEEPER, 0, "not material: no FLAG_KEEPER");
+        assertEq(gasLimit, PUBLISH_GAS, "not material: the normal gas limit");
+        _assertNotEmitted(address(frLab), I.RRPoked.selector);
+        _assertNotEmitted(address(frLab), I.RRPokeSkipped.selector);
     }
 
     /* ---------------------------------------------------------------------------------------------------------- */
@@ -492,6 +530,101 @@ contract UnhappyPathsTest is LabStack {
 
     function _lastQ90(ForesightReactive fr) internal view returns (uint256 q) {
         (, q) = fr.pub();
+    }
+
+    /// @dev A TapeTick whose truth says L has 1 WETH more supply than the logs did (a lost log): |du| = 0.0022 > the
+    /// 1e-5 drift tolerance, an integrity strike.
+    function _strikeTick() internal {
+        Tick memory k = _tickNow(nextTickNo);
+        k.truth[7] = _aaveWord(0.02e27, 0.03e27);
+        uint256 lw = k.truth[6];
+        k.truth[6] = ((lw >> 128) + 1e18) << 128 | (lw & type(uint128).max);
+        _step(_noFrames(), _ticks(k), k.tapeTime);
+        ++nextTickNo;
+    }
+
+    /// @dev The one PublishRequested of `fr` in the last cycle whose flags hold `flagMask` and whose trigger holds
+    /// `triggerMask`: its epoch (topic1) and flags.
+    function _publishWith(ForesightReactive fr, uint8 flagMask, uint8 triggerMask)
+        internal
+        view
+        returns (uint64 epoch, uint8 flags)
+    {
+        Vm.Log[] memory logs = _recordedLogs();
+        uint256 n;
+        for (uint256 i; i < logs.length; ++i) {
+            Vm.Log memory l = logs[i];
+            if (l.emitter != address(fr) || l.topics.length != 2 || l.topics[0] != I.PublishRequested.selector) {
+                continue;
+            }
+            (uint8 f,, uint8 trig) = abi.decode(l.data, (uint8, uint32, uint8));
+            if (f & flagMask != flagMask || trig & triggerMask != triggerMask) continue;
+            (epoch, flags) = (uint64(uint256(l.topics[1])), f);
+            ++n;
+        }
+        assertEq(n, 1, "one such publish");
+        assertGt(epoch, 0);
+    }
+
+    /// @dev The one AckReceived of `fr` in the last cycle for `epoch` (topic1).
+    function _ackOf(ForesightReactive fr, uint64 epoch) internal view returns (Vm.Log memory ack) {
+        Vm.Log[] memory logs = _recordedLogs();
+        uint256 n;
+        for (uint256 i; i < logs.length; ++i) {
+            Vm.Log memory l = logs[i];
+            if (l.emitter != address(fr) || l.topics.length != 2 || l.topics[0] != I.AckReceived.selector) continue;
+            if (uint256(l.topics[1]) != epoch) continue;
+            ack = l;
+            ++n;
+        }
+        assertEq(n, 1, "that publish was acked, once");
+    }
+
+    /// @dev The setForecast callback `fr` requested to the store for `epoch` in the last cycle: its gas limit and the
+    /// flags it carries.
+    function _storeCallOf(ForesightReactive fr, uint64 epoch) internal view returns (uint64 gasLimit, uint8 flags) {
+        (uint64[] memory gs, bytes[] memory payloads) = _capturedCallbacks(address(store));
+        uint256 n;
+        for (uint256 i; i < payloads.length; ++i) {
+            if (_arg0(payloads[i]) != address(fr)) continue;
+            bytes memory pl = payloads[i];
+            uint256 e;
+            uint256 f;
+            // setForecast(address rvmId, uint64 epoch, uint32 ttl, uint8 flags, ...): head words 1 and 3.
+            assembly ("memory-safe") {
+                e := mload(add(pl, 68))
+                f := mload(add(pl, 132))
+            }
+            if (e != epoch) continue;
+            (gasLimit, flags) = (gs[i], uint8(f));
+            ++n;
+        }
+        assertEq(n, 1, "one setForecast callback for that epoch");
+    }
+
+    /// @dev The store's KeeperPoked for `source` in the last cycle (each must have succeeded).
+    function _keeperPokes(address source) internal view returns (uint256 n) {
+        Vm.Log[] memory logs = _recordedLogs();
+        for (uint256 i; i < logs.length; ++i) {
+            Vm.Log memory l = logs[i];
+            if (l.emitter != address(store) || l.topics.length != 4 || l.topics[0] != TOPIC_KEEPER_POKED) continue;
+            if (address(uint160(uint256(l.topics[1]))) != source) continue;
+            (bool ok,) = abi.decode(l.data, (bool, uint8));
+            assertTrue(ok, "the keeper poke succeeded");
+            ++n;
+        }
+    }
+
+    /// @dev Keeper runs (RebalanceProcessed with request id 0) of `arm`'s vault under `alloc` in the last cycle.
+    function _keeperRuns(ReactiveAllocator alloc, uint8 arm) internal view returns (uint256 n) {
+        Vm.Log[] memory logs = _recordedLogs();
+        for (uint256 i; i < logs.length; ++i) {
+            Vm.Log memory l = logs[i];
+            if (
+                l.emitter == address(alloc) && l.topics.length == 3 && l.topics[0] == TOPIC_REBALANCE_PROCESSED
+                    && address(uint160(uint256(l.topics[1]))) == address(vaults[arm]) && uint256(l.topics[2]) == 0
+            ) ++n;
+        }
     }
 
     function _warmLabToCalibrated() internal {
