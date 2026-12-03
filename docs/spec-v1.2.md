@@ -16,7 +16,11 @@ wording rows. **Revised again in phase F** (after phase E's commits `68083bd`, `
 `b3c318e`, `23f56b4`, `9246f12`; red-team log Pass 7): the closed-gate rule on the keeper channel (§4.1, §7.11; P1),
 the gas and size after it (§9.1, §9.2), the team RRs' measured reaction gas and the Mini's RR budget (§9.3, §9.4 O4;
 P5), the twin's event-hash comparison (§10; P3), and three §11 rows (J6-5's naming, J6-8's "What protected", the
-commits behind "Worst case"). **Base:** `dev` at `7b46380`, spec v1.1
+commits behind "Worst case"). **Revised again in phase G** (after phase F's commits `b74985d`, `bb872d8`, `39c5c30`,
+`2f722a1`, `104c649`, `40bde79`, `522a652`): the keeper channel judged at the send (§4.1, §11 "Worst case", which
+now cites `b74985d`), the Mini's topology and the RR fees per class in `make mini` and `make demo` and the
+`make demo-loop` target as committed (§5.5, §9.4 O4), the closed-gate poke record (§4.1), and D37's second count in
+§11 "Safety rail". **Base:** `dev` at `7b46380`, spec v1.1
 (`docs/spec.md`). **Role:** spec
 owner. This file changes spec v1.1 only where it says so; every v1.1 section it does not name stands. Sections 3–10
 are normative and self-contained for implementers. Companions:
@@ -392,10 +396,13 @@ store  = min(q*_ENS, 32,768) × WAD_PER_Q15                       // the q90 sen
 | BASELINE (FR-BASE, arm D) | CP1 (+ hand rule, disabled) in lanes 192 and 208 | yes | **yes (new)** | **only while tier ≥ CALIBRATED (new)**, both at the send and at the ack (phase E); `FLAG_KEEPER` only on a material publish (phase F) | tier-based |
 | TRIGGER (FR-E, arm E; new, `MODE_TRIGGER = 2`) | as BASELINE | yes | **no** (tier stays CLOSED) | Δq ≥ 2 pp regardless of the tier (its material publishes carry `FLAG_KEEPER` when `F_KEEPER` is on) | gateOpen = 0 always |
 
-A CLOSED MODEL or BASELINE instance never pokes, through either channel: the ack's poke of its RR (phase E) or, with
-the keeper fallback on, the store's keeper poke of the allocator (phase F). Once the last forecast's wind-down has
-expired (its TTL, at most 15 minutes; TRIM only until then, v1.1 §4.3), its vault runs the team's plan, schedule
-included. A test pins zero `RRPoked` while CLOSED [P K3b].
+A CLOSED MODEL or BASELINE instance never pokes, through either channel: neither the ack's poke of its RR (phase E,
+`68083bd`; judged at the send and again at the ack) nor, with the keeper fallback on, the store's keeper poke of the
+allocator (phase F, `b74985d`), since no publish it sends while CLOSED carries `FLAG_KEEPER`. The keeper channel is
+judged at the send only: a material publish sent while the gate was open whose callback executes after the instance
+closed still pokes once (the keeper bullet below). Once the last forecast's wind-down has expired (its TTL, at most
+15 minutes; TRIM only until then, v1.1 §4.3), its vault runs the team's plan, schedule included. A test pins zero
+`RRPoked` while CLOSED [P K3b].
 
 **A downgrade to CLOSED, and an ack after the gate closed (clarified in phase D, red-team log Pass 5; implemented in
 phase E).** The tier change publishes windDown (§4.5), but that publish is not material and its Stored or Clamped ack
@@ -410,17 +417,22 @@ gate open, is material and may poke as in v1.1, and TRIGGER is unchanged (§6).
   therefore decided again at the tier of the resend: a material publish resent after the gate closed is not material.
 - `_onAck` pokes on a material Stored or Clamped ack only if the tier is still not CLOSED at the ack, or the mode is
   TRIGGER. Otherwise it attempts nothing, so it emits neither `RRPoked` nor `RRPokeSkipped`.
-- **The keeper channel (phase F, P1).** With the keeper fallback on (`F_KEEPER`; used only if O1 fails, build plan
-  §4), the store pokes the allocator inside the callback that writes the publish whenever the publish carries
-  `FLAG_KEEPER`, so the tier at the send is the tier of that poke. `_publish` now computes `material` before the flags,
+- **The keeper channel (phase F, P1, `b74985d`).** With the keeper fallback on (`F_KEEPER`; used only if O1 fails,
+  build plan §4), the store pokes the allocator inside the callback that writes the publish whenever the publish
+  carries `FLAG_KEEPER`. **The keeper channel is judged at the send** (stated in phase G): the store pokes when the
+  callback executes, so a material publish sent with the gate open whose callback executes on Base after the instance
+  closed (late delivery, or a timed-out send that lands before its resend) still pokes once; the RR channel re-checks
+  at the ack. A timed-out send that lands after its resend writes nothing (its epoch is below the resend's, so the
+  store acks it `Stale`) and pokes nothing. `_publish` now computes `material` before the flags,
   and sets `FLAG_KEEPER`, with the 3.0M `KEEPER_GAS` callback limit, only when `material` is true and `F_KEEPER` is on.
   A status, a heartbeat, the windDown of a downgrade to CLOSED and a material publish resent after the gate closed carry
   neither and use the publish gas limit of `setStore` (the Mini's `publishGas`, 600,000). A gate-open material publish,
   the windDown of EARNED → CALIBRATED and TRIGGER's material publishes (resends included) keep both. `ForecastStore` is
   unchanged: it pokes only on `FLAG_KEEPER` (never on a Stale or Malformed write) and does not read `GATE_OPEN`, so
   TRIGGER's material publishes, whose gate flag is clear, still poke. `P_MATERIAL` is unchanged, so the RR channel
-  behaves as in phase E. "A closed gate never pokes" therefore holds for the store's keeper poke too.
-- **Tests.** `test/reactive/ClosedGatePoke.t.sol` (8 tests in phase E, 17 since phase F; a real idle RR past its min
+  behaves as in phase E. "A closed gate never pokes" therefore holds for the store's keeper poke at the send: no
+  publish sent while CLOSED makes the store poke. The keeper is used only if O1 fails.
+- **Tests.** `test/reactive/ClosedGatePoke.t.sol` (8 tests in phase E, 17 in phase F, 19 since phase G; a real idle RR past its min
   gap at every ack):
   - a downgrade's windDown acked Stored, and acked Clamped (MODEL; since phase F also BASELINE);
   - a material publish sent while CALIBRATED and acked after the gate closed, with the windDown that follows it (MODEL;
@@ -431,7 +443,10 @@ gate open, is material and may poke as in v1.1, and TRIGGER is unchanged (§6).
   - (phase F, with `F_KEEPER` on, 6 tests) no `FLAG_KEEPER` on a CLOSED status, nor on a downgrade's windDown (each in
     MODEL and BASELINE), nor on a material publish resent after the gate closed; `FLAG_KEEPER` and `KEEPER_GAS` on the
     opening tier change and on a gate-open delta, neither on a gate-open heartbeat; the windDown of EARNED →
-    CALIBRATED keeps `FLAG_KEEPER`; TRIGGER's material publish and its timeout resend keep it.
+    CALIBRATED keeps `FLAG_KEEPER`; TRIGGER's material publish and its timeout resend keep it;
+  - (phase G, 2 tests) a material publish resent after the gate closed carries no `FLAG_KEEPER` in BASELINE too; a
+    MODEL material publish that times out while the gate stays open is resent material, with `FLAG_KEEPER` and
+    `KEEPER_GAS`.
 
   Against the phase D code the five MODEL tests of the first three bullets fail and the other three phase E tests
   pass. Against `9246f12` (phase E) the four keeper negatives fail; the two keeper controls (EARNED → CALIBRATED,
@@ -451,7 +466,12 @@ gate open, is material and may poke as in v1.1, and TRIGGER is unchanged (§6).
   passes on both codes (the store did not change).
 - **Effect on the warm start** (july-train, §5.3): each instance's 12 downgrades to CLOSED no longer attempt a poke.
   Under the old code FR-LAB had poked on 10 of them and skipped 2 for the min gap, and FR-BASE 11 and 1. No hash
-  changes. Phase F changes nothing in it: the warm start runs with `F_KEEPER` off (`LabStack` sets `F_SPLIT |
+  changes. The record is `reports/warmstart/closed-gate-pokes.json` (P4, committed in `39c5c30`), written by
+  `script/reproduce/closed_gate_pokes.ts` from two `make warmstart` traces, one with the old code (`9ab6f56`'s
+  `src/reactive`) and one with the new (whose `src/reactive` files equal `b74985d`'s); the script refuses unless both
+  runs hold the same downgrades and windDown epochs and the new code attempts no poke on any of them. It is a REPLAY
+  in Foundry, outside `make warmstart-check`'s byte-identity set (its old side is not rerun there). Phase F changes
+  nothing in the warm start: the warm start runs with `F_KEEPER` off (`LabStack` sets `F_SPLIT |
   F_SYNTH_INDEX`).
 
 ### 4.2 CALIBRATED (TRIM) = research's G1
@@ -677,13 +697,25 @@ The end states are copied into PREREG §1.3 at F1.
   `make mini-state-fixture`, `make mini-fixture` and `make demo-fixture` run the same pipeline now on the synthetic
   fixture (state after ticks 0–45, window `--ticks 45-90 --continues`) and write only under
   `reports/tmp/fixture-window/`. They exercise the code path and carry no result.
+- **One loop before F1 (P4, phase F, `39c5c30`; red-team J6-2).** `make demo-loop` runs `DemoOpenGateFixtureTest`
+  (`test/integration/Demo.t.sol`): the whole synthetic fixture (ticks 1–90; never the KelpDAO tape) from the warm
+  start's FR-LAB file under kind DEMO, on the Mini's topology, with the tier gate relaxed (`LabStack`'s test-only
+  `permissiveLabTiers`) so that publishes reach the poke. It prints one whole loop's event hash chain (`TierChanged`
+  → `setForecast` → `ForecastAck` → `RRPoked` → `RebalanceProcessed`) under the header "synthetic fixture, relaxed
+  gate: a harness check, not the Mini's configuration". It is the README's first command: about 6 minutes from a
+  cold build (338 s measured), then about 9–10 s. It carries no result; after F1, `make demo` replays the KelpDAO
+  window.
 - **The Mini's topology in Foundry (P5, phase F).** `LabStack`'s `StackConfig.miniArms` (default off) deploys
   `deploy/mini.json`'s topology: vaults A and B only, allocators AC and B, the store with FR-LAB as its only source,
   RR-AC on vault A alone (handed to the RevivableLock, the Mini's RR-A), RR-B owned by FR-LAB, the Mini's funding; no
   C2, D, RR-D or FR-BASE (`test_miniArms_matchesDeployMiniJson` checks it field by field). One difference stays: FR-LAB
-  keeps `F_SPLIT | F_SYNTH_INDEX` there (the test library delivers log index 0), where the Mini sets `F_SPLIT`. P4's
-  phase F working tree sets it in `MiniWindow._setUpWindow` (not yet reported to P0); until that is committed,
-  `make mini` and `make demo` run the four-arm lab and report A and B only.
+  keeps `F_SPLIT | F_SYNTH_INDEX` there (the test library delivers log index 0), where the Mini sets `F_SPLIT`.
+  `miniArms` is committed in `bb872d8` (P5) and set in `MiniWindow._setUpWindow` in `39c5c30` (P4), so `make mini`
+  and `make demo` (their fixture targets and `make demo-loop` too) run `deploy/mini.json`'s topology. `make mini`'s
+  lREACT estimate prices FR-LAB's reactions at §9.1's gas and each team RR reaction by its class at
+  `test/e2e/RRGas.t.sol`'s measured gas (`_rrGas`; §9.3, §9.4 O4); on the fixtures the tests assert
+  `rrClassMismatch` = 0 (every RR reaction classed consistently with the RRs' own logs). Before phase F both targets
+  ran the four-arm lab and reported A and B only.
 - **Claims.** None. Captions read "REPLAY, no claims: state at 17:35 UTC computed by the identical bytecode in
   Foundry, hash committed". The kind name DEMO stays below the README fold (§11 "Labels").
 
@@ -1004,7 +1036,7 @@ they are now normative. The FR-level twin (§10, P3) mirrors every row: its stat
 | Scoring cap (phase D, D44) | `labelV12` reads each lane and applies `if gt(q, 0x8000) { q := 0x8000 }` before any use: pub (bit 192), CP1 (208), ESN (144), FRZ (240), LIN (224), CP2 (80), CP3 (96); `_scoreOne` caps qP and qC before `den += 9·\|qP − qC\|`. `Scored` still carries the raw word (lane 240 = the wide q\*_FRZ); the commits, `mixQ15`, the ACI offsets, `storeWad`, `lastQ90` and `_material` are unchanged. Pinned by `test_d44_lockedMarket_noLossAtOrAboveOne` and `testFuzz_d44_scoreIsTheStoreValueScore` (`Score.t.sol`) and `test_d44_frzWide` (`Commit.t.sol`) |
 | q\*_FRZ (phase D, D44 (2)) | `ForesightTick._mature` and `ForesightViews.predictNow` use `Q.q15Wide`; a frozen head with bias 1.5 gives `predictNow` FRZ = 1.5e18 and `Scored` lane 240 = 49,152 |
 | The FR-level twin's switch (phase D) | `twin/frq.ts` mirrors D44 behind a switch whose default is D44 (scoring cap and wide FRZ on), to match the bytecode (§10); done in `90c97a7`, with a d43 mode for `612bb0c`'s files |
-| Publish materiality, the ack's poke and the keeper flag (phases E and F, P1; §4.1) | `_publish` computes `material` before the flags (phase F; phase E computed it just before its `try`): the trigger includes `P_DELTA`, `P_TIER` or `P_WIND`, and (`tr ≠ TIER_CLOSED` or `mode == MODE_TRIGGER`), with `tr` the tier at the send. `P_MATERIAL` is set from it. `_requeue` keeps its triggers (a publish sent material is resent with `P_DELTA`, a windDown with `P_TIER \| P_WIND`) and the resend goes back through `_publish`, so it is judged at the tier of the resend. `_onAck` keeps its early returns; only a material Stored or Clamped ack reads the tier and mode (one warm SLOAD of the core word, `Pack.tierAndMode`) and calls `_poke` only if `tr ≠ TIER_CLOSED` or `mode == MODE_TRIGGER`; otherwise nothing is attempted (no `RRPoked`, no `RRPokeSkipped`). No new `RRPokeSkipped` reason and no interface change. **Phase F (P1):** `FLAG_KEEPER` and the `KEEPER_GAS` callback limit are set only when `material` is true and `F_KEEPER` is on (the gas limit reads `flags & FLAG_KEEPER ? KEEPER_GAS : st.gasLimit`); every other publish carries no `FLAG_KEEPER` and uses `st.gasLimit`. `ForecastStore` is unchanged and does not read `GATE_OPEN`. Pinned by `test/reactive/ClosedGatePoke.t.sol` (17 tests), `Publish.t.sol`'s `test_keeperFlag_raisesTheGasLimitAndFlags`, `Pack.t.sol`'s fuzz of `tierAndMode` against Solidity's layout, `test/e2e/UnhappyPaths.t.sol` (the windDown test and `test_keeperFallback_windDownAfterAnIntegrityStrike_storeNeverPokes`) and `test/vault/ForecastStore.t.sol`'s `test_keeper_closedGatePublishesAsFrSendsThem_neverPoke` |
+| Publish materiality, the ack's poke and the keeper flag (phases E and F, P1; §4.1) | `_publish` computes `material` before the flags (phase F; phase E computed it just before its `try`): the trigger includes `P_DELTA`, `P_TIER` or `P_WIND`, and (`tr ≠ TIER_CLOSED` or `mode == MODE_TRIGGER`), with `tr` the tier at the send. `P_MATERIAL` is set from it. `_requeue` keeps its triggers (a publish sent material is resent with `P_DELTA`, a windDown with `P_TIER \| P_WIND`) and the resend goes back through `_publish`, so it is judged at the tier of the resend. `_onAck` keeps its early returns; only a material Stored or Clamped ack reads the tier and mode (one warm SLOAD of the core word, `Pack.tierAndMode`) and calls `_poke` only if `tr ≠ TIER_CLOSED` or `mode == MODE_TRIGGER`; otherwise nothing is attempted (no `RRPoked`, no `RRPokeSkipped`). No new `RRPokeSkipped` reason and no interface change. **Phase F (P1, `b74985d`):** `FLAG_KEEPER` and the `KEEPER_GAS` callback limit are set only when `material` is true and `F_KEEPER` is on (the gas limit reads `flags & FLAG_KEEPER ? KEEPER_GAS : st.gasLimit`); every other publish carries no `FLAG_KEEPER` and uses `st.gasLimit`. `ForecastStore` is unchanged and does not read `GATE_OPEN`; it pokes when the callback executes, so the keeper channel is judged at the send only (a gate-open material publish whose callback executes after the instance closed still pokes once; §4.1). Pinned by `test/reactive/ClosedGatePoke.t.sol` (19 tests since phase G), `Publish.t.sol`'s `test_keeperFlag_raisesTheGasLimitAndFlags`, `Pack.t.sol`'s fuzz of `tierAndMode` against Solidity's layout, `test/e2e/UnhappyPaths.t.sol` (the windDown test and `test_keeperFallback_windDownAfterAnIntegrityStrike_storeNeverPokes`) and `test/vault/ForecastStore.t.sol`'s `test_keeper_closedGatePublishesAsFrSendsThem_neverPoke` |
 
 ---
 
@@ -1052,11 +1084,11 @@ they are now normative. The FR-level twin (§10, P3) mirrors every row: its stat
 ### 9.1 Gas gates (M = 3; asserted in `test/reactive/Gas.t.sol`; prototype values [A §0.2, §9.3])
 
 Measured columns: **after D44** (phase D, Sol-A, committed in `9ab6f56`), **phase E** (P1's closed-gate poke fix,
-§4.1, committed in `68083bd`) and **phase F** (P1's keeper-flag fix, §4.1, measured by P1 on the working tree and
-re-run by P0 with the same values; the current values). Phase C's values (`612bb0c`, D43) are in this table as
-committed at `96e4d15`, and phase B's (`1ba95eb`) as committed at `5ba911f`.
+§4.1, committed in `68083bd`) and **phase F** (P1's keeper-flag fix, §4.1, committed in `b74985d`; measured by P1 on
+the phase F tree and re-run by P0 with the same values; the current values). Phase C's values (`612bb0c`, D43) are in
+this table as committed at `96e4d15`, and phase B's (`1ba95eb`) as committed at `5ba911f`.
 
-| Path | Gate | Target | Prototype (H = 8) | After D44 (phase D, `9ab6f56`) | Phase E (poke fix, `68083bd`) | Phase F (keeper flag) |
+| Path | Gate | Target | Prototype (H = 8) | After D44 (phase D, `9ab6f56`) | Phase E (poke fix, `68083bd`) | Phase F (keeper flag, `b74985d`) |
 |---|---|---|---|---|---|---|
 | Hop A max (lab clock) / gate open | ≤ 300,000 | ≤ 290,000 | 284,481 (M) | 277,357 / 276,211 | 277,369 / 276,223 | **277,357 / 276,211** |
 | Hop A after a missing tick | ≤ 300,000 | | 286,680 (M) | 283,192 | 283,204 | **283,192** |
@@ -1081,7 +1113,7 @@ uniform +12 on paths the change does not touch, and
 ForesightTick's +12 B, come from the via-IR compiler's layout, not from new logic (P1: putting the tier check in `_poke`
 instead gave the same numbers within 3 gas and 2 B).
 
-**Phase F (P1, measured; every gate holds; P0's re-run of `Gas.t.sol` and `Sizes.t.sol` on the working tree gave the
+**Phase F (P1, `b74985d`; every gate holds; P0's re-run of `Gas.t.sol` and `Sizes.t.sol` on the phase F tree gave the
 same values).** `material` moves before the flags and the callback gas limit reads `FLAG_KEEPER`. Against phase E:
 ForecastAck + RR poke −13 (92,746), plain ack −12 (27,367); hop B's rows −34 to −78 (Cron100 B −78); the one-hop rows
 −34 to −79 (FR-BASE gated −79, FR-E −38, the M = 2 opening tick −34, now 3,053 over 456,000). Hop A, hop C, Cron100 A
@@ -1136,7 +1168,7 @@ applies the cut order below early if the v1.2 hop A approaches it. (For referenc
 
 ### 9.2 Sizes (EIP-170, 24,576 B)
 
-| Artifact | v1.1 (M) | After M0 (M, `625f2cc`; v1.1 code + the seed and stubs) | v1.2 estimate | Phase C (`612bb0c`, D43) | After D44 (phase D, `9ab6f56`) | Phase E (poke fix, `68083bd`) | Phase F (keeper flag) | Soft gate |
+| Artifact | v1.1 (M) | After M0 (M, `625f2cc`; v1.1 code + the seed and stubs) | v1.2 estimate | Phase C (`612bb0c`, D43) | After D44 (phase D, `9ab6f56`) | Phase E (poke fix, `68083bd`) | Phase F (keeper flag, `b74985d`) | Soft gate |
 |---|---|---|---|---|---|---|---|---|
 | ForesightReactive | 23,362 | 23,362 | ≈ 23,250 | 22,961 | 22,961 | 23,080 | **23,042** | ≤ 23,400 |
 | ForesightTick (includes ForesightScore) | 18,580 | 18,580 | ≈ 20,000 (≈ 20,900 in [A §0.3], minus the D3/D4 cuts) | 20,040 | 20,102 | 20,114 | **20,114** | ≤ 22,500 |
@@ -1175,7 +1207,7 @@ flight; P5) runs inside FR-LAB's ack reaction, so it is part of §9.1's ack + po
 | Mini base on Base Sepolia (allocators, vaults, store) | 0.0254 ETH (rehearsal); **deployed** (`reports/deployments/mini-base.json`) | commit `96c5dbb`, `e9d502f` |
 | O2 TickContinue-with-data spike | < 1 lREACT. Not yet run (2026-12-03, phase D; it needs the operator). P1's hop work does not wait for it (D42). No Mini (O4) or FR-MAIN (O5) deployment exists yet | 3 reactions per tick × ~20 ticks at ≈ 0.04 |
 | O3 PreRegistry + commits on Lasna | < 1 lREACT | v1.1 contract |
-| O4 Mini (121 ticks; FR-LAB, RR-A, RR-B) | FR-LAB ≈ 12 (ticks) + 5–10 (events) + ≈ 1 (acks/pokes); **fund 35 lREACT**; ≈ 0.05 Base Sepolia ETH for the run (budget 0.1). **The RRs, measured (phase F; P5; fee by §9.3's rule):** a Cron1000 with no send 17,268–19,996 gas (≈ 0.0117–0.0120 lREACT), one that sends 51,062–51,334 (≈ 0.0151), an ack timeout and resend 78,901 (≈ 0.0179); a vault flow that sends 43,778–46,048 (≈ 0.0144–0.0146), one that only marks dirty 13,288 (≈ 0.0113), a dust flow 5,522 (≈ 0.0106); the ack of the request in flight 20,928, or 26,228 after a timeout (≈ 0.0121 / 0.0126), a repeated ack 10,002 (≈ 0.0110). With `watchMarkets: []` (D34) the Mini's RRs get no Morpho reactions. Over the window (≈ 8,938 Lasna blocks) each RR sees about 9 Cron1000 reactions, ≈ 0.105 lREACT; each depositor withdrawal that triggers a run adds ≈ 0.027 (the flow and its ack), and each run of vault B that FR-LAB pokes ≈ 0.012 (RR-B's ack). **From the moment it is wired, an idle RR burns about 1.0 lREACT a day** (P5's count: 79.8 Cron1000 reactions a day at ≈ 0.0117, plus ≈ 0.0155 more for each of the 5 heartbeat runs a day, the sending cron and its ack), so the 2 lREACT per RR in `deploy/mini.json` lasts about 2 days: wire RR-A and RR-B at most about a day before the window, or top them up; an RR that runs dry can be blacklisted by the network until its `coverDebt` is paid. `make mini`'s estimate (P4) assumed 50,000 gas (0.0150 lREACT) for every RR reaction in phase E: quiet crons, flows and acks cost less, a sending cron a little more and a timeout 0.0179. P4's phase F working tree maps each RR reaction class to the measured figure (`MiniRehearsal.t.sol` `_rrGas`; not yet reported to P0) | §9.3; `test/e2e/RRGas.t.sol` (the method of §9.1: each log delivered in its own transaction, intrinsic and calldata gas subtracted, calibration residual 353 gas; RR-A and RR-B give the same figures; Foundry, not Lasna); v1.1 Mini: ≈ 5.6 lREACT of events in 56 onset ticks [OPS §7]; frames ≈ 1M gas each [LAB §9] |
+| O4 Mini (121 ticks; FR-LAB, RR-A, RR-B) | FR-LAB ≈ 12 (ticks) + 5–10 (events) + ≈ 1 (acks/pokes); **fund 35 lREACT**; ≈ 0.05 Base Sepolia ETH for the run (budget 0.1). **The RRs, measured (phase F; P5; fee by §9.3's rule):** a Cron1000 with no send 17,268–19,996 gas (≈ 0.0117–0.0120 lREACT), one that sends 51,062–51,334 (≈ 0.0151), an ack timeout and resend 78,901 (≈ 0.0179); a vault flow that sends 43,778–46,048 (≈ 0.0144–0.0146), one that only marks dirty 13,288 (≈ 0.0113), a dust flow 5,522 (≈ 0.0106); the ack of the request in flight 20,928, or 26,228 after a timeout (≈ 0.0121 / 0.0126), a repeated ack 10,002 (≈ 0.0110). With `watchMarkets: []` (D34) the Mini's RRs get no Morpho reactions. Over the window (≈ 8,938 Lasna blocks) each RR sees about 9 Cron1000 reactions, ≈ 0.105 lREACT; each depositor withdrawal that triggers a run adds ≈ 0.027 (the flow and its ack), and each run of vault B that FR-LAB pokes ≈ 0.012 (RR-B's ack). **From the moment it is wired, an idle RR burns about 1.0 lREACT a day** (P5's count: 79.8 Cron1000 reactions a day at ≈ 0.0117, plus ≈ 0.0155 more for each of the 5 heartbeat runs a day, the sending cron and its ack), so the 2 lREACT per RR in `deploy/mini.json` lasts about 2 days: wire RR-A and RR-B at most about a day before the window, or top them up; an RR that runs dry can be blacklisted by the network until its `coverDebt` is paid. `make mini`'s estimate (P4) assumed 50,000 gas (0.0150 lREACT) for every RR reaction in phase E: quiet crons, flows and acks cost less, a sending cron a little more and a timeout 0.0179. Since phase F (`39c5c30`) `make mini` prices each RR reaction class at the measured figure (`MiniRehearsal.t.sol` `_rrGas`; a late ack and an ack that resends, not measured, at 26,228 and 78,901), on `deploy/mini.json`'s topology (`miniArms`, `bb872d8`); on the fixtures the tests assert `rrClassMismatch` = 0 | §9.3; `test/e2e/RRGas.t.sol` (the method of §9.1: each log delivered in its own transaction, intrinsic and calldata gas subtracted, calibration residual 353 gas; RR-A and RR-B give the same figures; Foundry, not Lasna); v1.1 Mini: ≈ 5.6 lREACT of events in 56 onset ticks [OPS §7]; frames ≈ 1M gas each [LAB §9] |
 | `make demo` (D35) | 0 | Foundry |
 | O5 FR-MAIN | ≈ 0.096 × 1,067 ticks/day ≈ 103 + events (≈ 300 Morpho × 0.017 + 874 Aave × 0.013 ≈ 16) ≈ **119 REACT/day**; 7 days (PREREG C1's MAIN-FORWARD look) ≈ 840 REACT; store-main 0.01 ETH on Base. **The number of days is conditional:** it is set by the judging window, which the user has not yet confirmed (build plan §4 O0). `DeployMainnet` PHASE=reactive refuses less than (119 × days + 10) REACT and has no default (§5.6) | §9.3; event counts [S11 header] |
 | O6 Official lab (A, C2, D, B; post-deadline) | FR-LAB ≈ 1,080 × 0.099 + ≈ 17 ≈ 124; FR-BASE ≈ 52; RRs ≈ 10–15: **≈ 190 lREACT**; ≈ 4B gas on Base Sepolia | §9.3; [ARC §8.3], [LAB §9] |
@@ -1312,8 +1344,8 @@ ensemble", "the tuned rule", "the replay (no claims)", "what a run holds back".
 | Gate on the replay (R-GATE; J9, S2, S3) | Only after R-GATE passes in Foundry: "On the KelpDAO replay the gate was open from HH:MM to HH:MM UTC, covering Aave's 99% at 19:45 and the locks at 19:59 and 20:11. It opened because the forecaster began to miss, and it is a revocable license: across 398 bank crunches it was open at the onset 41.5% of the time, less than on ordinary ticks (63%)." Fallback (before R-GATE, or if it fails): "In the float twin the gate was open 19:26–20:22 UTC with July's coverage window carried (disclosed), and 19:18–20:15 from a fresh board." Always with the bank onset rate |
 | Fixed-point parity (D-9, D43, D44) | README research section and PREREG results only, the declared result first and the post-hoc one beside it, each with its canonical label (above). Declared, "S0.1e (chain-semantics recomputation, spec D24, seen data, descriptive)": "Our first fixed-point check of the ensemble (D-9) missed its tolerances: on the KelpDAO replay the clamped ensemble covered 0.833 against 0.903 in the float twin, because clamping every learner's forecast at 100% made the published forecast sit just under markets locked at 100%." Post hoc, "S0.1e (chain-semantics recomputation, spec D43+D44, seen data, descriptive; POST HOC)": "After seeing that, we changed the design post hoc (spec D43 and D44: a forecast may exceed 1 inside the chain, and the chain scores and stores the value capped at 1). In our Python recomputation of that post-hoc design, the ensemble covers 0.901 on the KelpDAO replay against 0.903 in the float twin (post hoc), within the 0.2 pp tolerance, and its e-process against the tuned rule peaks at E ≈ 59 against ≈ 73 in the float twin. Post hoc, D-9's tolerances are still not met (ensemble L90 +0.22% on july-train and +0.11% on KelpDAO against ±0.1%, within it on the holdout at +0.03%; the e-process path off by up to 0.27 in log10 E against 0.05, on every set; one later gate change at tick 909 instead of 930); the gate's crunch window is unchanged (open at 347, 358 and 367)." [S0.1e §9, §16; `research/v12/prereg_numbers.json` `parity.kelp.*`, `parity_d43.*`, `parity_d44.*`]. Every sentence that carries a D43 or D44 number says "post hoc"; that the redesign meets D-9 or reproduces the float twin is not said. Phase E added the float comparator (0.903) and the holdout (+0.03%, the rounded `parity_d44.hold.ens_l90` +0.028%) to S0.1e §16's wording |
 | Liquidity per run | "After every run the vault is at least as liquid as the team's bot would have left it from the same state" [P K14]. Evidence: the vault package's fuzzers through the team's real `_shape` and `execute` (tightest margin 0 wei over 256 deterministic worlds, `docs/vault.md` §2.3). Quote no run count: the 32,768 runs per fuzzer in `docs/vault.md` §2.3 have no recorded command or log, and the repo's profiles run 512 (default) and 4,096 (CI). A count may be quoted once its run is recorded under `reports/` with the command. Never shortened to "never less liquid than the bot" |
-| Worst case (J7, D41) | "Per run, at least as liquid as the team's bot from the same state. A poke can make the team's strategy run sooner than its own schedule would, at most once per its minimum gap and only while the gate is open; our arm E shows that sooner runs of plain Equalize can hurt; B and D apply a 15% floor on those runs. A closed gate never pokes." If D41's property is run, add its margin or say that no such bound holds. "A closed gate never pokes" holds in the code on both channels: the ack's poke of the RR since phase E (commit `68083bd`), at the send and at the ack, a resend after the gate closed included; and the store's keeper poke (the keeper fallback, used only if O1 fails) since phase F (commit `[phase F commit, filled at F1 step 4b]`), where only a material publish carries `FLAG_KEEPER` (§4.1; `test/reactive/ClosedGatePoke.t.sol`, `test/e2e/UnhappyPaths.t.sol`). Until the phase F commit lands, the keeper channel's half is the v1.2 design's statement |
-| Safety rail (J16, D37) | "If the network breaks, the coverage gate is what stops the vault acting on it: in a Foundry test with a broken network the gate closed after N ticks." Only with D37's number |
+| Worst case (J7, D41) | "Per run, at least as liquid as the team's bot from the same state. A poke can make the team's strategy run sooner than its own schedule would, at most once per its minimum gap and only while the gate is open; our arm E shows that sooner runs of plain Equalize can hurt; B and D apply a 15% floor on those runs. A closed gate never pokes." If D41's property is run, add its margin or say that no such bound holds. "A closed gate never pokes" holds in the code on both channels: the ack's poke of the RR since phase E (commit `68083bd`), at the send and at the ack, a resend after the gate closed included; and the store's keeper poke (the keeper fallback, used only if O1 fails) since phase F (commit `b74985d`), where only a material publish carries `FLAG_KEEPER` (§4.1; `test/reactive/ClosedGatePoke.t.sol`, `test/e2e/UnhappyPaths.t.sol`). The keeper channel is judged at the send: the store pokes when the callback executes, so a material publish sent with the gate open whose callback executes on Base after the instance closed (late delivery, or a timed-out send that lands before its resend) still pokes once; the RR channel re-checks at the ack. The keeper is used only if O1 fails. If it is used, judge-facing text that says "A closed gate never pokes" of the Mini adds in the same paragraph: "With the keeper fallback, a forecast sent while the gate was open can still run the vault once if it lands after the gate closed." |
+| Safety rail (J16, D37) | "If the network breaks, the coverage gate is what stops the vault acting on it: in a Foundry test with a broken network the gate closed after N ticks." Only with D37's number: N = 30, the gate leaving CALIBRATED for CLOSED (`research/v12/prereg_numbers.json` `sabotage.gate_leaves_calibrated_ticks`). **D37's second count may follow it (phase G):** "…and the echo-state network's Hedge weight fell below 5% only after 162–189 ticks, depending on the market" (`sabotage.esn_hedge_below_5pct_ticks.range`; per market `sabotage.esn_hedge_below_5pct_ticks.m0`, `.m1`, `.m2` = 162, 189, 167). It is given only after the gate's count, since the Hedge is too slow to be the rail (D37, J16). Both counts carry the Foundry label and "a synthetic fixture, not a tape; D37 sets no pass threshold" [`reports/sabotage.json`]. "The network's Hedge weight" may stand for the echo-state network's: it is the network alone, not the learned share of rule (iv) above |
 | Who can poke (J17) | "After `lockConfig` nobody can open the gate. The operator can still call `rrCall` on RR-B; any such call in a window is a public event, reported (zero expected)." |
 | Cost (J15, D40) | "The ensemble instance costs about 119 REACT a day on mainnet; a rule-only instance would cost about 51. In our bank simulation the network, with the linear head, moves the forecast by a median 7.5 bp." [S0.1e §6]. Once FR-MAIN's events give a live value, it replaces the twin's, labelled Live |
 | Pre-registration (J18) | "Configuration locked on chain before the run; the KelpDAO replay checks the implementation; the clean test is the forward mainnet record, first verdict on <date>." |

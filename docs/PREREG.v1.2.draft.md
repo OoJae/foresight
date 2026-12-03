@@ -8,7 +8,9 @@ DECLARE-5 and the D43 rerun, spec D44 made post hoc before F1, ADDENDUM-D44, DEC
 R-GATE reconciled with a warm start that ends CLOSED), and in phase E (Pass 6: the code made to match spec §4.1's
 closed-gate rule, the warm start rerun with every hash unchanged, R-PARITY in S0.1e §16's wording, the F1 checklist
 brought up to date), and in phase F (Pass 7: the closed-gate rule on the keeper channel, D-2 and W5 named as the
-network with the linear head, R-PARITY in spec §11's wording, the F1 checklist after phase E's commits). It supersedes
+network with the linear head, R-PARITY in spec §11's wording, the F1 checklist after phase E's commits), and in phase
+G (phase F committed, `b74985d` … `522a652`: the keeper channel judged at the send in D-8 and §10, the F1 checklist
+after phase F's commits). It supersedes
 `docs/PREREG.draft.md`, whose DECIDE-1…6 it settles (§3).
 Nothing here is committed. It becomes final in three steps:
 
@@ -125,7 +127,7 @@ seen-data status is recorded next to them, and spec v1.2 §11 governs every quot
 | D-5 | E-process paths: min_j ln E_j over time for the gate's process (ENS vs CP1), and off chain ESN vs CP1, per kind; EARNED status. Worded only as "conditionally better at some times (anytime-valid)", never as doing better than the rule overall. Never computed on BANK or TAPE-TEST for any headline (S1) |
 | D-6 | Vault: every arm's stuck-minutes, the number of episodes with stuck time, the number that differ per comparison and an exact sign test on them (S5), time-weighted idle and withdrawable, stuck-vs-idle frontiers across floors (S6), runs, forecast→run latency and the share of material publishes that led to an executed run (J4), externality (one-sided and net), at 1× (Foundry, chain) and 1×/5× (twin) |
 | D-7 | S3, the lead-time test (recall at ≥ 12 min lead, median lead, false-alarm hours at τ ∈ {0.95, 0.99}), if it is run. The lead-time wording that spec §11 item 8 forbids stays forbidden unless recall is higher **and** false-alarm hours are no higher than the comparator's |
-| D-8 | Operations: lost hops B and C (`LabelDropped(HOP_LOST)`, `LearnLost`), publish timeouts, `PublishStalled`, debt, poke outcomes (`RRPoked`, `RRPokeSkipped` reasons), any `RRPoked` or `RRPokeSkipped` of FR-LAB or FR-BASE while its tier is CLOSED (expected zero: a closed gate never pokes, at the send or at the ack, spec §4.1), any publish of FR-LAB or FR-BASE carrying `FLAG_KEEPER` while its tier is CLOSED and any store `KeeperPoked` that follows one (expected zero when the keeper fallback is on: only a material publish carries the flag, spec §4.1, phase F), any `rrCall` inside a window (expected zero), and any `FlagsSet` after `lockConfig` (reported with its value; the keeper fallback may need one, spec §7.9) |
+| D-8 | Operations: lost hops B and C (`LabelDropped(HOP_LOST)`, `LearnLost`), publish timeouts, `PublishStalled`, debt, poke outcomes (`RRPoked`, `RRPokeSkipped` reasons), any `RRPoked` or `RRPokeSkipped` of FR-LAB or FR-BASE while its tier is CLOSED (expected zero: a closed gate never pokes, at the send or at the ack, spec §4.1), any publish of FR-LAB or FR-BASE sent with `FLAG_KEEPER` while its tier is CLOSED and any store `KeeperPoked` that follows one (expected zero when the keeper fallback is on: only a material publish carries the flag, spec §4.1, phase F, `b74985d`), any `KeeperPoked` for a publish sent while the gate was open whose callback executed after the instance closed (possible, at most once per such publish: the keeper channel is judged at the send, spec §4.1), any `rrCall` inside a window (expected zero), and any `FlagsSet` after `lockConfig` (reported with its value; the keeper fallback may need one, spec §7.9) |
 | D-9 | Fixed-point parity (R-PARITY): L90 ±0.1% per predictor, pooled coverage ±0.2 pp, tier-change ticks on KelpDAO under (a) and (b), the e-process path within 0.05 in log10 E, ESN/ESN-FRZ ±0.1% (spec D24). **Declared run (S0.1e §9, DECLARE-3; spec D24's [0, 1] clamp): missed.** ENS coverage on KelpDAO 0.903 → 0.833, e-process peak log10 E 1.86 → 0.19, ENS L90 +1.29% (july-train) and +0.78% (holdout), B's tier changes after tick 375, experts' coverage up to −0.46 pp and L90 up to +0.58%; the crunch window held. Post hoc (DECLARE-4): grid scoring still misses (A4); clamping at locked labels is the main cause (A5). **Published as declared.** Post hoc, beside it ("S0.1e (chain-semantics recomputation, spec D43+D44, seen data, descriptive; POST HOC)", S0.1e §14, §16): under spec D43+D44 D-9 is still not met: ENS L90 +0.223% / +0.028% / +0.106% (july-train / holdout / KelpDAO), coverage within on every set (KelpDAO 0.901), the e-process path up to 0.273 in log10 E, B's board-(b) change at 909 instead of 930, ESN/ESN-FRZ −0.41%; scoring the raw lanes (D43 as first written) instead puts the e-process up to 0.97 off and betting at all 1,075 KelpDAO steps (float twin 633). The crunch window held in every mode |
 | D-10 | KelpDAO-only ratios (HALLA/CPg 0.847, ESN/CPg 0.801, CP3/CPg 0.814), labelled "one day, a shock in which the fast rule CP3 also wins" |
 | D-11 | Sabotage test (spec D37): ticks until the gate leaves CALIBRATED, and ticks until ESN's Hedge weight is below 5%, with a broken network. Foundry, synthetic fixture (`reports/sabotage.json`, unchanged by D44): the gate leaves CALIBRATED after 30 ticks; ESN's weight is below 5% after 162, 189 and 167 ticks (per market) |
@@ -137,7 +139,7 @@ seen-data status is recorded next to them, and spec v1.2 §11 governs every quot
 | Artefact | Value |
 |---|---|
 | Spec | `docs/spec-v1.2.md` at F1 (sha256 `[fill at F1]`) |
-| Code | the git commit at F1 `[fill at F1]`: the last commit before the F1 commit, holding all code, D44, phase E's closed-gate poke fix (spec §4.1, `68083bd`, with the warm start rerun on it), phase F's keeper-channel fix (spec §4.1) and `make warmstart-check` passing on it (the F1 commit itself adds only this file, `reports/prereg/v1.2.sha256` and `reports/prereg/warmstart-compare-d44.json`); brain generated by `gen/brain.ts --seed 0x5718…5435` |
+| Code | the git commit at F1 `[fill at F1]`: the last commit before the F1 commit, holding all code, D44, phase E's closed-gate poke fix (spec §4.1, `68083bd`, with the warm start rerun on it), phase F's keeper-channel fix (spec §4.1, `b74985d`) and `make warmstart-check` passing on it (the F1 commit itself adds only this file, `reports/prereg/v1.2.sha256` and `reports/prereg/warmstart-compare-d44.json`); brain generated by `gen/brain.ts --seed 0x5718…5435` |
 | Reservoir seed | keccak256("foresight/research/provisional-seed-v1") = `0x5718ce975eefc2bef2e5aa53df6077f3b8420f6d454bc8fed0a371d97c215435`: research's provisional seed, used by every research number (spec D11, **approved by the user 2026-12-02**). It replaces the v1.1 seed-block commitment. The SEED_BLOCK kind of PreRegistry is not used |
 | Configuration | `ModelParams`, `EnsParams` and `TierParams` of spec §3.2 and §4.4. `keccak256(abi.encode(tierParams))` = `[fill at F1 from reports/warmstart/hashes.json]` and `keccak256(abi.encode(modelParams, ensParams))` = `[fill at F1 from reports/warmstart/hashes.json]`, as reported by `ConfigLocked` (the `configLocked` fields of each instance, equal across FR-LAB, FR-BASE and FR-E) |
 | Feature constants | `research/results/v2/config.json` (sha256 `68113f50b544477ff5d723cb5819019c9aa0cabb06ca3d70b59076f5233ef394`), equal to `train_choice.json` `scaler` |
@@ -173,7 +175,7 @@ seen-data status is recorded next to them, and spec v1.2 §11 governs every quot
 | BANK | bank-v0: bank-clean and bank-causal (twin) | recorded S0.1c and S0.1d verdicts; descriptive re-analyses |
 | BANK-FORWARD | onset after 2026-11-30, the v1.1 miner rule | C1, C4a, C4b, C5, C7, C8 (twin), one look (§6) |
 | MAIN-FORWARD (kind 0) | live FR-MAIN | C1, C2 (descriptive), C4b; e-processes descriptive only (D-5) |
-| DEMO (kind 2) | the Mini (ticks 250–370) and `make demo` | never used for claims |
+| DEMO (kind 2) | the Mini (ticks 250–370), `make demo`, and `make demo-loop` (the synthetic fixture with the gate relaxed: a harness check) | never used for claims |
 
 **Order (chain and Foundry).**
 1. july-train warm-up from the persistence init (Foundry), then freeze the head bias and take FROZEN (F = W,
@@ -420,6 +422,13 @@ Spec v1.2 §8 is normative.
 | D-2, W5 and the PREREG sentences that quote their numbers name the quantity as the network with the linear head (mix\_{−net} keeps only CP1..CP3, spec §7.8; spec §11 "What the AI changes" rule (iv)) | §1.4, §11 | wording: the definition was always this; no number changes |
 | C2 named as our `ForesightStrategy` in its static mode, with no forecast (spec §8; spec §11 "What protected", J6-8) | §8 | wording; C8's rule and its expected outcome unchanged |
 
+**Made in phase G (2026-12-03), after phase F's commits (`b74985d` … `522a652`); no new data seen:**
+
+| Decision | Ref | Direction |
+|---|---|---|
+| **The keeper channel's timing stated** (found by review, not by data). The keeper channel is judged at the send: the store pokes when the callback executes, so a material publish sent with the gate open whose callback executes on Base after the instance closed (late delivery, or a timed-out send that lands before its resend) still pokes once; the RR channel re-checks at the ack. No code or flag changes (`b74985d`'s behaviour), and the keeper is used only if O1 fails. D-8 reports any such poke | spec §4.1, §11 "Worst case"; §1.4 D-8 | disclosure and reporting; no rule, number or code changes |
+| Spec §11 "Safety rail" may give D37's second count (the echo-state network's Hedge weight below 5% after 162–189 ticks) after the gate's (30 ticks), with the Foundry label | §1.4 D-11; spec §11 | wording; D-11's numbers unchanged |
+
 ## 11. Known weaknesses, disclosed in advance
 
 - **No method claim from KelpDAO.** It is one day, three markets, has shaped the design since S0.1, and has been seen
@@ -489,13 +498,18 @@ The exact commands, the order and the field-by-field fill table are in `docs/des
       `68083bd`, then `d0b77a8`, `00fb5d4`, `27b162e`, `b3c318e`, `23f56b4`, `9246f12`; on `9246f12` the orchestrator's
       rerun gave reactive 275 of 275, forge default 539 passed with 3 env-gated skips, vitest 214 passed (3 skipped),
       the app's 98, the v12 suite's 113, claims lint 0
-- [ ] phase F committed: P1's keeper-channel fix (spec §4.1; P1 reported reactive 284 of 284, default 550 passed with
-      the 3 env-gated skips, every spec §9 gas and size gate met, `reports/sabotage.json` byte-identical) with the
-      other phase F packages (P5 reported default 554 passed after its `test/e2e/RRGas.t.sol`), the suites and gates
-      green on that commit; the phase F commit's hash written in place of the placeholder in spec §11 "Worst case",
-      pitch K3b and the build plan's §7, before the spec's sha256 is taken (build plan §3 step 4b)
-- [ ] `make warmstart` and `make warmstart-check` rerun from that commit (expected byte-identical: phase F runs with
-      `F_KEEPER` off in the warm start; on the phase E tree every hash was unchanged and only `pokes` moved); the hashes
+- [x] phase F committed (2026-12-03 12:38 UTC): P1's keeper-channel fix `b74985d` (spec §4.1; every spec §9 gas and
+      size gate met, `reports/sabotage.json` byte-identical), P5's `miniArms` and `test/e2e/RRGas.t.sol` `bb872d8`,
+      P4's `make demo-loop`, the Mini's topology and the closed-gate poke record `39c5c30` (the warm start re-checked
+      byte-identical), P5's driver `2f722a1`, P6 `104c649`, P7 and P7-app `40bde79`, P0 `522a652`; on `522a652` the
+      orchestrator's rerun gave reactive 284 of 284, forge default 554 passed with 3 env-gated skips, vitest 238
+      passed (3 skipped), the app's 99, claims lint 0
+- [x] the phase F commit's hash (`b74985d`) written in place of the placeholder in spec §11 "Worst case", pitch K3b
+      and the build plan's §7 (phase G, P0), before the spec's sha256 is taken (build plan §3 step 4b)
+- [ ] phase G committed, the orchestrator's README count restamp last, with the suites and gates green on it; its
+      last commit is the code commit at F1 (build plan §3 step 4a)
+- [ ] `make warmstart` and `make warmstart-check` rerun from that commit (expected byte-identical: the warm start runs
+      with `F_KEEPER` off; on the phase E tree every hash was unchanged and only `pokes` moved); the hashes
       filled from `reports/warmstart/hashes.json` (§2) and the end states from `reports/warmstart/summary.json` (§1.3
       R-GATE)
 - [ ] DECLARE-6's D44 prediction compared with that warm start (`warmstart_predict.py --compare … --mode d44`) and the
