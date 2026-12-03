@@ -80,6 +80,49 @@ class PreregNumbers(unittest.TestCase):
             self.assertEqual(e[i]["text"], t)
             self.assertIn("D-9 tolerance", e[i]["study"])
 
+    def test_holdout_l90_two_decimals(self):
+        """Spec section 11's 'Fixed-point parity' wording quotes the holdout at +0.03%: parity_d44.hold.ens_l90 rounded."""
+        e = {x["id"]: x for x in PN.build()["numbers"]}
+        r, full = e["parity_d44.hold.ens_l90_2dp"], e["parity_d44.hold.ens_l90"]
+        self.assertTrue(r["matches"])
+        self.assertEqual(r["text"], "+0.03%")
+        self.assertEqual(r["source"], full["source"])
+        self.assertEqual(r["value"], full["value"])
+        self.assertEqual(f"{100 * full['value']:+.2f}%", r["text"])
+        self.assertEqual(r["study"], PN.S01E_D44)
+        self.assertIn("POST HOC", r["study"])
+
+    def test_sabotage_counts(self):
+        """D37's counts are reports/sabotage.json's values as written there, with the Foundry sabotage label."""
+        s = PN._json("reports/sabotage.json")
+        e = {x["id"]: x for x in PN.build()["numbers"]}
+        g = e["sabotage.gate_leaves_calibrated_ticks"]
+        self.assertEqual(g["value"], s["gateLeavesCalibratedAfterTicks"])
+        self.assertEqual(g["text"], str(s["gateLeavesCalibratedAfterTicks"]))
+        w = s["hedgeWeightBelow5pctAfterTicks"]
+        self.assertEqual(len(w), 3)
+        for i, ticks in enumerate(w):
+            m = e[f"sabotage.esn_hedge_below_5pct_ticks.m{i}"]
+            self.assertEqual(m["value"], ticks)
+            self.assertEqual(m["text"], str(ticks))
+            self.assertTrue(m["source"].endswith(f"/hedgeWeightBelow5pctAfterTicks/{i}"))
+        rg = e["sabotage.esn_hedge_below_5pct_ticks.range"]
+        self.assertEqual(rg["text"], f"{min(w)}-{max(w)}")
+        self.assertIsNone(rg["value"])
+        self.assertEqual(rg["source_value"], w)
+        z = e["sabotage.esn_committed_zero"]
+        self.assertEqual(z["text"], s["esnCommittedZero"])
+        self.assertIsNone(z["value"])
+        self.assertEqual(z["source_value"], s["esnCommittedZero"])
+        for x in (g, rg, z, *(e[f"sabotage.esn_hedge_below_5pct_ticks.m{i}"] for i in range(3))):
+            self.assertTrue(x["matches"], x["id"])
+            self.assertEqual(x["study"], "Foundry (sabotage test, D37)", x["id"])
+            self.assertTrue(x["source"].startswith("reports/sabotage.json#/"), x["id"])
+            self.assertIn("synthetic fixture", x["note"], x["id"])
+        t = e["sabotage.threshold.esn_hedge_weight_pct"]
+        self.assertTrue(t["matches"])
+        self.assertEqual(t["text"], "5%")
+
     def test_format_check_catches_drift(self):
         PN.JSON_ENTRIES.append(("_probe", PN.RES, ["bank_protocols", "old", "episodes"], PN.INT, "703", PN.S01C, ""))
         try:

@@ -65,10 +65,12 @@ def expected() -> dict:
     out[f"{h[k]['halla']['L90_ref'] / h[k]['cp1']['L90_ref']:.4f}"] = "KelpDAO ENS/CP1, float"
     out[f"{ep[k]['d43_hcap']['log10E_max']:.3f}"] = "KelpDAO peak log10 E"
     out[f"{ep[k]['off']['log10E_max']:.3f}"] = "KelpDAO peak log10 E, float"
-    # the R-PARITY sentence's roundings of the same rows, and the declared D24 result quoted before them
+    # the R-PARITY sentence's roundings of the same rows (spec section 11 "Fixed-point parity"), and the declared D24
+    # result quoted before them
     out[f"{h[k]['halla']['cov_alt']:.3f}"] = "KelpDAO ENS coverage, 3 decimals"
     out[f"{100 * h['train']['halla']['rel']:+.2f}%"] = "july-train ENS L90, 2 decimals"
     out[f"{100 * h[k]['halla']['rel']:+.2f}%"] = "KelpDAO ENS L90, 2 decimals"
+    out[f"{100 * h['hold']['halla']['rel']:+.2f}%"] = "holdout ENS L90, 2 decimals"
     out[f"{max(ep[s]['d43_hcap']['max_abs_diff_log10E'] for s in SETS):.2f}"] = "largest e-process gap, 2 decimals"
     out[f"{py['sets']['kelp']['chain']['halla']['cov_alt']:.3f}"] = "KelpDAO ENS coverage under D24 (declared run)"
     out[f"{py['sets']['kelp']['chain']['halla']['cov_ref']:.3f}"] = "KelpDAO ENS coverage, float"

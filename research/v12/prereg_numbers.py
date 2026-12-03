@@ -2,8 +2,9 @@
 
     cd research && .venv/bin/python v12/prereg_numbers.py
 
-It writes research/v12/prereg_numbers.json. It touches no tape and no forecast: it reads published result files (S0.1c, S0.1e) and checks that each quoted text
-equals the source value formatted as quoted. Numbers quoted from documents or the team's config are checked against
+It writes research/v12/prereg_numbers.json. It touches no tape and no forecast: it reads published result files (S0.1c, S0.1e,
+and the Foundry sabotage test's reports/sabotage.json, spec D37) and checks that each quoted text equals the source
+value formatted as quoted. Numbers quoted from documents or the team's config are checked against
 their source text and, where the source gives inputs, recomputed (DOC_CHECKS); the rest are listed with
 `checked: false`. A quote that is found in its source but whose underlying fact is not recorded anywhere (UNVERIFIED:
 docs/vault.md's per-fuzzer count, 32,768) is `checked: false`, `matches: null`, with `quote_in_source` and a note saying what is missing.
@@ -14,9 +15,9 @@ P7) reads `numbers[].text`; a number in a judge-facing file that is not listed h
 
 Entry: id, text (as quoted, ASCII minus), value, source ("path#/json/pointer" or a document section), study, checked,
 matches, note. `matches` is false when the source no longer gives the quoted text (the build reports it; nothing is
-rewritten silently). An entry formatted from a source object whose text is not a plain number ("6 of 7") has value
-null and keeps that object as `source_value`. A quoted maximum (`max_over`) lists every pointer it was taken over;
-its source is the pointer that gives the maximum. The `d9.tolerance.*` entries are D-9's declared thresholds, not
+rewritten silently). An entry formatted from a source object or string whose text is not a plain number ("6 of 7",
+"162-189", "564 of 564") has value null and keeps that object or string as `source_value`. A quoted maximum
+(`max_over`) lists every pointer it was taken over; its source is the pointer that gives the maximum. The `d9.tolerance.*` entries are D-9's declared thresholds, not
 results.
 """
 from __future__ import annotations
@@ -299,6 +300,11 @@ for s, l90, cov, covf, gap in (("kelp", "+0.106%", "0.9014", "0.9026", "0.222"),
         "ENS coverage in the float twin")
     add(f"parity_d44.{s}.eproc_max_diff", PD, [EP, s, "d43_hcap", "max_abs_diff_log10E"], "{:.3f}", gap, S01E_D44,
         f"largest |delta log10 E| of the ENS vs CP1 e-process against float ({D44_NOTE}; tolerance 0.05)")
+add("parity_d44.hold.ens_l90_2dp", PD, DD + ["hold", "declared", "d43_hcap", "halla", "rel"], lambda v: f"{100 * v:+.2f}%",
+    "+0.03%", S01E_D44,
+    f"holdout ENS L90 change against float at two decimals, as spec section 11's 'Fixed-point parity' wording quotes it "
+    f"('within it on the holdout at +0.03%'), the rounded parity_d44.hold.ens_l90 (+0.028%) ({D44_NOTE}; D-9 tolerance "
+    f"0.1%)")
 add("parity_d44.kelp.esn_frz", PD, DD + ["kelp", "declared", "esn_over_esn_frz", "d43_hcap", "alt"], F4, "0.8508",
     S01E_D44, f"ESN/ESN-FRZ L90 ratio, KelpDAO ({D44_NOTE})")
 add("parity_d44.kelp.esn_frz_float", PD, DD + ["kelp", "declared", "esn_over_esn_frz", "d43_hcap", "ref"], F4, "0.8543",
@@ -312,7 +318,8 @@ add("parity_d44.kelp.ens_cp1_float", PD, DD + ["kelp", "declared", "d43_hcap"], 
 add("parity_d44.eproc_max_diff_2dp", PD, max_over([EP, s, "d43_hcap", "max_abs_diff_log10E"] for s in SETS3), "{:.2f}",
     "0.27", S01E_D44,
     f"the largest |delta log10 E| of the ENS vs CP1 e-process against float over the three sets, at two decimals as "
-    f"spec section 11's R-PARITY wording quotes it ('off by up to 0.27 in log10 E'); the source is the set that gives "
+    f"spec section 11's 'Fixed-point parity' wording (R-PARITY) quotes it ('off by up to 0.27 in log10 E against 0.05, "
+    f"on every set'); the source is the set that gives "
     f"the maximum, max_over lists all three ({D44_NOTE}; tolerance 0.05)")
 add("parity_d44.kelp.log10E_max", PD, [EP, "kelp", "d43_hcap", "log10E_max"], "{:.3f}", "1.772", S01E_D44,
     f"peak log10 E of the ENS vs CP1 e-process, KelpDAO ({D44_NOTE})")
@@ -320,7 +327,7 @@ add("parity_d44.kelp.log10E_max_float", PD, [EP, "kelp", "off", "log10E_max"], "
     "the float twin's peak")
 add("parity.kelp.E_peak_float", PD, [EP, "kelp", "off", "log10E_max"], lambda v: f"{10 ** v:.0f}", "73", S01E,
     "E at the float twin's peak of the scaled-Delta e-process ENS vs CP1 on KelpDAO, 10^1.865 (spec section 11's "
-    "R-PARITY wording: 'against about 73 in the float twin'; PREREG R-TAPE's E about 73)")
+    "'Fixed-point parity' wording (R-PARITY): E about 59 against about 73 in the float twin; PREREG R-TAPE's E about 73)")
 add("parity_d44.kelp.peak_tick", PD, [EP, "kelp", "d43_hcap", "peak_tick"], INT, "1,063", S01E_D44,
     "the tick of that peak, the same as the float twin's")
 add("parity_d44.kelp.b_board_b_late_open", PD, ["kelpdao_tier_change_ticks", "B|b", "change_ticks", "d43_hcap", 6], INT,
@@ -344,6 +351,24 @@ add("d9.tolerance.coverage_pp", PY, ["tolerances", "coverage_pp"], "{:.1f}", "0.
     "pooled coverage within +-0.2 pp per predictor on each set")
 add("d9.tolerance.log10E", PY, ["tolerances", "log10E"], "{:.2f}", "0.05", TOL_STUDY,
     "the scaled-Delta e-process of ENS against CP1 within 0.05 in log10 E at every step")
+
+# ---- D37, the sabotage test (spec D37, section 11 "Safety rail"): test/reactive/Sabotage.t.sol writes
+# reports/sabotage.json. A healthy FR-LAB's warmed state installed through initState with a head clamped to 0; counts,
+# with no pass threshold. Synthetic fixture, not a tape; venue Foundry.
+SAB = "reports/sabotage.json"
+SAB_STUDY = "Foundry (sabotage test, D37)"
+SAB_NOTE = ("synthetic fixture, not a tape; ticks counted from initState (tick 1 is the init tick); no pass threshold "
+            "(spec D37)")
+add("sabotage.gate_leaves_calibrated_ticks", SAB, ["gateLeavesCalibratedAfterTicks"], INT, "30", SAB_STUDY,
+    f"ticks until the gate leaves CALIBRATED with the broken head (to tier 0, reason 4 MISCALIBRATED); {SAB_NOTE}")
+for i, t in enumerate(("162", "189", "167")):
+    add(f"sabotage.esn_hedge_below_5pct_ticks.m{i}", SAB, ["hedgeWeightBelow5pctAfterTicks", i], INT, t, SAB_STUDY,
+        f"ticks until ESN's Hedge weight is below 5%, market {i} (one count per market); {SAB_NOTE}")
+add("sabotage.esn_hedge_below_5pct_ticks.range", SAB, ["hedgeWeightBelow5pctAfterTicks"],
+    lambda v: f"{min(v)}-{max(v)}", "162-189", SAB_STUDY,
+    f"the three per-market counts as a range (quoted as 162-189 or 162–189); {SAB_NOTE}")
+add("sabotage.esn_committed_zero", SAB, ["esnCommittedZero"], "{}", "564 of 564", SAB_STUDY,
+    f"ESN commitments checked after initState that were 0 (the broken head clamps to 0 at every commit); {SAB_NOTE}")
 
 # ---- quoted from documents, each checked against its source (DECLARE-3 section 5)
 TEAM_EX = "lib/morpho-vault-v2-reallocation/deploy/example.json"  # the team repo, pinned submodule bf6f162
@@ -483,6 +508,19 @@ def chk_horizon():
     return 8 * 80 / 60, "8 ticks (640 s at 80 s)" in sec, "spec 3.2: H = 8 ticks of 80 s = 640 s"
 
 
+def chk_sabotage_threshold():
+    """D37's reporting threshold (a definition, not a result): spec D37's row and Sabotage.t.sol's SHARE_BPS agree."""
+    import re
+
+    row = next(ln for ln in _text(SPEC).splitlines() if ln.startswith("| D37 |"))
+    m = re.search(r"SHARE_BPS\s*=\s*(\d+)\s*;", _text("test/reactive/Sabotage.t.sol"))
+    bps = int(m.group(1)) if m else None
+    ok = "ticks until ESN's Hedge weight is below 5%" in row and bps == 500
+    return (float("nan") if bps is None else bps / 10_000), ok, (
+        f"spec D37: (ii) 'ticks until ESN's Hedge weight is below 5%'; test/reactive/Sabotage.t.sol SHARE_BPS = {bps} "
+        f"bps; the definition behind sabotage.esn_hedge_below_5pct_ticks.*, not a result")
+
+
 def chk_lead():
     t = _text("docs/research/S0.1-skill-report.md")
     return None, "633 of 701 episode onsets" in t, "S0.1 (v1 configuration): fast onsets within one RR minGap"
@@ -505,6 +543,8 @@ DOC_CHECKS = [
     ("horizon.minutes", "10.7", "spec 3.2 (H = 8 ticks of 80 s)", f"{SPEC} 3.2", "{:.1f}", chk_horizon),
     ("lead.crunches_faster_than_gap", "633 of 701", "S0.1 (v1 configuration)", "docs/research/S0.1-skill-report.md",
      None, chk_lead),
+    ("sabotage.threshold.esn_hedge_weight_pct", "5%", "D37 threshold (spec D37; Foundry sabotage test, a definition)",
+     f"{SPEC} D37; test/reactive/Sabotage.t.sol SHARE_BPS", PCT0, chk_sabotage_threshold),
 ]
 
 # ---- quoted from documents, the quote found in its source but the underlying fact not verified (checked: false)
@@ -548,7 +588,7 @@ def build() -> dict:
         got = fmt(v) if callable(fmt) else fmt.format(round(v) if fmt == INT else v)
         got = got.replace("−", "-")
         src_obj = None
-        if isinstance(v, (dict, list)):  # a value computed from a source object: keep the number, not the object
+        if isinstance(v, (dict, list, str)):  # computed from a source object or string: keep the number, not the source
             src_obj, v = v, _as_number(got)
         e = {"id": id_, "text": text, "value": v, "source": f"{src}#/" + "/".join(map(str, ptr)), "study": study,
              "checked": True, "matches": got == text, "formatted": got, "note": note}
