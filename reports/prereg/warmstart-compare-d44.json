@@ -1,0 +1,648 @@
+{
+ "frLab": {
+  "tier_changes_equal": false,
+  "n_changes": {
+   "python": 24,
+   "solidity": 24
+  },
+  "first_disagreement": {
+   "index": 4,
+   "python": [
+    1310,
+    0,
+    1,
+    0
+   ],
+   "solidity": [
+    1288,
+    0,
+    1,
+    0
+   ]
+  },
+  "fields": {
+   "tier": {
+    "python": 0,
+    "solidity": 0,
+    "equal": true
+   },
+   "reason": {
+    "python": 4,
+    "solidity": 4,
+    "equal": true
+   },
+   "windowCovered": {
+    "python": 400,
+    "solidity": 401,
+    "equal": false
+   },
+   "windowLabels": {
+    "python": 512,
+    "solidity": 512,
+    "equal": true
+   },
+   "eMinQ24": {
+    "python": 10108928,
+    "solidity": 11239424,
+    "equal": false
+   },
+   "blocksDone": {
+    "python": 252,
+    "solidity": 252,
+    "equal": true
+   },
+   "scoredLabels": {
+    "python": 16176,
+    "solidity": 16176,
+    "equal": true
+   },
+   "coveredLabels": {
+    "python": 14729,
+    "solidity": 14729,
+    "equal": true
+   },
+   "firstCalibratedTick": {
+    "python": 307,
+    "solidity": 307,
+    "equal": true
+   },
+   "ticksCalibratedOrAbove": {
+    "python": 3370,
+    "solidity": 3392,
+    "equal": false
+   },
+   "windowCoverageQ24": {
+    "python": 13107200,
+    "solidity": 13139968,
+    "equal": false
+   },
+   "windowRatioPubOverCp1Q24": {
+    "python": 15894988,
+    "solidity": 15926177,
+    "equal": false
+   }
+  },
+  "agree": false,
+  "markets": {
+   "M1": {
+    "theta_esn": {
+     "python": 25476,
+     "solidity": 27574,
+     "equal": false
+    },
+    "theta_cp1": {
+     "python": 181660,
+     "solidity": 181660,
+     "equal": true
+    },
+    "theta_lin": {
+     "python": 23378,
+     "solidity": 21280,
+     "equal": false
+    },
+    "theta_frz": {
+     "python": null,
+     "solidity": 27574,
+     "equal": false
+    },
+    "theta_cp2": {
+     "python": 215897,
+     "solidity": 215897,
+     "equal": true
+    },
+    "theta_cp3": {
+     "python": 364121,
+     "solidity": 364121,
+     "equal": true
+    },
+    "theta_ens": {
+     "python": -4989,
+     "solidity": -4989,
+     "equal": true
+    },
+    "hedgeLogWeightsQ24": {
+     "python": [
+      -101249,
+      -122029,
+      -159420,
+      0,
+      -25923
+     ],
+     "solidity": [
+      -98673,
+      -119461,
+      -156849,
+      0,
+      -20247
+     ],
+     "equal": false
+    },
+    "hedgeMixQ15": {
+     "python": [
+      32571,
+      32531,
+      32458,
+      32768,
+      32717
+     ],
+     "solidity": [
+      32576,
+      32536,
+      32463,
+      32768,
+      32728
+     ],
+     "equal": false
+    },
+    "n": {
+     "python": 5392,
+     "solidity": 5392,
+     "equal": true
+    },
+    "covered": {
+     "python": 4895,
+     "solidity": 4895,
+     "equal": true
+    }
+   },
+   "M2": {
+    "theta_esn": {
+     "python": 16035,
+     "solidity": 13937,
+     "equal": false
+    },
+    "theta_cp1": {
+     "python": 139720,
+     "solidity": 139720,
+     "equal": true
+    },
+    "theta_lin": {
+     "python": 18133,
+     "solidity": 17084,
+     "equal": false
+    },
+    "theta_frz": {
+     "python": null,
+     "solidity": 13937,
+     "equal": false
+    },
+    "theta_cp2": {
+     "python": 182341,
+     "solidity": 182341,
+     "equal": true
+    },
+    "theta_cp3": {
+     "python": 297013,
+     "solidity": 297013,
+     "equal": true
+    },
+    "theta_ens": {
+     "python": -8002,
+     "solidity": -8264,
+     "equal": false
+    },
+    "hedgeLogWeightsQ24": {
+     "python": [
+      0,
+      -45280,
+      -157119,
+      -50398,
+      -102296
+     ],
+     "solidity": [
+      0,
+      -45287,
+      -157112,
+      -52451,
+      -104544
+     ],
+     "equal": false
+    },
+    "hedgeMixQ15": {
+     "python": [
+      32768,
+      32680,
+      32463,
+      32670,
+      32569
+     ],
+     "solidity": [
+      32768,
+      32680,
+      32463,
+      32666,
+      32564
+     ],
+     "equal": false
+    },
+    "n": {
+     "python": 5392,
+     "solidity": 5392,
+     "equal": true
+    },
+    "covered": {
+     "python": 4918,
+     "solidity": 4920,
+     "equal": false
+    }
+   },
+   "L": {
+    "theta_esn": {
+     "python": 44358,
+     "solidity": 48554,
+     "equal": false
+    },
+    "theta_cp1": {
+     "python": 143914,
+     "solidity": 143914,
+     "equal": true
+    },
+    "theta_lin": {
+     "python": 53799,
+     "solidity": 51701,
+     "equal": false
+    },
+    "theta_frz": {
+     "python": null,
+     "solidity": 48554,
+     "equal": false
+    },
+    "theta_cp2": {
+     "python": 157174,
+     "solidity": 157174,
+     "equal": true
+    },
+    "theta_cp3": {
+     "python": 313790,
+     "solidity": 313790,
+     "equal": true
+    },
+    "theta_ens": {
+     "python": -7740,
+     "solidity": -7478,
+     "equal": false
+    },
+    "hedgeLogWeightsQ24": {
+     "python": [
+      -9038,
+      -12985,
+      -124610,
+      0,
+      -68341
+     ],
+     "solidity": [
+      0,
+      -3935,
+      -115581,
+      -376,
+      -52600
+     ],
+     "equal": false
+    },
+    "hedgeMixQ15": {
+     "python": [
+      32750,
+      32743,
+      32526,
+      32768,
+      32635
+     ],
+     "solidity": [
+      32768,
+      32760,
+      32543,
+      32767,
+      32665
+     ],
+     "equal": false
+    },
+    "n": {
+     "python": 5392,
+     "solidity": 5392,
+     "equal": true
+    },
+    "covered": {
+     "python": 4916,
+     "solidity": 4914,
+     "equal": false
+    }
+   }
+  }
+ },
+ "frBase": {
+  "tier_changes_equal": true,
+  "n_changes": {
+   "python": 24,
+   "solidity": 24
+  },
+  "first_disagreement": null,
+  "fields": {
+   "tier": {
+    "python": 0,
+    "solidity": 0,
+    "equal": true
+   },
+   "reason": {
+    "python": 4,
+    "solidity": 4,
+    "equal": true
+   },
+   "windowCovered": {
+    "python": 398,
+    "solidity": 398,
+    "equal": true
+   },
+   "windowLabels": {
+    "python": 512,
+    "solidity": 512,
+    "equal": true
+   },
+   "eMinQ24": {
+    "python": 0,
+    "solidity": 0,
+    "equal": true
+   },
+   "blocksDone": {
+    "python": 252,
+    "solidity": 252,
+    "equal": true
+   },
+   "scoredLabels": {
+    "python": 16176,
+    "solidity": 16176,
+    "equal": true
+   },
+   "coveredLabels": {
+    "python": 14449,
+    "solidity": 14449,
+    "equal": true
+   },
+   "firstCalibratedTick": {
+    "python": 371,
+    "solidity": 371,
+    "equal": true
+   },
+   "ticksCalibratedOrAbove": {
+    "python": 3498,
+    "solidity": 3498,
+    "equal": true
+   },
+   "windowCoverageQ24": {
+    "python": 13041664,
+    "solidity": 13041664,
+    "equal": true
+   },
+   "windowRatioPubOverCp1Q24": {
+    "python": 16777216,
+    "solidity": 16777216,
+    "equal": true
+   }
+  },
+  "agree": true,
+  "markets": {
+   "M1": {
+    "theta_esn": {
+     "python": 0,
+     "solidity": 0,
+     "equal": true
+    },
+    "theta_cp1": {
+     "python": 181660,
+     "solidity": 181660,
+     "equal": true
+    },
+    "theta_lin": {
+     "python": 0,
+     "solidity": 0,
+     "equal": true
+    },
+    "theta_frz": {
+     "python": 0,
+     "solidity": 0,
+     "equal": true
+    },
+    "theta_cp2": {
+     "python": 0,
+     "solidity": 0,
+     "equal": true
+    },
+    "theta_cp3": {
+     "python": 0,
+     "solidity": 0,
+     "equal": true
+    },
+    "theta_ens": {
+     "python": 0,
+     "solidity": 0,
+     "equal": true
+    },
+    "hedgeLogWeightsQ24": {
+     "python": [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "solidity": [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "equal": true
+    },
+    "hedgeMixQ15": {
+     "python": [
+      32768,
+      32768,
+      32768,
+      32768,
+      32768
+     ],
+     "solidity": [
+      32768,
+      32768,
+      32768,
+      32768,
+      32768
+     ],
+     "equal": true
+    },
+    "n": {
+     "python": 5392,
+     "solidity": 5392,
+     "equal": true
+    },
+    "covered": {
+     "python": 4810,
+     "solidity": 4810,
+     "equal": true
+    }
+   },
+   "M2": {
+    "theta_esn": {
+     "python": 0,
+     "solidity": 0,
+     "equal": true
+    },
+    "theta_cp1": {
+     "python": 139720,
+     "solidity": 139720,
+     "equal": true
+    },
+    "theta_lin": {
+     "python": 0,
+     "solidity": 0,
+     "equal": true
+    },
+    "theta_frz": {
+     "python": 0,
+     "solidity": 0,
+     "equal": true
+    },
+    "theta_cp2": {
+     "python": 0,
+     "solidity": 0,
+     "equal": true
+    },
+    "theta_cp3": {
+     "python": 0,
+     "solidity": 0,
+     "equal": true
+    },
+    "theta_ens": {
+     "python": 0,
+     "solidity": 0,
+     "equal": true
+    },
+    "hedgeLogWeightsQ24": {
+     "python": [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "solidity": [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "equal": true
+    },
+    "hedgeMixQ15": {
+     "python": [
+      32768,
+      32768,
+      32768,
+      32768,
+      32768
+     ],
+     "solidity": [
+      32768,
+      32768,
+      32768,
+      32768,
+      32768
+     ],
+     "equal": true
+    },
+    "n": {
+     "python": 5392,
+     "solidity": 5392,
+     "equal": true
+    },
+    "covered": {
+     "python": 4820,
+     "solidity": 4820,
+     "equal": true
+    }
+   },
+   "L": {
+    "theta_esn": {
+     "python": 0,
+     "solidity": 0,
+     "equal": true
+    },
+    "theta_cp1": {
+     "python": 143914,
+     "solidity": 143914,
+     "equal": true
+    },
+    "theta_lin": {
+     "python": 0,
+     "solidity": 0,
+     "equal": true
+    },
+    "theta_frz": {
+     "python": 0,
+     "solidity": 0,
+     "equal": true
+    },
+    "theta_cp2": {
+     "python": 0,
+     "solidity": 0,
+     "equal": true
+    },
+    "theta_cp3": {
+     "python": 0,
+     "solidity": 0,
+     "equal": true
+    },
+    "theta_ens": {
+     "python": 0,
+     "solidity": 0,
+     "equal": true
+    },
+    "hedgeLogWeightsQ24": {
+     "python": [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "solidity": [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "equal": true
+    },
+    "hedgeMixQ15": {
+     "python": [
+      32768,
+      32768,
+      32768,
+      32768,
+      32768
+     ],
+     "solidity": [
+      32768,
+      32768,
+      32768,
+      32768,
+      32768
+     ],
+     "equal": true
+    },
+    "n": {
+     "python": 5392,
+     "solidity": 5392,
+     "equal": true
+    },
+    "covered": {
+     "python": 4819,
+     "solidity": 4819,
+     "equal": true
+    }
+   }
+  }
+ }
+}
