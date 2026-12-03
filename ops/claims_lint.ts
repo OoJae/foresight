@@ -1,10 +1,11 @@
 // Claims lint: spec v1.2 section 11 ("Claims policy") applied to the judge-facing text (build plan section 2, P7).
 //
 // Checks, over README.md, docs/video.md, docs/gate.md, docs/upstream-d9-note.md, docs/design/v1.2-pitch.md,
-// docs/PREREG.v1.2.draft.md (docs/PREREG.v1.2.md after F1; spec section 11 binds PREREG prose) and app/** (the live
-// page, including its prose under app/src/content/**/*.md; a missing app/ or content folder is not an error; build
-// output and dependencies, i.e. dist/, build/, generated/, node_modules/ and lockfiles, are skipped, since the lint reads
-// the sources they are built from):
+// docs/PREREG.v1.2.draft.md (docs/PREREG.v1.2.md after F1; spec section 11 binds PREREG prose), app/** (the live
+// page, including its prose under app/src/content/**/*.md) and video/** (the video's own script and captions, such as
+// video/script.md, which P8 writes: the words spoken and shown to judges; .srt and .vtt captions are read too, for
+// phrases only). A missing app/, content folder or video/ is not an error; build output and dependencies, i.e. dist/,
+// build/, generated/, node_modules/ and lockfiles, are skipped, since the lint reads the sources they are built from:
 //
 //   1. Phrases. Every quoted phrase of spec section 11 "Must not be said" fails, and so does every phrase the "May be
 //      said" table quotes after "Never" ("beats the bot", "never less liquid than the bot", ...). Matching is
@@ -21,40 +22,48 @@
 //      "the trigger protects depositors", "the ensemble keeps depositors safe", "reweighted", "anticipated", "warns
 //      early", "fixed D9", "closes D9", "independently audited", "a third-party audit", "the network detects supply
 //      runs", "pre-registered on the chain"), unless a negation governs the verb directly: "not", "never", "n't",
-//      "cannot", "no", "no longer", "neither", "nor" or "without" just before it, with at most one auxiliary or "to"
-//      between ("does not beat the tuned rule", "has never been beaten", "gives no early warning", "forecasting did
-//      not protect depositors" pass), or the sentence asks "whether" within three words before it and does not
-//      answer it ("whether it would beat the tuned rule, and it did" fails). "Not only", "not just", "no wonder",
-//      "without exception/fail/doubt", "never fails/stops to" and "cannot deny" are not negations.
+//      "cannot", "no", "no longer", "neither", "nor", "without" or "fails / failed / failing / failure to" just before
+//      it, with at most one auxiliary or "to" between ("does not beat the tuned rule", "has never been beaten", "gives
+//      no early warning", "forecasting did not protect depositors", "the ensemble fails to beat the tuned rule" pass),
+//      or the sentence asks "whether" within three words before it and does not answer it ("whether it would beat the
+//      tuned rule, and it did" fails). "Not only", "not just", "no wonder", "without exception/fail/doubt", "never
+//      fails/stops to", "did not fail to" and "cannot deny" are not negations.
 //      A denying lead-in governs the rest of its clause (up to ";"): "it would be wrong / absurd to say", "it is false
 //      / not true that", "nobody can say (whether)", "no one would claim", "one could hardly say", "only a fool would
 //      say", "impossible that", "hard to argue that", "never say", "do not claim", "not to be said", "nothing in
 //      these results shows that"; a lead-in that ends in ":" ("Not to be said:", "Never say:") governs the whole
 //      sentence, across ";", as a list does. Under a lead-in a stem with no negation of its own passes ("never say
-//      that the ensemble beats the tuned rule"), and a negated one fails: the double negation affirms ("it would be
-//      wrong to say it does not beat the tuned rule"). A stem in a sentence that ends in "?"
+//      that the network beat the tuned rule"; an exact quoted phrase such as "beats the tuned rule" still fails there),
+//      and a negated one fails: the double negation affirms ("it would be wrong to say it does not beat the tuned
+//      rule", "nobody can say the ensemble fails to beat the tuned rule"). A stem in a sentence that ends in "?"
 //      passes only when the answer that follows is "No" closed by the end of the text or paragraph, a table border or
 //      ",", ".", ":", ";", "!", and the clause after that mark neither answers yes ("No, it does." fails) nor holds an
 //      un-negated claim word ("beat", "win", "outperform", "ahead", "better", "crush", "surpass", "eclipse", "best",
 //      "trounce", "outshine", unless the rule is its subject: "No: it crushes it." fails, "No: the rule wins."
 //      passes); or "No" followed by a negated clause ("No it does not"): "Does the network alone do better than a
 //      well-tuned conformal rule? No" passes; "Did it not outperform the tuned rule? It did.", "... ? No doubt it
-//      does." and "... ? No question." fail. The exact quoted phrases never get these exemptions. Item 1 also counts
-//      "superior to", "outpaces", "edges out", "comes out ahead of", "wins over", "eclipses", "bests", "trounces",
-//      "outshines", "crushes", "pulls ahead of", "has the upper hand over" and "leaves … behind" the rule, and "its
-//      loss is lower than the tuned rule's". Item 3 also counts "depositors are (better) protected / safer",
-//      "depositors' exits are protected", "Depositors, thanks to Foresight, are protected", "shields", "guards",
-//      "safeguards", "protects" or "makes safer" depositors, users or lenders ("the vault's users" too), "keeps
-//      depositors' funds safe", "a shield for depositors" and "reduces stuck time (for depositors)", but only with
-//      what forecasts as the agent: Foresight, a forecast, a prediction, the trigger, a poke, the network, the
-//      ensemble, a learner or model, the Hedge, the ESN or the AI as the subject of the active verb (the words
-//      before it in its clause, or before an inserted ", ... ," phrase), "it" as that subject (the clause's first word,
-//      or within three words before the verb) or "this"/"that" just before the verb (in this repo's docs "it" is
-//      Foresight), or for any form a phrase such as "with / thanks to / because (of) / through / by / under / in" the
-//      forecaster before the verb, or "by / with / thanks to" it after (a passive's agent). A denied forecaster is no
-//      agent: "not by the forecast", "no forecast", "not the forecast" and "the forecast does not" pass ("Depositors
-//      are protected by the floor, not by the forecast."; "A static floor protects depositors; the forecast does
-//      not."). Spec-given exceptions:
+//      does." and "... ? No question." fail. The clause after "No" is read the same way after any question that
+//      names the rule, with or without a stem in it ("Does the ensemble lose to the tuned rule? No: it crushes it."
+//      fails), in prose only. The exact quoted phrases never get these exemptions. Item 1 also counts
+//      "superior to", "outpaces", "edges out / past", "outclasses", "overtakes", "comes out ahead of", "wins over",
+//      "eclipses", "bests", "trounces", "outshines", "crushes", "pulls ahead of", "has the upper hand over" and
+//      "leaves … behind" the rule, "the tuned rule trails / lags behind / falls behind the ensemble", and "its loss is
+//      lower than / came in below / landed below the tuned rule's". Item 3 also counts "depositors are (better)
+//      protected / safer", "depositors' exits are protected", "Depositors, thanks to Foresight, are protected",
+//      "Protected by Foresight, depositors …" and "Depositors, protected by the forecast, …" (the participle with what
+//      forecasts as its agent), "shields", "shelters", "guards", "safeguards", "protects" or "makes safer" depositors,
+//      users or lenders ("the vault's users" too), "keeps depositors' funds safe", "keeps depositors liquid", "gets
+//      depositors out faster", "depositors wait less / exit sooner", "a shield for depositors", "reduces stuck time
+//      (for depositors)" and "stuck time falls / drops / shrinks", but only with what forecasts as the agent:
+//      Foresight, a forecast, a prediction, the trigger, a poke, the network, the ensemble, a learner or model, the
+//      Hedge, the ESN or the AI as the subject of the active verb (the words before it in its clause, or before an
+//      inserted ", ... ," phrase), "it" as that subject (the clause's first word, or within three words before the
+//      verb) or "this"/"that" just before the verb (in this repo's docs "it" is Foresight), or for any form a phrase
+//      such as "with / thanks to / because (of) / through / by / under / in" the forecaster before the verb, or "by /
+//      with / thanks to" it after (a passive's agent, and the agent of "depositors wait less" and "stuck time falls").
+//      A denied forecaster is no agent: "not by the forecast", "no forecast", "with no forecast", "not the forecast"
+//      and "the forecast does not" pass ("Depositors are protected by the floor, not by the forecast."; "A static floor
+//      protects depositors; the forecast does not."). Spec-given exceptions:
 //        - a match whose text holds the upper-case tier name CALIBRATED or EARNED is exempt;
 //        - "probation" passes only in a sentence that gives the measured weight (item 2);
 //        - the older-configuration numbers of item 14 pass only with an older-configuration label (S0.1, S0.1b, v1,
@@ -73,8 +82,9 @@
 //      like), "recomputed locally" and "recalculated locally" fail while R12, the FR-level twin of spec section 10, is
 //      open. Pass --r12-closed once P3's traces pass.
 //   3. Numbers (J13). Once research/v12/prereg_numbers.json exists, every number in the README top section (up to the
-//      line `<!-- claims-lint:top-end -->`), docs/video.md and the text of app/** pages (HTML, SVG and the Markdown
-//      under app/src/content/) must be listed in that file or carry a study label (S0.1, S0.1b-e, S0.2, S0.3, v1,
+//      line `<!-- claims-lint:top-end -->`), docs/video.md, the text of app/** pages (HTML, SVG and the Markdown
+//      under app/src/content/) and the Markdown, HTML and SVG under video/ must be listed in that file or carry a
+//      study label (S0.1, S0.1b-e, S0.2, S0.3, v1,
 //      v1.1, v2, or a [C …], [FL], [S01] source tag). A table row is labelled by its own cells or its table's header
 //      row, never by a heading; other blocks by themselves or a heading above them. A label must be visible text: URLs,
 //      link targets, inline code, hex strings and product names such as "morpho-vault-v2" or "Vault V2" are not
@@ -144,6 +154,11 @@ export const APP_DIR = "app";
  * app/. A missing folder is not an error.
  */
 export const APP_CONTENT_DIR = "app/src/content";
+/**
+ * The video's own text (P8: its script, such as video/script.md, and captions): every text file under it is linted,
+ * and its Markdown, HTML and SVG are number-checked as docs/video.md is. A missing folder is not an error.
+ */
+export const VIDEO_DIR = "video";
 /** Files whose numbers are checked against prereg_numbers.json (README only up to TOP_END). */
 export const NUMBER_SCOPE = new Set(["README.md", "docs/video.md"]);
 export const NUMBERS_FILE = "research/v12/prereg_numbers.json";
@@ -304,7 +319,9 @@ const DEPOSITORS = String.raw`(?:depositors?|users?|lenders?|savers?)`;
 /** What may stand before them: "the", "our", "the vault's", "all", ... */
 const DEP_DET = String.raw`(?:(?:the|our|its|their|all|vault|vault['’]s|lab|every|each|other)~){0,3}`;
 /** Item 3's protecting verbs, active. */
-const PROTECT_VERB = String.raw`(?:shield(?:s|ed|ing)?|protect(?:s|ed|ing)?|guard(?:s|ed|ing)?|safeguard(?:s|ed|ing)?)`;
+const PROTECT_VERB = String.raw`(?:shield(?:s|ed|ing)?|shelter(?:s|ed|ing)?|protect(?:s|ed|ing)?|guard(?:s|ed|ing)?|safeguard(?:s|ed|ing)?)`;
+/** Item 3's protecting verbs as a participle ("Protected by Foresight, depositors …"). */
+const PROTECT_PARTICIPLE = String.raw`(?:protected|shielded|sheltered|safeguarded|guarded)`;
 /**
  * An item-14 ratio rounded to two decimals (`shown` is its regex source, such as 0\.87), as a bare ratio: no digit, sign
  * or decimal point before it, no further digit after it, and no unit after it ("+0.70 pp", "1.25 h", "0.87%" and
@@ -342,7 +359,7 @@ export const RULES: PhraseRule[] = [
   stem(
     1,
     "beats the rule",
-    String.raw`(?:surpass(?:es|ed|ing)?|outd(?:o|oes|id|one|oing)|outpac\w*|defeat(?:s|ed|ing)?|dominat(?:e|es|ed|ing)|tops|topped|improv(?:e|es|ed|ing)~(?:up)?on|superior~to|edg(?:e|es|ed|ing)~out|(?:comes?|came|coming)~out~ahead~of|(?:wins?|won|winning)~(?:against|over)|eclips(?:e|es|ed|ing)|bests|bested|besting|trounc(?:e|es|ed|ing)|outshin(?:e|es|ing)|outshone|crush(?:es|ed|ing)|(?:pulls?|pulled|pulling)~ahead~of|(?:has|have|had|having|holds?|held|holding|gets?|got|gains?|gained)~the~upper~hand~(?:over|on|against)),?~(?:${GAP_WORD}~){0,4}?${RULE_NOUN}`,
+    String.raw`(?:surpass(?:es|ed|ing)?|outd(?:o|oes|id|one|oing)|outpac\w*|defeat(?:s|ed|ing)?|dominat(?:e|es|ed|ing)|tops|topped|improv(?:e|es|ed|ing)~(?:up)?on|superior~to|edg(?:e|es|ed|ing)~(?:out|past)|outclass(?:es|ed|ing)?|overt(?:ake|akes|aken|aking|ook)|(?:comes?|came|coming)~out~ahead~of|(?:wins?|won|winning)~(?:against|over)|eclips(?:e|es|ed|ing)|bests|bested|besting|trounc(?:e|es|ed|ing)|outshin(?:e|es|ing)|outshone|crush(?:es|ed|ing)|(?:pulls?|pulled|pulling)~ahead~of|(?:has|have|had|having|holds?|held|holding|gets?|got|gains?|gained)~the~upper~hand~(?:over|on|against)),?~(?:${GAP_WORD}~){0,4}?${RULE_NOUN}`,
   ),
   // "Leaves the tuned rule (far) behind", "left behind the rule".
   stem(
@@ -356,7 +373,7 @@ export const RULES: PhraseRule[] = [
   stem(
     1,
     "beats the rule",
-    String.raw`(?:loss(?:es)?|L90|errors?|misses)~(?:is|was|are|were|stays?|stayed|remains?|remained|comes?~out|came~out|ends?~up|ended~up)~(?:(?:much|far|slightly|clearly|consistently|significantly|somewhat|still|even|a~bit)~)?(?<v>lower|smaller|less|below)~(?:than~)?(?:(?:that|those)~of~)?${RULE_NOUN}`,
+    String.raw`(?:loss(?:es)?|L90|errors?|misses)~(?:is|was|are|were|stays?|stayed|remains?|remained|(?:comes?|came|coming)~(?:out|in)|ends?~up|ended~up|lands?|landed|landing|sits?|sat|finish(?:es|ed)?|runs?|ran)~(?:(?:much|far|slightly|clearly|consistently|significantly|somewhat|still|even|a~bit)~)?(?<v>lower|smaller|less|below)~(?:than~)?(?:(?:that|those)~of~)?${RULE_NOUN}`,
   ),
   stem(
     1,
@@ -366,7 +383,7 @@ export const RULES: PhraseRule[] = [
   stem(
     1,
     "beats the rule",
-    String.raw`(?:rules?|baselines?|CP(?:[1-3g]|\*)?)~(?:(?:always|often|usually|consistently|clearly)~)?(?<v>los(?:e|es|t|ing))~to~(?:(?:the|our|a|an)~)?(?:ensemble|network|learners?|models?|AI|Foresight|forecasts?|forecasters?)`,
+    String.raw`(?:rules?|baselines?|CP(?:[1-3g]|\*)?)~(?:(?:always|often|usually|consistently|clearly)~)?(?<v>los(?:e|es|t|ing)~to|trail(?:s|ed|ing)?(?:~behind)?|(?:lag(?:s|ged|ging)?|falls?|fell|falling)~behind)~(?:(?:the|our|a|an)~)?(?:ensemble|network|learners?|models?|AI|Foresight|forecasts?|forecasters?)`,
   ),
   stem(
     1,
@@ -423,6 +440,18 @@ export const RULES: PhraseRule[] = [
     "protects depositors",
     String.raw`depositors?~(?:(?:are|were|is|was|get|gets|got|stay|stays|stayed|remain|remains|remained|have~been|has~been|will~be|would~be)~)?(?:(?:better|more|well|fully)~)?(?<v>protected|safer?)~by~(?:(?:the|our|a|an|its)~)?(?:[\p{L}-]+~){0,2}?${FORECASTER}`,
   ),
+  // The participle with what forecasts as its agent, before or after the depositors ("Protected by Foresight,
+  // depositors exit sooner", "Depositors, shielded by the forecast, …"); "Not protected by the forecast, …" passes.
+  stem(
+    3,
+    "protects depositors",
+    String.raw`(?<v>${PROTECT_PARTICIPLE})~(?:(?:better|well|fully|thus)~)?by~(?:(?:the|our|a|an|its)~)?(?:[\p{L}-]+~){0,2}?${FORECASTER}~?,?~${DEP_DET}${DEPOSITORS}`,
+  ),
+  stem(
+    3,
+    "protects depositors",
+    String.raw`depositors?~?,~(?:(?:all|now|thus|then)~)?(?<v>${PROTECT_PARTICIPLE})~(?:(?:better|well|fully)~)?by~(?:(?:the|our|a|an|its)~)?(?:[\p{L}-]+~){0,2}?${FORECASTER}`,
+  ),
   // Item 3 in other words, counted only with what forecasts (or "it") as the agent ("With Foresight, depositors are
   // better protected", "Depositors, thanks to Foresight, are protected", "Depositors' exits are protected by the
   // ensemble", "It shields depositors", "the forecast guards lenders", "Foresight is a shield for depositors", "the
@@ -431,7 +460,7 @@ export const RULES: PhraseRule[] = [
   stem(
     3,
     "protects depositors",
-    String.raw`depositors?['’]?(?:~(?:exits?|funds?|money|assets|deposits|withdrawals?|liquidity))?(?:~?,[^,.;:!?\n]{1,80},)?~(?<v>are|were|is|was|gets?|got|stays?|stayed|remains?|remained|will~be|would~be|have~been|has~been)~(?:(?:better|more|well|fully|much)~)?(?:protected|safer|safe|safeguarded|shielded|guarded)`,
+    String.raw`depositors?['’]?(?:~(?:exits?|funds?|money|assets|deposits|withdrawals?|liquidity))?(?:~?,[^,.;:!?\n]{1,80},)?~(?<v>are|were|is|was|gets?|got|stays?|stayed|remains?|remained|will~be|would~be|have~been|has~been)~(?:(?:better|more|well|fully|much)~)?(?:protected|safer|safe|safeguarded|shielded|sheltered|guarded)`,
     "forecaster-agent",
     true,
     { agent: "passive" },
@@ -448,7 +477,7 @@ export const RULES: PhraseRule[] = [
   stem(
     3,
     "protects depositors",
-    String.raw`(?<v>mak(?:e|es|ing)|made|keep(?:s|ing)?|kept)~${DEP_DET}${DEPOSITORS}~(?:(?:much|far|a~lot|more|better)~)?(?:safer|safe|protected|whole)`,
+    String.raw`(?<v>mak(?:e|es|ing)|made|keep(?:s|ing)?|kept)~${DEP_DET}${DEPOSITORS}~(?:(?:much|far|a~lot|more|better)~)?(?:safer|safe|protected|whole|liquid|solvent|afloat)`,
     "forecaster-agent",
     true,
     { agent: "active" },
@@ -471,6 +500,34 @@ export const RULES: PhraseRule[] = [
     "forecaster-agent",
     true,
     { agent: "active" },
+  ),
+  // "Gets depositors out faster", "lets depositors exit sooner": a quicker exit is protection in other words.
+  stem(
+    3,
+    "protects depositors",
+    String.raw`(?<v>gets?|got|getting|lets?|letting|helps?|helped|helping)~${DEP_DET}${DEPOSITORS}~(?:to~)?(?:out|exit|leave|withdraw|get~out)~(?:(?:much|far|a~lot|a~bit)~)?(?:faster|sooner|earlier|quicker|more~quickly)`,
+    "forecaster-agent",
+    true,
+    { agent: "active" },
+  ),
+  // "Depositors wait less (thanks to the forecast)", "depositors exit sooner with Foresight", "With Foresight,
+  // depositors get their money back sooner", and stuck time that falls ("Thanks to the network, stuck time falls"):
+  // intransitive, so the agent is an instrumental phrase before or after the verb, read as a passive's.
+  stem(
+    3,
+    "protects depositors",
+    String.raw`depositors?~(?:(?:can|could|now|then|all)~)?(?<v>wait(?:s|ed|ing)?|exit(?:s|ed|ing)?|leave|left|leaves|withdraw(?:s|n)?|withdrew|get~out|got~out|(?:are|were|get|got|stay|stayed)~stuck|(?:gets?|got)~(?:their~)?(?:money|funds?|assets|deposits|cash)~(?:back|out))~(?:(?:much|far|a~lot|a~bit|slightly)~)?(?:less|shorter|faster|sooner|earlier|quicker|more~quickly)`,
+    "forecaster-agent",
+    true,
+    { agent: "passive" },
+  ),
+  stem(
+    3,
+    "protects depositors",
+    String.raw`stuck~?(?:time|minutes?)~(?:(?:is|was|are|were|gets?|got|has~been|have~been)~)?(?:(?:much|far|sharply|clearly|steadily)~)?(?<v>falls?|fell|fallen|falling|drops?|dropped|dropping|shrinks?|shrank|shrunk|declines?|declined|decreases?|decreased|goes~down|went~down|gone~down|reduced|lowered|shortened)`,
+    "forecaster-agent",
+    true,
+    { agent: "passive" },
   ),
   // 5. FR-level twin wording before spec section 10 passes (R12).
   stem(5, "Bit-exact twin", String.raw`bit~?(?:exact|identical|for~?bit)~(?:[\w.]+~){0,2}twins?`, "r12-open", false),
@@ -670,11 +727,13 @@ const TIER_EXEMPT = /\b(?:CALIBRATED|EARNED)\b/; // case-sensitive on purpose
 
 /**
  * A negation that governs the stem's verb directly ("does not beat", "has never been beaten", "doesn't beat", "cannot
- * beat", "no longer beats", "chose not to anticipate", "gives no early warning"): the negation word, then at most one
- * auxiliary or "to", then the stem. Matched against the text just before the stem, with emphasis and wraps as spaces.
+ * beat", "no longer beats", "chose not to anticipate", "gives no early warning", "fails to beat", "its failure to
+ * beat"): the negation word, then at most one auxiliary or "to", then the stem; or "fail(s/ed/ing) to" / "failure to"
+ * (so that under a denying lead-in, "nobody can say it fails to beat …", the double negation affirms). Matched against
+ * the text just before the stem, with emphasis and wraps as spaces.
  */
 const DIRECT_NEGATION =
-  /(?:\b(?:not|never|cannot|neither|nor|without|no(?:\s+longer)?)|n['’]t)\s+(?:(?:does|do|did|can|could|will|would|shall|should|may|might|must|is|was|are|were|be|been|being|has|have|had|to)\s+)?(?:(?:as|about|doing|done|any|even|ever|yet|quite|much)\s+){0,2}$/iu;
+  /(?:(?:\b(?:not|never|cannot|neither|nor|without|no(?:\s+longer)?)|n['’]t)\s+(?:(?:does|do|did|can|could|will|would|shall|should|may|might|must|is|was|are|were|be|been|being|has|have|had|to)\s+)?|\b(?:fail(?:s|ed|ing)?|failure)\s+to\s+)(?:(?:as|about|doing|done|any|even|ever|yet|quite|much)\s+){0,2}$/iu;
 /** "Nor does it beat", "neither did the ensemble beat": an inverted negation with its subject. */
 const INVERTED_NEGATION =
   /\b(?:nor|neither)\s+(?:does|do|did|can|could|will|would|is|was|are|were|has|have|had)\s+(?:it|they|this|that|the\s+[\p{L}-]+)\s+$/iu;
@@ -685,9 +744,12 @@ const QUESTION = /\bwhether(?:\s+[\p{L}'’-]+){0,4}\s+$/iu;
 /** "Not evidence of", "no evidence that the forecast …": the claim is denied, within three words before the stem. */
 const NOT_EVIDENCE =
   /\b(?:not|no|never)\s+(?:(?:any|an?|the|enough|real|clear)\s+)?(?:evidence|proof|sign|indication)\s+(?:of|that)\s+(?:[\p{L}'’-]+\s+){0,3}$/iu;
-/** Idioms that look like negations and affirm ("not only does it beat", "never fails to beat", "cannot deny"). */
+/**
+ * Idioms that look like negations and affirm ("not only does it beat", "never fails to beat", "did not fail to beat",
+ * "didn't fail to beat", "cannot deny").
+ */
 const AFFIRMING =
-  /\b(?:not\s+(?:only|just|merely|simply|surprisingly)|no\s+(?:wonder|doubt|question)|without\s+(?:exception|fail|doubt|question)|never\s+(?:fail|stop|ceas)\w*|(?:cannot|can['’]?t|can\s+not)\s+deny)\b/iu;
+  /\b(?:not\s+(?:only|just|merely|simply|surprisingly)|no\s+(?:wonder|doubt|question)|without\s+(?:exception|fail|doubt|question)|never\s+(?:fail|stop|ceas)\w*|not\s+(?:(?:ever|once)\s+)?fail\w*|(?:cannot|can['’]?t|can\s+not)\s+deny)\b|n['’]t\s+(?:(?:ever|once)\s+)?fail\w*/iu;
 /** Saying verbs, for the denying lead-ins below. */
 const SAY = String.raw`(?:say|says|said|saying|claim|claims|claimed|claiming|suggest|suggests|suggested|think|argue|argues|argued|state|states|stated|write|writes|wrote|written|conclude|concluded|believe|assert|asserted|pretend|maintain|tell|know)`;
 /**
@@ -797,6 +859,20 @@ function tagReplacement(tag: string): string {
 const COMMENT_BODY = String.raw`(?:-?>|[\s\S]*?--!?>)`;
 /** Where a comment opened on an earlier line closes: its first `-->` or `--!>`. */
 const COMMENT_CLOSE = /--!?>/;
+
+/**
+ * The lines of an HTML page that hold its script and style (code: 1.25 there is a CSS size, not item 14's ratio). Tags,
+ * comments and blanked blocks keep their newlines, so these line numbers hold in `htmlText`'s output too.
+ */
+function htmlCodeLines(text: string): Set<number> {
+  const lines = new Set<number>();
+  for (const m of text.matchAll(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi)) {
+    const first = (text.slice(0, m.index ?? 0).match(/\n/g) ?? []).length;
+    const last = first + (m[0].match(/\n/g) ?? []).length;
+    for (let i = first; i <= last; i++) lines.add(i);
+  }
+  return lines;
+}
 
 /** Tags out (alt and title text kept); script and style kept for the phrase check, dropped for the numbers check. */
 function htmlText(text: string, dropCode: boolean): string {
@@ -1189,11 +1265,16 @@ function undeniedForecaster(seg: string): boolean {
   return false;
 }
 
-/** An instrumental phrase in `seg` that names what forecasts (or "it") and is not denied ("not by the forecast"). */
+/**
+ * An instrumental phrase in `seg` that names what forecasts (or "it") and is not denied ("not by the forecast", "with
+ * no forecast").
+ */
 function instrumentIn(seg: string): boolean {
   for (const m of seg.matchAll(INSTRUMENT_G)) {
     const at = m.index ?? 0;
     if (DENIED_BEFORE.test(seg.slice(0, at))) continue;
+    // "With no forecast", "under no forecast": the phrase itself denies the forecaster.
+    if (/(?<![\p{L}\p{N}])(?:no|not|never|without)(?![\p{L}\p{N}])/iu.test(m[0])) continue;
     if (DENIED_AFTER.test(seg.slice(at + m[0].length))) continue;
     return true;
   }
@@ -1307,6 +1388,51 @@ export function claimsAfterNo(rest: string): boolean {
     return true;
   }
   return false;
+}
+
+/** The rule as a question names it ("the tuned rule", "a well-tuned conformal rule", "CPg"), as plain text. */
+const RULE_NAMED = new RegExp(L0 + RULE_NOUN.replace(/~\??/g, (m) => (m === "~?" ? Z : S)) + L1, "iu");
+/** Where a question's sentence starts: after the previous ". ", "! ", "? ", table cell border or blank line. */
+const QUESTION_START = /[.!?]["'”’)\]*_]*\s+|\|\s*|\n[ \t>]*\n\s*/g;
+/** What may stand between a "?" and its answer: spaces, a table border, emphasis, quotes, brackets and dashes. */
+const ANSWER_LEAD = /^[\s|*_>#:"'“”‘’()\[\]–—-]*/u;
+
+/** One question that names the rule and whose "No" is followed by a claim word ([question, end) spans both). */
+export interface ClaimAfterNo {
+  /** Start of the question's sentence. */
+  question: number;
+  /** Start of the answer's "No". */
+  answer: number;
+  /** End of the clause after "No" and its mark. */
+  end: number;
+}
+
+/**
+ * Every question in `text` that names the rule (RULE_NAMED), with or without a stem in it, answered "No" closed by a
+ * mark (ANSWER_NO's group 2), whose next clause holds an un-negated claim word (claimsAfterNo): "Does the ensemble
+ * lose to the tuned rule? No: it crushes it." answers yes. "No" that ends its paragraph, "No: every CI includes 1."
+ * and "No: the rule wins." are not listed.
+ */
+export function claimsAfterNoToRule(text: string): ClaimAfterNo[] {
+  const out: ClaimAfterNo[] = [];
+  for (const q of text.matchAll(/\?/g)) {
+    const at = q.index ?? 0;
+    const base = Math.max(0, at - 600);
+    let from = base;
+    for (const m of text.slice(base, at).matchAll(QUESTION_START)) from = base + (m.index ?? 0) + m[0].length;
+    if (!RULE_NAMED.test(text.slice(from, at))) continue;
+    const tail = text.slice(at + 1);
+    const lead = ANSWER_LEAD.exec(tail)?.[0] ?? "";
+    const answer = tail.slice(lead.length);
+    const no = ANSWER_NO.exec(answer);
+    if (!no || no[1] !== undefined) continue;
+    const rest = answer.slice(no[0].length);
+    if (!claimsAfterNo(rest)) continue;
+    const clause = rest.split(/[.!?](?=[\s*_)\]"'”’]|$)|\n[ \t>]*\n|\|/)[0] ?? "";
+    const start = at + 1 + lead.length;
+    out.push({ question: from, answer: start, end: start + no[0].length + clause.length });
+  }
+  return out;
 }
 
 /**
@@ -1624,6 +1750,8 @@ export function lintText(text: string, file: string, opts: LintOptions = {}): Fi
   const r12Open = opts.r12Open ?? true;
   const findings: Finding[] = [];
   const s = structure(kind === "html" ? htmlText(text, false) : text, kind, file, findings);
+  // Prose-only rules (item 14's rounded ratios) skip an HTML page's script and style, as they skip code.
+  const htmlCode = kind === "html" ? htmlCodeLines(text) : new Set<number>();
 
   if (opts.noOffBeforeLine !== undefined) {
     for (const i of s.offMarkers) {
@@ -1647,7 +1775,7 @@ export function lintText(text: string, file: string, opts: LintOptions = {}): Fi
       const end = start + m[0].length;
       const line = lineAt(s, start);
       if (TIER_EXEMPT.test(m[0])) continue;
-      if (r.prose && s.inCode[line]) continue;
+      if (r.prose && (s.inCode[line] || htmlCode.has(line))) continue;
       if (taken.some(([a, b]) => start < b && a < end)) continue;
       if (r.when === "forecaster-agent" && exempt.some(([a, b, item]) => item === r.item && start < b && a < end)) continue;
       const groups = (m as RegExpMatchArray & { indices?: { groups?: Record<string, [number, number] | undefined> } })
@@ -1663,6 +1791,26 @@ export function lintText(text: string, file: string, opts: LintOptions = {}): Fi
       if (r.when === "no-measured-weight" && givesMeasuredWeight(sentenceAt(s.visible, start, end))) continue;
       taken.push([start, end]);
       findings.push(finding(file, line, ruleName(r), m[0], why(r)));
+    }
+  }
+
+  // A question that names the rule, answered "No" and then a claim word, with no stem of its own ("Does the ensemble
+  // lose to the tuned rule? No: it crushes it."). Prose only: in code a "?" is mostly an operator.
+  if (kind !== "code") {
+    for (const c of claimsAfterNoToRule(s.visible)) {
+      const line = lineAt(s, c.answer);
+      if (s.inCode[line] || s.skipped[line]) continue;
+      if (taken.some(([a, b]) => c.question < b && a < c.end)) continue;
+      taken.push([c.question, c.end]);
+      findings.push(
+        finding(
+          file,
+          line,
+          "must-not-1",
+          s.visible.slice(c.answer, c.end),
+          `spec §11 "Must not be said", item 1, in another form: a question that names the rule, answered "No" and then a claim word ("No: it crushes it.")`,
+        ),
+      );
     }
   }
 
@@ -1715,10 +1863,13 @@ function walkFiles(dir: string): string[] {
 }
 
 const TEXT_EXT = new Set([".md", ".markdown", ".html", ".htm", ".svg", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".css", ".json", ".txt"]);
+/** Under video/ also the captions (the spoken words): SubRip and WebVTT, read for phrases only. */
+const VIDEO_EXT = new Set([...TEXT_EXT, ".srt", ".vtt"]);
 
 /**
  * The default targets that exist under root, plus every text file under app/ (the live page's prose under
- * app/src/content/ included). A missing target, a missing app/ and a missing app/src/content/ are listed, not errors.
+ * app/src/content/ included) and under video/ (P8's script and captions). A missing target and a missing
+ * app/src/content/ are listed, not errors; a missing app/ or video/ is skipped.
  */
 export function targetFiles(root: string): { files: string[]; missing: string[] } {
   const files: string[] = [];
@@ -1730,6 +1881,10 @@ export function targetFiles(root: string): { files: string[]; missing: string[] 
   }
   const content = join(root, APP_CONTENT_DIR);
   if (!(existsSync(content) && statSync(content).isDirectory())) missing.push(`${APP_CONTENT_DIR}/`);
+  const video = join(root, VIDEO_DIR);
+  if (existsSync(video) && statSync(video).isDirectory()) {
+    for (const p of walkFiles(video)) if (VIDEO_EXT.has(extname(p).toLowerCase())) files.push(relative(root, p).split("\\").join("/"));
+  }
   return { files, missing };
 }
 
@@ -1740,9 +1895,10 @@ export function lintFiles(root: string, files: string[], opts: { r12Open?: boole
     const text = readFileSync(resolve(root, rel), "utf8");
     const norm = rel.split("\\").join("/");
     const kind = kindOf(norm);
-    const inApp = norm.startsWith(`${APP_DIR}/`);
-    // J13 also covers the text of app/ pages: HTML, SVG and the Markdown prose under app/src/content/ (not code).
-    const checkNumbers = NUMBER_SCOPE.has(norm) || (inApp && kind !== "code");
+    const shown = norm.startsWith(`${APP_DIR}/`) || norm.startsWith(`${VIDEO_DIR}/`);
+    // J13 also covers the text of app/ pages (HTML, SVG and the Markdown prose under app/src/content/) and of the
+    // video's own files (its script and any HTML or SVG it shows), not code.
+    const checkNumbers = NUMBER_SCOPE.has(norm) || (shown && kind !== "code");
     let numbersBeforeLine: number | undefined;
     if (norm === "README.md") {
       const idx = text.split(/\r?\n/).findIndex((l) => l.trim() === TOP_END);

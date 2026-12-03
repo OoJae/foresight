@@ -9,7 +9,7 @@ idle cash than the team's bot, which is not a win by our pre-declared rule (S0.1
 > **On chain today (On-chain test, S0.2):** our test contract, inside its own `react()`, pokes the team's unmodified
 > scheduler, whose callback reaches the team's allocator. Loop 1:
 > [ping, Base Sepolia](https://sepolia.basescan.org/tx/0xec16008f9ad0655fdcb57b55fe7f6fd5281c8f65e9c0b328ef32500efb20f754) → [poke and the scheduler's request, Lasna](https://lasna.reactscan.net/tx/0xc6bf1ec28b500895470afd05b019f84ca1241b38b4f7bc2f2f373917633c6476) → [the allocator's callback, Base Sepolia](https://sepolia.basescan.org/tx/0xd6a1f9a6c2555097779a87b05c4848e166f8fb02b7b5bcb045de3e8d20443d7c) → [the scheduler's ack, Lasna](https://lasna.reactscan.net/tx/0x647f959a174a713696fb82afbeeaf7a664f1ad9106dfe5ed4d766d282d13d053).
-> The team allocator answered `NoOp` or `Cooldown`, so no funds moved; 7 of 7 poked loops passed (pass mark: 10 of 10).
+The team allocator answered `NoOp` or `Cooldown`, so no funds moved; 10 of 10 poked loops passed (pass mark: 10 of 10).
 
 **Status at `9246f12` (2026-12-03).** The v1.2 contracts and their Foundry suites are in this repo and pass, the full
 loop on v1.2 and the closed-gate tests among them ([Build, test, check](#build-test-check) has the counts). The
@@ -69,13 +69,13 @@ seen).
 |---|---|---|---|
 | Live | The mainnet instance: a forward record nobody can tune on | Not deployed yet | — |
 | On-chain replay | The Mini: KelpDAO, 2026-04-18 17:35–20:16 UTC, vault A (the team's bot) against vault B (Foresight) | Base Sepolia side deployed; run pending | [`reports/deployments/mini-base.json`](reports/deployments/mini-base.json), [Addresses](#addresses) |
-| On-chain test | S0.2: a reactive contract, inside its own `react()`, pokes the team's unmodified scheduler (RR); the RR's callback reaches the team's allocator on Base Sepolia | Of 8 pings, 7 of 7 poked loops closed with a passing status and 1 ping was skipped by our test poker's own min-gap gate (SpikePoker; pass mark: 10 of 10); the allocator answered "nothing to do" or "cooling down" (`NoOp`, `Cooldown`), so no funds moved (S0.2) | [`reports/s02-loops.json`](reports/s02-loops.json), `npx tsx ops/loops.ts`; loop 1 below |
+| On-chain test | S0.2: a reactive contract, inside its own `react()`, pokes the team's unmodified scheduler (RR); the RR's callback reaches the team's allocator on Base Sepolia | Of 11 pings, 10 of 10 poked loops closed with a passing status and 1 ping was skipped by our test poker's own min-gap gate (SpikePoker; pass mark: 10 of 10); the allocator answered "nothing to do" or "cooling down" (`NoOp`, `Cooldown`), so no funds moved (S0.2) | [`reports/s02-loops.json`](reports/s02-loops.json), `npx tsx ops/loops.ts`; loop 1 below |
 | Foundry | The full loop: forecast → store → ack → poke of the team's scheduler → team allocator → `RebalanceProcessed` | Passes on v1.2 at `9246f12`: the full loop (`test/e2e/FullLoop.t.sol`) and the closed-gate tests (`test/reactive/ClosedGatePoke.t.sol`: no poke at the send, at the ack or on a resend once the gate is closed), in the default suite; counts under [Build, test, check](#build-test-check) | `make demo-loop`, `forge test --match-path 'test/e2e/*'` |
 | Foundry | Per run, the vault is at least as liquid as the team's bot would have left it from the same state | A fuzz property through the team's real `_shape` and `execute`, within the test's rounding allowance (`ROUNDING = 12` wei); it runs at the repo's default fuzz depth in `make test`, and no deeper run is recorded | [`docs/vault.md`](docs/vault.md) §2.3, `test/vault/ForesightDominance.t.sol` |
 | Foundry | The team's contracts run unmodified | Bytecode equals the pinned submodule's own build (immutables masked); on-chain diff pending | `test/integration/TeamBytecode.t.sol` |
 | Twin | The research results below | Done; every number carries its study | [S0.1c](docs/research/S0.1c-ensemble-report.md), [S0.1d](docs/research/S0.1d-floor-report.md), [S0.1e](docs/research/S0.1e-v12-tooling.md) |
 
-S0.2 loop 1 (all seven are printed by `npx tsx ops/loops.ts` and recorded in
+S0.2 loop 1 (all ten are printed by `npx tsx ops/loops.ts` and recorded in
 [`reports/s02-loops.json`](reports/s02-loops.json)):
 - Base Sepolia, ping:
   [`0xec16008f9ad0655fdcb57b55fe7f6fd5281c8f65e9c0b328ef32500efb20f754`](https://sepolia.basescan.org/tx/0xec16008f9ad0655fdcb57b55fe7f6fd5281c8f65e9c0b328ef32500efb20f754)
@@ -106,11 +106,11 @@ The details behind "In one minute". The first two are facts about the code; ever
   - A static withdrawable floor that can also pull liquidity back from other markets had the least stuck time: 47
     against the team bot's 331 stuck-minutes at 1× (paired difference −284, 95% CI −560 to −53) and 625 against 1,000
     at 5× withdrawals (−375, CI −724 to −64; less than the bot in 9 of the 10 episodes that differed, exact sign test
-    p = 0.021), holding 1.0 and 0.8 pp more idle (S0.1c). In the lab it is arm C2, our own `ForesightStrategy` in its
-    static mode, with no forecast. Stuck time sits in only 2–22 of 398 tapes (at 1×: 2 for the floor, 7 for the bot),
-    so these intervals are wide, and at 1× an exact sign test over the episodes that differed is not significant (6 of
-    7, p = 0.125; S0.1e §10). Our pre-declared rule allows 0.5 pp of extra idle, so by that rule the floor is not a win
-    over the bot.
+    p = 0.021; S0.1c). In the lab it is arm C2, our own `ForesightStrategy` in its static mode, with no forecast and no
+    AI; at 1.0 and 0.8 pp more idle (1× and 5×) it is not a win by our pre-declared rule, which allows 0.5 pp of extra
+    idle. Stuck time sits in only 2–22 of 398 tapes (at 1×: 2 for the floor, 7 for the bot), so these intervals are
+    wide, and at 1× an exact sign test over the episodes that differed is not significant (6 of 7, p = 0.125;
+    S0.1e §10).
   - Sizing that floor by our forecast, by the tuned rule's forecast or by current utilization showed no benefit over a
     static floor of the same idle (S0.1d).
 - **The AI** (the v1.2 design; its numbers are Twin, S0.1c). Five learners train or adapt inside `react()`: three
@@ -212,7 +212,7 @@ or at revocation. Details: [`docs/architecture.md`](docs/architecture.md) §6 an
 
 **Safety rail** (Foundry, spec D37's sabotage test). If the network breaks, the coverage gate is what stops the vault
 acting on it: in a Foundry test with a broken network the gate left CALIBRATED for CLOSED after 30 ticks, and the
-network's Hedge weight fell below 5% only after 162–189 ticks, depending on the market
+echo-state network's Hedge weight fell below 5% only after 162–189 ticks, depending on the market
 ([`reports/sabotage.json`](reports/sabotage.json); a synthetic fixture, not a tape; D37 sets no pass threshold).
 
 ## How it fits together (design; the status table above says what is deployed)

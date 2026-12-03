@@ -391,9 +391,14 @@ Replay at 1× with `DRIVER` exported as the TapeDriver's address (`jq -r .driver
 --open --close --rebase-after 60 --account deployer`, and after any interruption run the same command again: it
 continues from the chain's `nextSeq`/`nextTickNo`. `--account deployer` signs with the foundry keystore
 (`~/.foundry/keystores/deployer`; the password is asked on the terminal, hidden, and the key is decrypted in the
-process and never written or logged); the driver refuses `TAPE_DRIVER_PK` in the environment and any key on the
-command line. `--from` sends through an anvil node's unlocked account instead. The Mini's commands, with the probe's
-schedule and seal, are in [`docs/operations.md`](operations.md) section 0.4, O4.
+process and never written or logged). The driver's argument rules (`tape/driver.ts` `parseArgs`): keys come in only
+through `--account`, which takes a bare keystore name (`cast wallet list`), never a path or a key, and needs a terminal
+for the hidden prompt; `TAPE_DRIVER_PK` in the environment and every raw-key flag (`--private-key`, `--pk`, `--key`,
+`--mnemonic`, their plural, `=` and glued forms, in any letter case) are refused; `--driver` and `--from` take only a
+0x address, `--rpc` and `--tape` refuse a value holding whitespace or 64 or more hex digits, and an argument that is
+not a flag is refused. Any key-like value is refused unshown: no error prints a value, only the flag's name or the
+argument's position. `--from` sends through an anvil node's unlocked account instead. The Mini's commands, with the
+probe's schedule and seal, are in [`docs/operations.md`](operations.md) section 0.4, O4.
 
 Deployment wiring for one stack, in order:
 

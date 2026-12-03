@@ -50,7 +50,7 @@ frozen, build plan §3) comes before O3. O4 and O5 are independent of each other
 
 | Chain | Need | Breakdown |
 |---|---|---|
-| Lasna (lREACT) | **≥ 45** | Mini ≈ 38.1–38.6 (34 sent by `PHASE=lasna`: FR-LAB 30, RR-A 2, RR-B 2; plus the gas of lasna, o3 and wire-lasna, ≈ 40.8M gas at 100–112 gwei); O1 remainder < 1; O2 1.5 sent, ≈ 0.9 spent; buffer |
+| Lasna (lREACT) | **≥ 45** | Mini ≈ 38.1–38.6 (34 sent by `PHASE=lasna`: FR-LAB 30, RR-A 2, RR-B 2; plus the gas of lasna, o3 and wire-lasna, ≈ 40.8M gas at 100–112 gwei); O1 remainder < 1; O2 1.5 sent, ≈ 0.9 spent; buffer; plus about 1 per RR for each day RR-A and RR-B stay wired beyond about a day before the replay (below) |
 | Base Sepolia (ETH) | **≥ 0.15** after the Mini base deployment | Mini run ≈ 0.05 (budget 0.1); wire-base 0.55M gas ≈ 0.000003; O1 < 0.01; buffer. Mini base already spent ≈ 0.025 |
 | Reactive mainnet (REACT) | **119 × days live + 10** | FR-MAIN ≈ 119 REACT/day (spec v1.2 §9.3); `PHASE=reactive` refuses less (0.4, O5) |
 | Base mainnet (ETH) | **≥ 0.02** | store-main deposit 0.01 + deploy gas |
@@ -63,6 +63,22 @@ FR-MAIN's days live are set by the judging window, which the user has not confir
 | 3 | ≈ 370 | about one day of judging |
 | 7 | ≈ 845 | PREREG C1's MAIN-FORWARD look (7 × 24 h after `lockConfig`); with fewer days MAIN-FORWARD is "not reached" |
 | 14 | ≈ 1,680 | a two-week judging window |
+
+**RR-A and RR-B burn while they wait.** From the moment it is wired, an idle team RR burns about 1.0 lREACT a day
+(spec v1.2 §9.4 O4, P5's measured gas in `test/e2e/RRGas.t.sol`: about 80 Cron1000 reactions a day at ≈ 0.0117 each,
+plus ≈ 0.0155 for each of its 5 heartbeat runs a day). Its Cron1000 reactions start earlier, at `PHASE=lasna`, because
+the team's RR subscribes to its cron in its constructor, so from deployment to wiring it already burns about 0.9 a day.
+The 2 lREACT each that `PHASE=lasna` sends (`deploy/mini.json`) therefore last about 2 days: run `PHASE=lasna` through
+`PHASE=wire-lasna` at most about a day before the replay, or top RR-A and RR-B up (1 lREACT each per extra day). An RR
+that runs dry can be blacklisted by the network until its `coverDebt` is paid (section 6). The top-up, with `RR_A` and
+`RR_B` read from the Lasna deployment file (RR-A is the file's `rrAC`):
+
+```bash
+RR_A=$(jq -r .rrAC reports/deployments/mini-lasna.json)
+RR_B=$(jq -r .rrB reports/deployments/mini-lasna.json)
+cast send 0x8888888888888888888888888888888888888888 'depositTo(address)' $RR_A --value 1ether --rpc-url $LASNA_RPC --account deployer
+cast send 0x8888888888888888888888888888888888888888 'depositTo(address)' $RR_B --value 1ether --rpc-url $LASNA_RPC --account deployer
+```
 
 Keys stay in the keystore, never on the command line. Faucets give about 0.1 Sepolia ETH a day; the REACT price and
 how to acquire it are unverified. If lREACT is short, O4 waits; if REACT is short, O5 waits; neither replaces the
@@ -87,7 +103,7 @@ the estimates' rounding; the quoted 119 and 51 stay until FR-MAIN's burn is meas
 | O1 S0.2 nested poke (10 pings) | 0.52 lREACT net after teardown (fork rehearsal); < 0.01 Base Sepolia ETH |
 | O2 TickContinue spike | 1.5 lREACT sent; ≈ 0.9 spent; `stop` returns the rest less 0.05 |
 | O3 PreRegistry commits on Lasna | 1.23M gas (the PreRegistry itself is deployed by the Mini's `PHASE=lasna`) |
-| O4 Mini (121 ticks; FR-LAB, RR-A, RR-B) | lasna 29.76M gas plus 34 lREACT of funding; wire-lasna 9.78M gas; ≈ 38.1–38.6 lREACT with O3; wire-base 0.55M gas on Base Sepolia; the run ≈ 0.05 Base Sepolia ETH (budget 0.1). The funding covers FR-LAB ≈ 12 (ticks) + 5–10 (events) + ≈ 1 (acks, pokes) and the RRs ≈ 1–2 with `watchMarkets: []` |
+| O4 Mini (121 ticks; FR-LAB, RR-A, RR-B) | lasna 29.76M gas plus 34 lREACT of funding; wire-lasna 9.78M gas; ≈ 38.1–38.6 lREACT with O3; wire-base 0.55M gas on Base Sepolia; the run ≈ 0.05 Base Sepolia ETH (budget 0.1). The funding covers FR-LAB ≈ 12 (ticks) + 5–10 (events) + ≈ 1 (acks, pokes) and the RRs with `watchMarkets: []` (no Morpho reactions). The RRs, measured (P5, `test/e2e/RRGas.t.sol`, spec v1.2 §9.4 O4): over the window each sees about 9 Cron1000 reactions, ≈ 0.105 lREACT; each depositor withdrawal that triggers a run adds ≈ 0.027 (the flow and its ack) and each run of vault B that FR-LAB pokes ≈ 0.012 (RR-B's ack); from wiring, about 1.0 lREACT a day each, so RR-A and RR-B are wired at most about a day before the replay or topped up (section 0.2) |
 | `make demo` | 0 (Foundry) |
 | O5 FR-MAIN | base 1.35M gas plus the 0.01 ETH deposit; reactive 30.3M gas ≈ 3.03 REACT plus the funding (≈ 119 REACT/day; 7 days ≈ 840); source 0.14M gas; init 1.07M gas ≈ 0.11 REACT |
 | O6 official lab (after the submission) | ≈ 190 lREACT; ≈ 4B gas on Base Sepolia |
@@ -160,8 +176,50 @@ PHASE=stop forge script script/00_SpikeTickContinue.s.sol --tc SpikeTickContinue
 tracks each loop read-only. It reads the logs in spans each RPC accepts, oldest first (Lasna refuses more than 30,000
 blocks per `eth_getLogs`, Base Sepolia's public node more than 50,000; `--lasna-range` and `--base-range` set smaller
 spans, and a span a node still refuses is halved). Pass: 10 of 10 `RebalanceProcessed` with the spike RR's request
-ids. Fail: the keeper flag for B in the Mini (`setKeeper(store, true)`, `F_KEEPER`), which FR sets on material
-publishes only, so a closed gate makes no keeper run (spec v1.2 §4.1, phase F).
+ids.
+
+**O1's fail path: the keeper fallback for vault B in the Mini** (spec v1.2 §4.1, §7.9). The store then runs allocator B
+itself, inside the callback that writes a publish carrying `FLAG_KEEPER`, and FR-LAB sets `FLAG_KEEPER` (with the 3.0M
+keeper gas limit) on material publishes only, so no publish sent while the gate is closed makes the store poke
+(phase F, `b74985d`; judged at the send, so a material publish whose callback lands after the gate closed still pokes
+once). It takes all three calls; any one alone does nothing:
+
+1. allocator B's owner (the curator; in the Mini, `deployer`): `allocB.setKeeper(store, true)`;
+2. the store's owner: `store.setKeeperTarget(FR-LAB, allocB, vaultB)`;
+3. FR-LAB's owner: `setFlags(21)`, that is `F_SPLIT | F_KEEPER | F_FREEZE_BIAS` (1 + 4 + 16, the bits of
+   `src/reactive/lib/FRStorage.sol`).
+
+`setFlags` replaces every settable bit, and after `initState` FR-LAB holds `F_SPLIT | F_FREEZE_BIAS` (17), the head
+bias frozen by its state: `setFlags(5)` would unfreeze that bias, and `setFlags(4)` would also drop split mode (and
+reset the slots). Read the bits back: the last `FlagsSet` carries 21, and `exportState().freezeBias` (the ninth value
+`cast` prints below) is `true`. Set the flag before `lockConfig`: `setFlags` still works after the lock, but there it is
+a public `FlagsSet` event after `lockConfig`, reported with the run (PREREG D-8). `PHASE=wire-lasna` sends `initState`
+and `lockConfig` in one run, so on the fail path O4's Lasna wiring runs from a copy of the profile with `.fr.lock`
+false, and the flag and the lock follow by hand. With the lock off, `wire-lasna` does not check the PreRegistry, so
+`PHASE=check` (the real profile) must first print that it holds PREREG, CONFIG × 2 and FR-LAB's STATE. In O4, after
+`PHASE=wire-base` and in place of its `PHASE=wire-lasna` line:
+
+```bash
+ALLOC_B=$(jq -r .allocB reports/deployments/mini-base.json)
+VAULT_B=$(jq -r '.vaults[2]' reports/deployments/mini-base.json)
+STORE=$(jq -r .store reports/deployments/mini-base.json)
+FR_LAB=$(jq -r .frLab reports/deployments/mini-lasna.json)
+cast send $ALLOC_B 'setKeeper(address,bool)' $STORE true --rpc-url $BASE_SEPOLIA_RPC --account deployer
+cast send $STORE 'setKeeperTarget(address,address,address)' $FR_LAB $ALLOC_B $VAULT_B --rpc-url $BASE_SEPOLIA_RPC --account deployer
+mkdir -p reports/tmp
+jq '.fr.lock = false' deploy/mini.json > reports/tmp/mini-keeper.json
+PHASE=check forge script script/Mini.s.sol:MiniWire --rpc-url $LASNA_RPC
+DEPLOY_CFG=reports/tmp/mini-keeper.json PHASE=wire-lasna forge script script/Mini.s.sol:MiniWire --rpc-url $LASNA_RPC --account deployer --broadcast --slow
+cast send $FR_LAB 'setFlags(uint8)' 21 --rpc-url $LASNA_RPC --account deployer
+cast logs --rpc-url $LASNA_RPC --address $FR_LAB 'FlagsSet(uint8)'
+cast call $FR_LAB 'exportState()(uint256[6],uint256[6],uint256[2],uint128[4],uint128[4],int32[7][4],uint256[4],uint32,bool,bool,(uint256,uint256,uint256[9]))' --rpc-url $LASNA_RPC
+cast send $FR_LAB 'lockConfig()' --rpc-url $LASNA_RPC --account deployer
+cast call $FR_LAB 'configLocked()(bool)' --rpc-url $LASNA_RPC
+```
+
+The last `FlagsSet` must show `0x…15` (21), the ninth value of `exportState` `true` and `configLocked` `true`; the rest
+of O4 (the address commitments and the bytecode checks) runs as written. The keeper publishes' callbacks are paid by
+the store on Base Sepolia at up to 3.0M gas each, so keep its proxy balance funded (section 4).
 
 **Before O3 and O4 (after F1; the user runs these).** `make warmstart` (done: `reports/warmstart/`) writes FR-LAB's,
 FR-BASE's and FR-E's InitState files. `make mini-state` replays KelpDAO ticks 0–249 in Foundry
@@ -221,7 +279,10 @@ and `PHASE=wire-lasna`; `PHASE=check` prints what the registry still lacks (befo
 exists yet). In order: the check (no broadcast: files, hashes, funding), the Lasna contracts (PreRegistry, RR-A, RR-B,
 FR-LAB), O3's commits (a dry run that prints the table, then the broadcast), the check again (it must report nothing
 missing), the Base wiring, the Lasna wiring (FR-LAB's finish and lock), the address commitments, and the bytecode
-checks against both chains:
+checks against both chains. RR-A and RR-B burn about 1.0 lREACT a day each from wiring (spec v1.2 §9.4 O4; their
+cron reactions start at `PHASE=lasna`), and the 2 each last about 2 days: run this block at most about a day before
+the replay, or top them up (section 0.2). If O1 failed, the keeper fallback replaces the `PHASE=wire-lasna` line
+(O1's fail path, above):
 
 ```bash
 PHASE=check forge script script/Mini.s.sol:MiniWire --rpc-url $LASNA_RPC
@@ -240,9 +301,14 @@ Then, as the lab operator on Base Sepolia, once `make mini` has prepared the win
 `probe.schedule(times, assets)` from the window's `chunks/probe.hex` and `probe.seal()`, a read-only check that the
 sealed schedule hash is the file's (the two hashes printed must be equal), then the window's tape through
 `tape/driver.ts` at 1× over KelpDAO ticks 250–370 (17:35–20:16 UTC, ≈ 2 h 41 min). The driver signs with the same
-keystore account (`--account deployer` asks for its password on the terminal, hidden; it refuses a key in the
-environment or on the command line). After any interruption, rerun the last line: it resumes from the chain's
-`nextSeq` and `nextTickNo`:
+keystore account: `--account deployer` asks for its password on the terminal, hidden, and needs a terminal for it (no
+pipe, file or variable). Its argument rules (`tape/driver.ts` `parseArgs`): a key comes in only through `--account`,
+which takes a bare keystore name from `~/.foundry/keystores` (`cast wallet list`), never a path or a key; it refuses
+`TAPE_DRIVER_PK` in the environment and every raw-key flag (`--private-key`, `--pk`, `--key`, `--mnemonic`, their
+plural, `=` and glued forms, in any letter case); `--driver` and `--from` take only a 0x address, `--rpc` and `--tape`
+refuse a value holding whitespace or 64 or more hex digits, and an argument that is not a flag is refused. Any
+key-like value is refused unshown: no error prints a value, only the flag's name or the argument's position. After
+any interruption, rerun the last line: it resumes from the chain's `nextSeq` and `nextTickNo`:
 
 ```bash
 PROBE=$(jq -r .probe reports/deployments/mini-base.json)
@@ -654,9 +720,13 @@ ALLOCATOR=$ALLOC_B PREVIOUS_SENDER=$PREV PHASE=restore forge script script/00_Sp
 ```
 
 Pass: 10 acks whose request ids are the spike RR's (`lastRequestId` base = its deployment block << 24). The
-allocator accepts only its reactive sender as rvmId, so each accepted run proves rvmId = RR. Otherwise: the keeper
-flag (`allocator.setKeeper(store, true)`, `store.setKeeperTarget`, FR `F_KEEPER`); FR then sets `FLAG_KEEPER` on
-material publishes only, so the store never runs the allocator while the gate is closed.
+allocator accepts only its reactive sender as rvmId, so each accepted run proves rvmId = RR. Otherwise, the keeper
+fallback, all three calls: the curator's `allocB.setKeeper(store, true)`, the store owner's
+`store.setKeeperTarget(FR-LAB, allocB, vaultB)` and FR-LAB's `setFlags(21)` = `F_SPLIT | F_KEEPER | F_FREEZE_BIAS`
+(`setFlags(5)` would unfreeze the head bias, `setFlags(4)` would also drop split mode), before FR-LAB's `lockConfig`
+(after it, a public `FlagsSet` event, reported, PREREG D-8). FR then sets `FLAG_KEEPER` on material publishes only, so
+the store never runs the allocator for a publish sent while the gate is closed. The commands, and how to read the bits
+back from `FlagsSet` and `exportState().freezeBias`, are in section 0.4 (O1's fail path).
 
 **O2, TickContinue with a data word** (`script/00_SpikeTickContinue.s.sol`, v1.2 build plan section 4). Lasna only;
 needs no other deployment. A probe on Cron100 emits, per tick, two self-subscribed

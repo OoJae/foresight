@@ -198,9 +198,11 @@ except that its materiality is decided again at the resend: a publish resent aft
 A wind-down is resent as a wind-down with the last q90s for the rest of their TTL (`P_WIND_SENT`). With the keeper
 fallback on (`F_KEEPER`), the store runs the allocator itself when it writes a publish that carries `FLAG_KEEPER`, and
 FR sets that flag (with the 3.0M keeper gas limit) only on a material publish, so a closed gate makes no keeper run
-either (phase F; `test/reactive/ClosedGatePoke.t.sol`). The consecutive-timeout count saturates at 255 (the backoff
-is capped at 2^3 ticks), so an outage of any length never stops the ticks; an ack of the epoch in flight resets it,
-and the owner's `resetPublish()` clears it and the backoff at once.
+either: no publish sent while CLOSED makes the store poke (phase F, `b74985d`; `test/reactive/ClosedGatePoke.t.sol`).
+The keeper channel is judged at the send only: a material publish sent with the gate open whose callback executes
+after the gate closed still pokes once, where the RR channel re-checks at the ack. The consecutive-timeout count
+saturates at 255 (the backoff is capped at 2^3 ticks), so an outage of any length never stops the ticks; an ack of the
+epoch in flight resets it, and the owner's `resetPublish()` clears it and the backoff at once.
 
 **Tier (per data kind).** CLOSED → CALIBRATED needs integrity (no strike hold, < 10% dropped labels), evidence
 (8 complete blocks of 64 labels, n/H ≥ 100, reference loss ≥ floor), ratio ≤ 1.05 and coverage in [0.86, 0.94];
@@ -335,7 +337,8 @@ after deployment.
   `reactiveSender`; sharing them would let one arm's scheduler run another's vault.
 - D3. **Ack-gated synchronous poke that reads RR's state.** Gating on the Stored ack removes the race between forecast
   and run; reading `vaultInfo` keeps RR's backoff and `RetriesExhausted` intact. The keeper flag is the fallback if
-  S0.2 fails; it rides on material publishes only, so a closed gate never runs the allocator through it either.
+  S0.2 fails; it rides on material publishes only, so no publish sent while the gate is closed runs the allocator
+  through it (judged at the send: a gate-open publish whose callback lands after the close still runs it once).
 - D4. **Trim-only by default.** B is TRIM-only until EARNED; the research shows EARNED is not reachable as specified,
   so B never pre-positions in Phase 1–3 (section 11).
 - D5. **Never revert after authentication** (FR `react`, store `setForecast`, strategy). A revert is

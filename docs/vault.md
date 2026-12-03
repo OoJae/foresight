@@ -105,6 +105,18 @@ reverts the publish. Its outcome is reported in
 `KeeperPoked(source, allocator, vault, success, status)`. The run carries request id 0, which the team's RR ignores.
 Use a 3.0M callback gas limit for keeper publishes.
 
+The store itself does not read the gate: it pokes on `FLAG_KEEPER` alone. FR sets `FLAG_KEEPER` (and the 3.0M limit)
+only on a material publish (spec v1.2 §4.1, phase F, `b74985d`), so the store never runs the allocator for a publish
+sent while CLOSED: a CLOSED status, a downgrade's wind-down and a material publish resent after the gate closed carry
+neither. The keeper channel is judged at the send, so a material publish whose callback lands after the gate closed
+still pokes once (the store runs inside that callback; the RR channel, judged again at the ack, would not). On FR's
+side the fallback needs `setFlags` with `F_KEEPER` and every bit already set (the Mini's FR-LAB: `setFlags(21)` =
+`F_SPLIT | F_KEEPER | F_FREEZE_BIAS`, spec v1.2 §7.9; the commands are in
+[`docs/operations.md`](operations.md) section 0.4, O1's fail path). Tests: `test/vault/ForecastStore.t.sol`'s
+`test_keeper_*` (with `test_keeper_closedGatePublishesAsFrSendsThem_neverPoke`), `test/reactive/ClosedGatePoke.t.sol`'s
+keeper tests and `test/e2e/UnhappyPaths.t.sol`'s
+`test_keeperFallback_windDownAfterAnIntegrityStrike_storeNeverPokes` (FR-LAB → store → allocator B).
+
 The trust argument (spec 5.6): only the callback proxy carrying an allowed `rvmId` can reach the poke, so it has the
 same exposure as the reactive path (one deterministic run per cooldown), not the EOA keeper's atomic-sandwich risk
 (team architecture.md 6.1).
@@ -306,8 +318,9 @@ a whole Base Sepolia transaction).
    - **A:** keeps Equalize.
 5. The reactive side publishes `setForecast(address(0), ++epoch, ttl, flags, ids, q90, weightsHash)` with a 600k
    callback gas limit (3.0M with `FLAG_KEEPER`).
-6. Keeper fallback only: `allocator.setKeeper(store, true)` (allocator owner) and
-   `store.setKeeperTarget(FR, allocator, vault)` (store owner).
+6. Keeper fallback only: `allocator.setKeeper(store, true)` (allocator owner),
+   `store.setKeeperTarget(FR, allocator, vault)` (store owner) and, on the reactive side, FR's `setFlags` with
+   `F_KEEPER` added to the bits already set (the Mini's FR-LAB: `setFlags(21)`, before its `lockConfig`; §1.5).
 
 ## 7. Limits
 

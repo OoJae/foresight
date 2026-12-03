@@ -274,7 +274,10 @@ itself, in the callback that writes a publish carrying `FLAG_KEEPER`, so the sen
 therefore sets `FLAG_KEEPER` and the 3.0M keeper gas limit only on a material publish: a CLOSED status, a downgrade's
 windDown, a material publish resent after the gate closed and a heartbeat carry neither, while a gate-open material
 publish, EARNED → CALIBRATED's windDown and TRIGGER's material publish carry both. A closed gate makes no keeper run,
-as it makes no RR poke (`test/reactive/ClosedGatePoke.t.sol`).
+as it makes no RR poke (`test/reactive/ClosedGatePoke.t.sol`): no publish sent while CLOSED carries `FLAG_KEEPER`. The
+keeper channel is judged at the send only, since the store pokes when the callback executes on Base: a material
+publish sent with the gate open whose callback executes after the gate closed still pokes once, where the RR channel
+re-checks at the ack.
 
 **Acks.**
 - The epoch in flight clears it, and `timeouts` returns to 0.
@@ -471,7 +474,7 @@ reductions came from:
 | `setTierParams(tp)`, `setModelParams(mp)` | a new H or leak shift resets the slots. Revert `ConfigIsLocked` after `lockConfig` |
 | `lockConfig()` | one-way: `setTierParams`, `setModelParams` and `initState` revert from now on; emits `ConfigLocked(tierParamsHash, modelParamsHash, weightsHash)` |
 | `resetPublish()` | gives up the publish in flight (as a timeout, not counted), clears `timeouts` and the backoff; the next tick resends |
-| `setFlags(SPLIT\|SYNTH_INDEX\|KEEPER\|FREEZE_BIAS)` | SPLIT (un)subscribes TickContinue and resets |
+| `setFlags(SPLIT\|SYNTH_INDEX\|KEEPER\|FREEZE_BIAS)` | replaces every settable bit (SPLIT 1, SYNTH_INDEX 2, KEEPER 4, FREEZE_BIAS 16), so turning KEEPER on repeats the bits already set: the Mini's FR-LAB holds SPLIT and FREEZE_BIAS (17) after `initState`, and its keeper fallback is `setFlags(21)` (5 would unfreeze the head bias). Allowed after `lockConfig`, where it is a public `FlagsSet`, reported (spec v1.2 §7.9). SPLIT (un)subscribes TickContinue and resets |
 | `setKind(kind, reset)` | switches the scoreboard |
 | `setRR(rr, chain, vault, allocator)`, `acceptRrOwnership()` | wire the owned team RR |
 | `rrCall(data, value)` | curator-equivalent pass-through to the owned RR |
@@ -502,7 +505,7 @@ FOUNDRY_PROFILE=reactive forge test
 | Tick | init; commits; maturity at H; peak labels; test-then-train bit-exact with ReferenceBrain; FROZEN at maturity; gap; reset; drift; split ≡ one hop; lost hop B; BASELINE |
 | Score | exact losses; ACI and clamps; ln1p against a 60-digit reference; e-lanes (fuzz); tiers and hysteresis; SKILL; loss floor |
 | Publish | payload decoded from the system contract's CallbackRequest; 30-tick status; acks; timeout, resend, stall and 2^k backoff; BASELINE flags; keeper; hop C; tier publish and windDown |
-| Poke | against a real team ReallocationReactive owned by FR: poke on a material Stored or Clamped ack, never on Stale or Malformed; never with the gate closed: a downgrade's windDown, an ack that arrives after the gate closed, a material publish resent after it closed (`ClosedGatePoke.t.sol`; EARNED → CALIBRATED and TRIGGER still poke); skips for in flight, min gap, failures, retries exhausted, paused, not owner, not set; a hostile RR; `rrCall`; RebalanceProcessed |
+| Poke | against a real team ReallocationReactive owned by FR: poke on a material Stored or Clamped ack, never on Stale or Malformed; never with the gate closed: a downgrade's windDown, an ack that arrives after the gate closed, a material publish resent after it closed (`ClosedGatePoke.t.sol`; EARNED → CALIBRATED and TRIGGER still poke); the keeper channel with `F_KEEPER` on (`ClosedGatePoke.t.sol`'s `test_keeper_*`: no `FLAG_KEEPER` on a CLOSED status, a downgrade's windDown or a material publish resent after the gate closed; `FLAG_KEEPER` and the 3.0M limit on a gate-open material publish, EARNED → CALIBRATED's windDown and TRIGGER's material publish; none on a heartbeat), and end to end FR-LAB → store → allocator B (`test/e2e/UnhappyPaths.t.sol`'s `test_keeperFallback_windDownAfterAnIntegrityStrike_storeNeverPokes`: the opening tier change pokes once, the windDown after an integrity strike does not); skips for in flight, min gap, failures, retries exhausted, paused, not owner, not set; a hostile RR; `rrCall`; RebalanceProcessed; the gas of the team RR's own reactions in a Mini run and of the `poke` FR-LAB calls inside its ack (`test/e2e/RRGas.t.sol`, default profile; spec v1.2 §9.4 O4) |
 | Fuzz | react never reverts and no handler fails (one hop and split); epochs grow; \|w\| ≤ 8 under η = 1 and extreme flows |
 | Gas, Sizes, Pack, Admin | section 10; EIP-170; storage codecs; owner-only, validation, initState, freezeTwin, kinds, pause/resume, views |
 

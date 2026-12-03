@@ -9,6 +9,7 @@ import { O4_USAGE } from "../tape/driver.ts";
 import {
   APP_CONTENT_DIR,
   claimsAfterNo,
+  claimsAfterNoToRule,
   exemptAt,
   isKnownNumber,
   type KnownNumber,
@@ -1764,5 +1765,297 @@ describe("phase F docs (red-team Pass 6 and the phase E docs verifier)", () => {
     expect(wf).not.toMatch(/secrets\.|PRIVATE_KEY|--account/);
     expect(flat("app/README.md")).toContain("Source: **GitHub Actions**");
     expect(flat("README.md")).toContain("`.github/workflows/pages.yml` publishes it to GitHub Pages");
+  });
+});
+
+describe("claims lint: the phase F docs verifier's holes (phase G)", () => {
+  it("item 1: edges past, outclasses, overtakes, the rule trails the ensemble, a loss that came in below the rule's", () => {
+    for (const s of [
+      "The ensemble edges past the tuned rule.",
+      "The ensemble outclasses the tuned rule.",
+      "The ensemble overtakes the tuned rule.",
+      "The network overtook the tuned rule on KelpDAO.",
+      "The tuned rule trails the ensemble.",
+      "The tuned rule lags behind the network.",
+      "The tuned rule falls behind the ensemble after a day.",
+      "Its loss came in below the tuned rule's.",
+      "The ensemble's loss came in below the tuned rule's.",
+      "Its L90 landed below that of the tuned rule.",
+    ]) {
+      expect(rulesOf(s), s).toEqual(["must-not-1"]);
+    }
+    for (const ok of [
+      "The ensemble does not overtake the tuned rule.",
+      "The ensemble trails the tuned rule on the holdout.",
+      "The tuned rule's loss came in below the ensemble's.",
+      "The ensemble's loss came in above the tuned rule's.",
+      "Its loss never came in below the tuned rule's.",
+      "Utilization edges past 99% within minutes.",
+      "Hop A overtakes hop C in gas.",
+    ]) {
+      expect(rulesOf(ok), ok).toEqual([]);
+    }
+  });
+
+  it("'fails to' and 'failed to' negate, so under a denying lead-in they affirm; 'did not fail to' affirms", () => {
+    for (const s of [
+      "Nobody can say the ensemble fails to beat the tuned rule.",
+      "It would be wrong to say the network failed to outperform the tuned rule.",
+      "It is not true that the ensemble fails to beat the tuned rule.",
+      "The ensemble did not fail to beat the tuned rule.",
+      "The ensemble didn't fail to beat the tuned rule.",
+      "The ensemble never fails to beat the tuned rule.",
+    ]) {
+      expect(rulesOf(s), s).toEqual(["must-not-1"]);
+    }
+    for (const ok of [
+      "The ensemble fails to beat the tuned rule.",
+      "The network failed to outperform the tuned rule on every set.",
+      "Its failure to beat the tuned rule is the result we publish.",
+      "Foresight fails to protect depositors better than a static floor.",
+    ]) {
+      expect(rulesOf(ok), ok).toEqual([]);
+    }
+  });
+
+  it("reads the clause after 'No' for a claim word whenever the question names the rule, with or without a stem", () => {
+    for (const s of [
+      "Does the ensemble lose to the tuned rule? No: it crushes it.",
+      "Is the network worse than a well-tuned conformal rule? No. It beats it easily.",
+      "| Does the ensemble lose to the tuned rule? | No, it comes out ahead |",
+      "Does the ensemble lose to the tuned rule?\n\nNo: it wins on every set.",
+    ]) {
+      expect(rulesOf(s), s).toEqual(["must-not-1"]);
+    }
+    for (const ok of [
+      "Does the ensemble lose to the tuned rule? No: it ties it, and every CI includes 1.",
+      "Does the ensemble lose to the tuned rule? No: the rule wins on the holdout and ties elsewhere.",
+      "Does the ensemble lose to the tuned rule? No: at best it ties.",
+      "Does the ensemble lose to the tuned rule? No",
+      "Does the ensemble lose to the floor? No: it crushes it.",
+      "Is the tuned rule hard to tune? No: it is not better tuned than ours.",
+    ]) {
+      expect(rulesOf(ok), ok).toEqual([]);
+    }
+    // Prose only: in code a "?" is an operator.
+    expect(lintText('const s = rule ? "No: it crushes it" : x;\n', "app/x.ts")).toEqual([]);
+    // One finding where a stem in the question already reports the same answer.
+    expect(rulesOf("Does the ensemble beat the tuned rule? No: it crushes it.")).toEqual(["must-not-1"]);
+    const t = "Before. Does the ensemble lose to the tuned rule? No: it crushes it. After.";
+    expect(claimsAfterNoToRule(t)).toEqual([
+      { question: t.indexOf("Does"), answer: t.indexOf("No:"), end: t.indexOf(". After") },
+    ]);
+  });
+
+  it("item 3: shelters, the participle passive, liquid, out faster, wait less and stuck time that falls, with a forecaster as agent", () => {
+    for (const s of [
+      "Foresight shelters depositors.",
+      "The forecast sheltered lenders during the crunch.",
+      "Depositors are sheltered by the ensemble.",
+      "Protected by Foresight, depositors exit sooner.",
+      "Shielded by the forecast, depositors keep their exits.",
+      "Depositors, protected by Foresight, exit sooner.",
+      "Depositors, safeguarded by the network, wait less.",
+      "Foresight keeps depositors liquid.",
+      "The ensemble keeps depositors more liquid in a crunch.",
+      "Foresight gets depositors out faster.",
+      "The trigger lets depositors exit sooner.",
+      "Depositors wait less thanks to the forecast.",
+      "With Foresight, depositors exit sooner.",
+      "With Foresight, depositors get their money back sooner.",
+      "Thanks to the network, stuck time falls.",
+      "Stuck time fell thanks to the ensemble.",
+      "Stuck time is reduced by the forecast.",
+      "It keeps depositors liquid.",
+    ]) {
+      expect(rulesOf(s), s).toEqual(["must-not-3"]);
+    }
+    for (const ok of [
+      "Not protected by the forecast, depositors rely on the floor.",
+      "Depositors, protected by the floor and not by the forecast, exit through idle cash.",
+      "The floor shelters depositors; the forecast does not.",
+      "With no forecast, stuck time fell to 47 minutes at 1x.",
+      "Stuck time fell with the floor, not with the forecast.",
+      "Depositors wait less with a static floor.",
+      "The forecast did not get depositors out faster.",
+      "In our simulation the trigger did not let depositors exit sooner.",
+      "No forecast keeps depositors liquid.",
+      "Depositors can only exit through idle cash and one liquidity market.",
+    ]) {
+      expect(rulesOf(ok), ok).toEqual([]);
+    }
+  });
+
+  it("the header's lead-in example is the stem form, which passes, while the exact phrase fails there", () => {
+    const src = readFileSync(join(ROOT, "ops/claims_lint.ts"), "utf8");
+    const header = src.slice(0, src.indexOf("\nimport ")).replace(/\n\/\/ */g, " ");
+    const m = /Under a lead-in a stem with no negation of its own passes \("([^"]+)"/.exec(header);
+    expect(m, "the header's example").not.toBeNull();
+    expect(m![1]).toBe("never say that the network beat the tuned rule");
+    expect(rulesOf(`We ${m![1]}.`)).toEqual([]);
+    expect(rulesOf("We never say that the network beats the tuned rule.")).toEqual(["must-not-1"]);
+  });
+
+  it("lints video/** (P8's script and captions) by default, numbers in its Markdown, phrases in its captions", () => {
+    const root = tempRepo({
+      "README.md": `# T\n\n${TOP_END}\n`,
+      "video/script.md": "The gate was open 41.5% of the time.\n\nThe ensemble outperforms the tuned rule.\n",
+      "video/captions.srt": "1\n00:00:01,000 --> 00:00:04,000\nThe network beats the tuned rule.\n",
+      "video/composition/index.html": "<p>Foresight shelters depositors.</p>\n",
+      "video/node_modules/x/readme.md": "The ensemble outperforms the tuned rule.\n",
+      "video/render.mp4": "not text",
+      [NUMBERS_FILE]: JSON.stringify({ numbers: [] }),
+    });
+    const res = lintRepo(root);
+    expect(res.linted).toEqual(expect.arrayContaining(["video/script.md", "video/captions.srt", "video/composition/index.html"]));
+    expect(res.linted.filter((f) => f.includes("node_modules") || f.endsWith(".mp4"))).toEqual([]);
+    expect(res.findings.map((f) => [f.file, f.rule, f.match])).toEqual([
+      ["video/captions.srt", "must-not-1", "beats the tuned rule"],
+      ["video/composition/index.html", "must-not-3", "shelters depositors"],
+      ["video/script.md", "number", "41.5%"],
+      ["video/script.md", "must-not-1", "outperforms"],
+    ]);
+    const bare = lintRepo(tempRepo({ "README.md": `# T\n\n${TOP_END}\n` }));
+    expect(bare.findings).toEqual([]);
+    expect(bare.missing.some((m) => m.startsWith("video"))).toBe(false);
+  });
+
+  it("reads an HTML page's style and script as code for item 14's rounded ratios (a composition's CSS line height)", () => {
+    const page = [
+      "<style>",
+      "  .rule { font: 800 34px/1.25 var(--font-text); }",
+      "</style>",
+      "<script>const ratio = 1.25; // the rule's line height</script>",
+      "<p>The ratio to the tuned rule was 1.25.</p>",
+    ].join("\n");
+    expect(lintText(page, "video/c.html").map((f) => [f.line, f.rule, f.match])).toEqual([[5, "must-not-14", "1.25"]]);
+    expect(lintText("<style>.r { x: 1.25 }</style><p>The ensemble outperforms the tuned rule.</p>\n", "video/c.html").map((f) => f.rule)).toEqual([
+      "must-not-1",
+    ]);
+  });
+});
+
+describe("phase G docs (the phase F docs verifier)", () => {
+  const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
+  const flat = (p: string) => read(p).replace(/\s+/g, " ");
+
+  it("operations.md gives O1's fail path, all three calls and setFlags(21), in both places, with the bits read back", () => {
+    const bits = read("src/reactive/lib/FRStorage.sol");
+    const bit = (n: string) => 1 << Number(new RegExp(`${n} = 1 << (\\d+);`).exec(bits)![1]);
+    expect(bit("F_SPLIT") | bit("F_KEEPER") | bit("F_FREEZE_BIAS")).toBe(21);
+    expect(bit("F_SPLIT") | bit("F_KEEPER")).toBe(5);
+    const ops = flat("docs/operations.md");
+    const s04 = ops.slice(ops.indexOf("**O1's fail path"), ops.indexOf("**Before O3 and O4"));
+    const s8 = ops.slice(ops.indexOf("## 8. Spikes"), ops.indexOf("**O2, TickContinue with a data word** ("));
+    for (const [where, t] of [
+      ["§0.4", s04],
+      ["§8", s8],
+    ] as const) {
+      expect(t.length, where).toBeGreaterThan(200);
+      expect(t, where).toMatch(/allocB\.setKeeper\(store, true\)/);
+      expect(t, where).toMatch(/store\.setKeeperTarget\(FR-LAB, allocB, vaultB\)/);
+      expect(t, where).toContain("setFlags(21)");
+      expect(t, where).toContain("F_SPLIT | F_KEEPER | F_FREEZE_BIAS");
+      expect(t, where).toMatch(/setFlags\(5\)` would unfreeze/);
+      expect(t, where).toMatch(/setFlags\(4\)` would also drop split mode/);
+      expect(t, where).toContain("exportState().freezeBias");
+      expect(t, where).toContain("FlagsSet");
+      expect(t, where).toContain("PREREG D-8");
+      expect(t, where).toMatch(/before (FR-LAB's )?`lockConfig`/);
+    }
+    const block = s04.slice(s04.indexOf("```bash"), s04.indexOf("```", s04.indexOf("```bash") + 7));
+    expect(block).toContain("cast send $ALLOC_B 'setKeeper(address,bool)' $STORE true --rpc-url $BASE_SEPOLIA_RPC --account deployer");
+    expect(block).toContain(
+      "cast send $STORE 'setKeeperTarget(address,address,address)' $FR_LAB $ALLOC_B $VAULT_B --rpc-url $BASE_SEPOLIA_RPC --account deployer",
+    );
+    const flags = block.indexOf("cast send $FR_LAB 'setFlags(uint8)' 21 --rpc-url $LASNA_RPC --account deployer");
+    const lock = block.indexOf("cast send $FR_LAB 'lockConfig()' --rpc-url $LASNA_RPC --account deployer");
+    expect(flags).toBeGreaterThan(0);
+    expect(lock).toBeGreaterThan(flags);
+    expect(block).toContain("DEPLOY_CFG=reports/tmp/mini-keeper.json PHASE=wire-lasna");
+    expect(block).toContain("jq '.fr.lock = false' deploy/mini.json > reports/tmp/mini-keeper.json");
+    expect(block.indexOf("PHASE=check")).toBeLessThan(block.indexOf("PHASE=wire-lasna"));
+    // The ninth value `cast` prints of exportState is freezeBias: the InitState's fields in order.
+    const iface = read("src/reactive/IForesightReactive.sol");
+    const st = iface.slice(iface.indexOf("struct InitState {"), iface.indexOf("}", iface.indexOf("struct InitState {")));
+    const fields = [...st.matchAll(/^\s+[\w[\]]+(?: [\w[\]]+)* (\w+);/gm)].map((m) => m[1]);
+    expect(fields.indexOf("freezeBias")).toBe(8);
+    expect(block).toMatch(/'exportState\(\)\(uint256\[6\],uint256\[6\],uint256\[2\],uint128\[4\],uint128\[4\],int32\[7\]\[4\],uint256\[4\],uint32,bool,bool,\(uint256,uint256,uint256\[9\]\)\)'/);
+  });
+
+  it("operations.md: RR-A and RR-B burn about 1.0 lREACT a day from wiring, in O4 and in the funding (spec §9.4 O4)", () => {
+    const ops = flat("docs/operations.md");
+    const s02 = ops.slice(ops.indexOf("### 0.2 Readiness"), ops.indexOf("### 0.3 Budgets"));
+    const s03 = ops.slice(ops.indexOf("### 0.3 Budgets"), ops.indexOf("### 0.4 Steps"));
+    const o4 = ops.slice(ops.indexOf("**O4, the Mini"), ops.indexOf("**O5, FR-MAIN"));
+    for (const [where, t] of [
+      ["§0.2", s02],
+      ["§0.3", s03],
+      ["O4", o4],
+    ] as const) {
+      expect(t, where).toMatch(/about 1\.0 lREACT a day/);
+      expect(t, where).toMatch(/at most about a day before the replay/);
+    }
+    expect(s02).toContain("test/e2e/RRGas.t.sol");
+    expect(s03).toContain("test/e2e/RRGas.t.sol");
+    expect(s02).toMatch(/cast send 0x8888888888888888888888888888888888888888 'depositTo\(address\)' \$RR_B --value 1ether --rpc-url \$LASNA_RPC --account deployer/);
+    const spec = read("docs/spec-v1.2.md").replace(/\s+/g, " ");
+    for (const fee of ["0.105 lREACT", "≈ 0.027", "≈ 0.012", "about 1.0 lREACT a day"]) {
+      expect(spec, fee).toContain(fee);
+      expect(s03, fee).toContain(fee.replace(" lREACT a day", ""));
+    }
+  });
+
+  it("operations.md and lab.md give the driver's argument rules", () => {
+    for (const f of ["docs/operations.md", "docs/lab.md"]) {
+      const t = flat(f);
+      expect(t, f).toContain("argument rules (`tape/driver.ts` `parseArgs`)");
+      expect(t, f).toMatch(/only through `--account`/);
+      expect(t, f).toContain("`TAPE_DRIVER_PK`");
+      expect(t, f).toContain("`--private-key`, `--pk`, `--key`, `--mnemonic`");
+      expect(t, f).toContain("Any key-like value is refused unshown");
+    }
+    const driver = read("tape/driver.ts");
+    for (const s of ["TAPE_DRIVER_PK", "RAW_KEY_FLAG", "the value is not shown", "looksSecret"]) expect(driver, s).toContain(s);
+  });
+
+  it("README: the floor bullet names arm C2 with no forecast and no AI and 'not a win' in one pair of sentences", () => {
+    const readme = flat("README.md");
+    const at = readme.indexOf("In the lab it is arm C2, our own `ForesightStrategy` in its static mode, with no forecast and no AI;");
+    expect(at).toBeGreaterThan(0);
+    const pair = readme.slice(at, readme.indexOf(". ", readme.indexOf(". ", at) + 2) + 1);
+    expect(pair).toContain("at 1.0 and 0.8 pp more idle (1× and 5×) it is not a win by our pre-declared rule");
+    const nums = JSON.parse(read(NUMBERS_FILE)) as { numbers: { id: string; text: string }[] };
+    const idle = (id: string) => nums.numbers.find((n) => n.id === id)?.text;
+    expect(idle("vault.c2_minus_a.x1.idle_pp")).toBe("1.0");
+    expect(idle("vault.c2_minus_a.x5.idle_pp")).toBe("0.8");
+    expect(readme).toContain("echo-state network's Hedge weight fell below 5% only after 162–189 ticks");
+    expect(read("test/reactive/Sabotage.t.sol")).toMatch(/ESN's Hedge weight/);
+  });
+
+  it("video.md speaks the pitch's 2:05 line and notes the change", () => {
+    const line = "Our own strategy contract, in its static mode with no forecast and no AI, had the least stuck time";
+    expect(flat("docs/design/v1.2-pitch.md")).toContain(line);
+    const video = read("docs/video.md");
+    const row = video.split("\n").find((l) => l.startsWith("| 2:05–2:25 |"))!;
+    expect(row).toContain(line);
+    expect(row).toContain("by our own pre-declared rule that is not a win");
+    expect(flat("docs/video.md")).toContain("2:05–2:25 (phase G): the voice now names whose arm it is");
+  });
+
+  it("vault.md §1.5 and reactive.md's tests give the keeper channel, judged at the send", () => {
+    const vault = flat("docs/vault.md");
+    const s15 = vault.slice(vault.indexOf("### 1.5"), vault.indexOf("## 2."));
+    expect(s15).toContain(
+      "FR sets `FLAG_KEEPER` (and the 3.0M limit) only on a material publish (spec v1.2 §4.1, phase F, `b74985d`), so the store never runs the allocator for a publish sent while CLOSED",
+    );
+    expect(s15).toContain("The keeper channel is judged at the send, so a material publish whose callback lands after the gate closed still pokes once");
+    const poke = read("docs/reactive.md").split("\n").find((l) => l.startsWith("| Poke |"))!;
+    for (const s of ["`test_keeper_*`", "test_keeperFallback_windDownAfterAnIntegrityStrike_storeNeverPokes", "`test/e2e/RRGas.t.sol`"]) {
+      expect(poke, s).toContain(s);
+    }
+    expect(read("test/e2e/UnhappyPaths.t.sol")).toContain("function test_keeperFallback_windDownAfterAnIntegrityStrike_storeNeverPokes()");
+    expect(read("test/reactive/ClosedGatePoke.t.sol")).toMatch(/function test_keeper_\w+\(\)/);
+    expect(existsSync(join(ROOT, "test/e2e/RRGas.t.sol"))).toBe(true);
   });
 });
