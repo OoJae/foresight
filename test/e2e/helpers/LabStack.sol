@@ -324,8 +324,6 @@ abstract contract LabStack is ReactiveTest, LabFixture {
         tp = ForesightDefaults.tiers();
         tp.minLabelsPerH = 1;
         tp.lossMinQ24 = 0;
-        tp.ratioOpenQ24 = type(uint32).max;
-        tp.ratioCloseQ24 = type(uint32).max;
         tp.covCloseLoQ24 = 0;
         tp.covOpenLoQ24 = 0;
         tp.covOpenHiQ24 = uint32(FR.Q24);

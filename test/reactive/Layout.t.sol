@@ -6,15 +6,15 @@ import { Vm } from "forge-std/Vm.sol";
 
 import { IForesightReactive as I } from "../../src/reactive/IForesightReactive.sol";
 import { ForesightTypes as T } from "../../src/interfaces/IForecastStore.sol";
-import {
-    FR, FRStorage, Layout, Market, ThetaV12, ScoreBoard, Scored
-} from "../../src/reactive/lib/FRStorage.sol";
+import { FR, FRStorage, Layout, Market, Theta, Board, ScoreBoard } from "../../src/reactive/lib/FRStorage.sol";
 import { ForesightScore } from "../../src/reactive/lib/ForesightScore.sol";
+import { ForesightDefaults } from "../../src/reactive/ForesightDefaults.sol";
 import { Pack } from "../../src/reactive/lib/Pack.sol";
 import { Q } from "../../src/reactive/lib/Q.sol";
 import { FRTestBase } from "./helpers/FRTestBase.sol";
 
-/// @dev Emits the overloaded v1.2 events, whose `.selector` Solidity cannot name, so that their topics can be read.
+/// @dev Emits the v1.2 TickContinue and StateInitialized (v1.1's two-argument overloads were deleted at the flip), so
+/// that their topics and data can be read from logs.
 contract V12Emitter is I {
     function emitOverloads() external {
         emit TickContinue(1, 2, 3);
@@ -22,18 +22,17 @@ contract V12Emitter is I {
     }
 }
 
-/// @notice Pins the v1.2 storage layout and word formats declared in milestone M0 (docs/spec-v1.2.md 7.1-7.8, 7.10;
-/// build plan P1 `Layout.t.sol`): the Market slot offsets (hx at +10, the ring at +11..+61), the theta word field by
-/// field, the Layout slots of ens, wHash and stateHash, the ring word 2 lanes and FEAT_MASK, the v1.2 topics, and the
-/// library boundary signatures. The twin's state digest depends on these offsets.
+/// @notice Pins the v1.2 storage layout and word formats (docs/spec-v1.2.md 7.1-7.8, 7.10, 7.11; build plan P1
+/// `Layout.t.sol`): the Market slot offsets (hx at +10, the ring at +11..+61), the theta word field by field, the
+/// Layout slots of ens, wHash and stateHash, the ring word 2 lanes and FEAT_MASK, the v1.2 topics, and the library
+/// boundary signatures. The twin's state digest depends on these offsets.
 contract LayoutTest is Test {
     Market internal mk;
     Market[2] internal two;
-    ThetaV12 internal th;
-    I.TierParams internal tp11;
-    uint256 internal afterTp11;
-    I.TierParamsV12 internal tp12;
-    uint256 internal afterTp12;
+    Theta internal th;
+    Board internal bd;
+    I.TierParams internal tp;
+    uint256 internal afterTp;
 
     bytes32 internal constant MAGIC = keccak256("foresight/layout-test");
 
@@ -102,38 +101,33 @@ contract LayoutTest is Test {
         assertEq(_word(base + 366), 1, "configLocked after the four mappings and the filter array");
     }
 
-    /// `Layout.tp` changes type from TierParams to TierParamsV12 when the v1.2 hops land; both are two slots, so `ens`
-    /// and every later offset pinned above stay where they are.
-    function test_tierParams_v11AndV12_bothTwoSlots() public pure {
+    /// `Layout.tp` is the v1.2 TierParams (the flip renamed TierParamsV12); it is two slots, as v1.1's was, so `ens`
+    /// and every later offset pinned above stayed where M0 put them.
+    function test_tierParams_twoSlots() public pure {
         uint256 a;
         uint256 b;
-        uint256 c;
-        uint256 d;
         assembly ("memory-safe") {
-            a := tp11.slot
-            b := afterTp11.slot
-            c := tp12.slot
-            d := afterTp12.slot
+            a := tp.slot
+            b := afterTp.slot
         }
         assertEq(b - a, 2, "TierParams");
-        assertEq(d - c, 2, "TierParamsV12");
     }
 
     /* ------------------------------------------------- theta word ------------------------------------------------- */
 
-    function _theta(uint256 seed) internal pure returns (ThetaV12 memory t) {
+    function _theta(uint256 seed) internal pure returns (Theta memory t) {
         int24[7] memory v;
         for (uint256 k; k < 7; ++k) {
             v[k] = int24(int256(uint256(keccak256(abi.encode(seed, k))) % (1 << 24)) - (1 << 23));
         }
         uint256 r = uint256(keccak256(abi.encode(seed, "counters")));
-        t = ThetaV12(
+        t = Theta(
             v[0], v[1], v[2], v[3], v[4], v[5], v[6], uint24(r), uint24(r >> 24), uint16(r >> 48), uint16(r >> 64)
         );
     }
 
-    function testFuzz_thetaV12_fieldByField(uint256 seed) public {
-        ThetaV12 memory t = _theta(seed);
+    function testFuzz_theta_fieldByField(uint256 seed) public {
+        Theta memory t = _theta(seed);
         th = t;
         uint256 slot;
         assembly ("memory-safe") {
@@ -158,11 +152,11 @@ contract LayoutTest is Test {
 
         // The other way: a raw word reads back field by field.
         vm.store(address(this), bytes32(slot), bytes32(w | (uint256(0xab) << 248)));
-        ThetaV12 memory back = th;
+        Theta memory back = th;
         assertEq(keccak256(abi.encode(back)), keccak256(abi.encode(t)), "spare bits are not a field");
     }
 
-    function test_thetaV12_rangeCoversTheClamp() public pure {
+    function test_theta_rangeCoversTheClamp() public pure {
         // [-0.2, 0.3] in Q24 fits int24 (spec-v1.2 7.3: the range +-0.5 covers the clamp).
         assertGe(FR.THETA_LO_Q24, int256(type(int24).min));
         assertLe(FR.THETA_HI_Q24, int256(type(int24).max));
@@ -215,9 +209,10 @@ contract LayoutTest is Test {
     }
 
     function test_v12Topics() public {
-        assertEq(FR.TICK_CONTINUE, uint256(keccak256("TickContinue(uint64,uint8)")), "v1.1");
         assertEq(FR.TICK_CONTINUE_V12, uint256(keccak256("TickContinue(uint64,uint8,uint256)")), "v1.2");
-        assertEq(Scored.selector, keccak256("Scored(uint64,uint8,uint8,uint64,uint256,bool)"));
+        assertEq(I.TickContinue.selector, bytes32(FR.TICK_CONTINUE_V12), "the only TickContinue left");
+        assertEq(I.Scored.selector, keccak256("Scored(uint64,uint8,uint8,uint64,uint256,bool)"));
+        assertEq(I.StateInitialized.selector, keccak256("StateInitialized(bytes32,bytes32,bytes32)"));
         assertEq(I.Committed.selector, keccak256("Committed(uint64,uint256[])"));
         assertEq(I.EnsembleStep.selector, keccak256("EnsembleStep(uint64,uint256[])"));
         assertEq(I.LearnLost.selector, keccak256("LearnLost(uint64)"));
@@ -237,8 +232,8 @@ contract LayoutTest is Test {
 
     /* ------------------------------------------ InitState v1.2 and views ------------------------------------------ */
 
-    function test_initStateV12_isStaticAndHashable() public pure {
-        I.InitStateV12 memory st;
+    function test_initState_isStaticAndHashable() public pure {
+        I.InitState memory st;
         // 6 + 6 + 2 (w, f, v) + 4 + 4 (tsa, tba) + 28 (theta) + 4 (hedge) + 3 (aave, freezeBias, hasBoard) + 11 (board).
         assertEq(abi.encode(st).length, 68 * 32, "a static tuple: keccak256(abi.encode(st)) is the expected hash");
         st.theta[3][FR.TH_ENS] = -1;
@@ -246,8 +241,49 @@ contract LayoutTest is Test {
         assertEq(abi.encode(st).length, 68 * 32);
     }
 
-    /// The v1.2 library boundary (spec-v1.2 7.10): these assignments compile only while the signatures hold. Nothing
-    /// is called (the M0 bodies revert until P2 lands them).
+    /// `BoardSnapshot.header` is the raw Board word (spec-v1.2 7.7; `exportState` writes it, `initState` installs it):
+    /// nLabels at 0, nDropped 40, blocksDone 64, clampHits 88, tier 112, reason 120, bits 128, strikes 136, holdUntil
+    /// 160, lastGapTick 200, eMinQ10 240 (int16). Solidity's own packing, read back with Pack.boardWord.
+    function testFuzz_boardWord_isTheSnapshotHeader(uint256 seed) public {
+        uint256 r = uint256(keccak256(abi.encode(seed)));
+        Board memory b = Board(
+            uint40(r),
+            uint24(r >> 40),
+            uint24(r >> 64),
+            uint24(r >> 88),
+            uint8(r >> 112),
+            uint8(r >> 120),
+            uint8(r >> 128),
+            uint24(r >> 136),
+            uint40(r >> 160),
+            uint40(r >> 200),
+            int16(uint16(r >> 240))
+        );
+        bd = b;
+        uint256 w = Pack.boardWord(bd);
+        assertEq(w, r, "every field at its documented offset; the word is fully used");
+        assertEq(uint40(w), b.nLabels);
+        assertEq(uint8(w >> 112), b.tier);
+        assertEq(uint40(w >> 160), b.holdUntil);
+        assertEq(int16(uint16(w >> 240)), b.eMinQ10);
+    }
+
+    /// The b-cov normalisation (spec-v1.2 5.2) shared by initState and exportState: the remaining hold capped at
+    /// holdTicks, no gap marker, tier at most CALIBRATED (EARNED -> CALIBRATED with reason OK), eMinQ10 = 0; every
+    /// other field kept. Idempotent.
+    function testFuzz_normaliseBoardWord(uint256 w, uint40 rest, uint16 holdTicks) public pure {
+        uint256 n = Pack.normaliseBoardWord(w, rest, holdTicks);
+        assertEq(n & ((uint256(1) << 112) - 1), w & ((uint256(1) << 112) - 1), "counts kept");
+        assertEq((n >> 128) & ((uint256(1) << 32) - 1), (w >> 128) & ((uint256(1) << 32) - 1), "bits, strikes kept");
+        assertEq((n >> 160) & type(uint40).max, rest > holdTicks ? holdTicks : rest, "remaining hold, capped");
+        assertEq(n >> 200, 0, "no gap marker, eMinQ10 = 0");
+        uint256 tier = (w >> 112) & 0xff;
+        assertEq((n >> 112) & 0xff, tier > FR.TIER_CALIBRATED ? FR.TIER_CALIBRATED : tier, "tier <= CALIBRATED");
+        assertEq((n >> 120) & 0xff, tier > FR.TIER_CALIBRATED ? FR.R_OK : (w >> 120) & 0xff, "reason");
+        assertEq(Pack.normaliseBoardWord(n, (n >> 160) & type(uint40).max, holdTicks), n, "idempotent");
+    }
+
+    /// The v1.2 library boundary (spec-v1.2 7.10): these assignments compile only while the signatures hold.
     function test_libraryBoundary_signaturesFrozen() public pure {
         function(uint256, uint256, int256) internal pure returns (uint256) mix = ForesightScore.mixQ15;
         function() internal pure returns (uint256) init = ForesightScore.hedgeInit;
@@ -261,18 +297,38 @@ contract LayoutTest is Test {
     }
 }
 
-/// @notice The v1.1 code paths leave every v1.2 word untouched in M0 (the stubs are not wired).
-contract LayoutV11UntouchedTest is FRTestBase {
-    function test_v11Run_leavesV12WordsZero() public {
-        _deploy(FR.MODE_MODEL, 12, true);
-        _run(40, 3);
+/// @notice The v1.2 words are live after the flip: `ens` from the constructor, `wHash` = keccak256(abi.encode(W)) from
+/// initialize and every learning hop, every active slot's hx initialised by setSlot and moved by hop B, and
+/// `stateHash` 0 until `initState`, then keccak256(abi.encode(st)).
+contract LayoutV12WordsTest is FRTestBase {
+    function test_v12Words_writtenByConstructorSetSlotAndHops() public {
+        _deploy(FR.MODE_MODEL, 8, true);
         uint256 base = uint256(FRStorage.SLOT);
-        assertEq(uint256(vm.load(address(fr), bytes32(base + 8))), 0, "ens");
-        assertEq(uint256(vm.load(address(fr), bytes32(base + 32))), 0, "wHash");
-        assertEq(uint256(vm.load(address(fr), bytes32(base + 33))), 0, "stateHash");
-        for (uint256 m; m < FR.MAX_SLOTS; ++m) {
-            assertEq(uint256(vm.load(address(fr), bytes32(base + 34 + 62 * m + 10))), 0, "hx");
+        I.EnsParams memory e = ForesightDefaults.ens();
+        uint256 ensWord = uint256(e.gammaCp2Q24) | (uint256(e.gammaCp3Q24) << 32) | (uint256(e.gammaEnsQ24) << 64)
+            | (uint256(e.betaQ24) << 96);
+        assertEq(uint256(vm.load(address(fr), bytes32(base + 8))), ensWord, "ens");
+        assertEq(vm.load(address(fr), bytes32(base + 32)), fr.weightsHash(), "wHash at construction");
+        for (uint256 m; m < 3; ++m) {
+            assertEq(
+                uint256(vm.load(address(fr), bytes32(base + 34 + 62 * m + 10))), ForesightScore.hedgeInit(), "hx init"
+            );
         }
-        assertGt(_core().lastTick, 30, "the run ticked");
+        assertEq(uint256(vm.load(address(fr), bytes32(base + 34 + 62 * 3 + 10))), 0, "inactive slot");
+        _tick();
+        for (uint256 i; i < 20; ++i) {
+            _randomFlows(i, 3);
+            _tickSplit();
+        }
+        assertEq(vm.load(address(fr), bytes32(base + 32)), fr.weightsHash(), "wHash after learning");
+        assertEq(uint256(vm.load(address(fr), bytes32(base + 33))), 0, "stateHash");
+        assertGt(_core().lastTick, 15, "the run ticked");
+        // initState writes stateHash (+33) and wHash (+32); exportState reads back the installed state.
+        I.InitState memory st = fr.exportState();
+        bytes32 h = keccak256(abi.encode(st));
+        fr.initState(h, st);
+        assertEq(vm.load(address(fr), bytes32(base + 33)), h, "stateHash = keccak256(abi.encode(st))");
+        assertEq(vm.load(address(fr), bytes32(base + 32)), keccak256(abi.encode(st.w)), "wHash");
+        assertEq(keccak256(abi.encode(fr.exportState())), h);
     }
 }

@@ -46,13 +46,18 @@ contract RoutingTest is FRTestBase {
         assertTrue(tape && ack && aave);
     }
 
-    function test_subscriptions_splitAddsOwnTickContinue() public {
+    /// spec-v1.2 7.1: split mode subscribes our own v1.2 TickContinue(uint64,uint8,uint256); v1.1's two-argument topic
+    /// is never subscribed.
+    function test_subscriptions_splitAddsOwnTickContinueV12() public {
         fr.setFlags(FR.F_SPLIT);
         I.Filter[] memory f = fr.filters();
         I.Filter memory last = f[f.length - 1];
         assertEq(last.contract_, address(fr));
-        assertEq(last.topic0, FR.TICK_CONTINUE);
+        assertEq(last.topic0, FR.TICK_CONTINUE_V12);
         assertEq(last.chainId, LASNA);
+        for (uint256 i; i < f.length; ++i) {
+            assertTrue(f[i].topic0 != TICK_CONTINUE_V11, "the old topic is not subscribed");
+        }
         fr.setFlags(0);
         assertEq(fr.filters().length, 18);
     }
@@ -120,10 +125,33 @@ contract RoutingTest is FRTestBase {
         assertEq(_core().lastTick, before);
     }
 
+    /// @dev v1.1's `TickContinue(uint64 indexed tick, uint8 indexed hop)`.
+    uint256 internal constant TICK_CONTINUE_V11 = 0x1f3dc3ee190b6dfa98020bc90b5b6606d2e0adbaaf1e803fb2cd79d6a04f7176;
+
     function test_route_tickContinueOnlyInSplitMode() public {
+        _tick();
         uint32 before = _core().lastTick;
-        _deliver(_rec(LASNA, address(fr), FR.TICK_CONTINUE, before, 1, 0, ""));
-        assertEq(_core().lastTick, before, "ignored in one-hop mode");
+        assertEq(_core().pendingB, 0);
+        vm.recordLogs();
+        _deliver(_rec(LASNA, address(fr), FR.TICK_CONTINUE_V12, before, FR.HOP_B, 0, abi.encode(0)));
+        assertEq(vm.getRecordedLogs().length, 0, "ignored in one-hop mode");
+    }
+
+    /// The route checks the topic (v1.2 only) and `contractAddress == this` (spec-v1.2 7.1): v1.1's topic and a
+    /// TickContinue emitted by another contract never run a hop.
+    function test_route_tickContinue_oldTopicAndOtherEmitterIgnored() public {
+        _deploy(FR.MODE_MODEL, 8, true);
+        _tick();
+        _tick(); // hop A of tick 1: hop B due
+        uint64 t = nextTick - 1;
+        assertEq(_core().pendingB, t);
+        vm.recordLogs();
+        _deliver(_rec(LASNA, address(fr), TICK_CONTINUE_V11, t, 1, 0, ""));
+        _deliver(_rec(LASNA, makeAddr("impostor"), FR.TICK_CONTINUE_V12, t, FR.HOP_B, 0, abi.encode(0)));
+        assertEq(vm.getRecordedLogs().length, 0, "nothing ran");
+        assertEq(_core().pendingB, t, "hop B still due");
+        _hopB(t);
+        assertEq(_core().pendingB, 0, "the real one runs");
     }
 
     function test_paused_reactIgnoresEverything() public {

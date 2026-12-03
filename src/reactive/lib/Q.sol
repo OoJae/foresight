@@ -210,25 +210,56 @@ library Q {
     }
 
     /* ---------------------------------------------------------------------------------------------------------- */
-    /*         v1.2 library boundary (spec-v1.2 7.10): signatures frozen in M0; P2 owns the bodies                */
+    /*                      v1.2 library boundary (spec-v1.2 3.4, 7.10): the Hedge kernels                         */
     /* ---------------------------------------------------------------------------------------------------------- */
 
-    /// @notice A v1.2 stub was called before its body landed.
-    error NotImplemented();
+    /// @dev round(ln 2 * 2^24). It is 0.32 Q24 ulp above ln 2 * 2^24, which moves e^{-x} by at most 0.16 Q24 ulp.
+    uint256 internal constant LN2_Q24 = 11_629_080;
+    /// @dev 17 * 2^24: from here on expNegQ24 returns 0 (the true value is below 0.7 Q24 ulp).
+    uint256 internal constant EXP_CUTOFF_Q24 = 285_212_672;
 
-    /// @notice e^{-x} in Q24 for x >= 0 in Q24 (spec-v1.2 3.4): 0 from x >= 17 * 2^24; otherwise k = floor(x / LN2),
-    /// r = (x - k LN2) << 24, Horner n = 10..1 in Q48, then rshift_halfEven(t, 24 + k).
-    /// @dev M0 stub: reverts. Nothing in v1.1 calls it.
-    function expNegQ24(uint256 xQ24) internal pure returns (uint256) {
-        xQ24;
-        revert NotImplemented();
+    /// @notice e^{-x} in Q24 for x >= 0 in Q24 (spec-v1.2 3.4), within 1 Q24 ulp of the true value. Pinned by
+    /// test/reactive/Q.t.sol on test/vectors/q/expneg.json: 10,000 points, bit-exact against this integer algorithm
+    /// and within 1 ulp of a 50-digit reference.
+    /// - x >= 17 * 2^24 returns 0;
+    /// - otherwise k = floor(x / LN2) with LN2 = 11,629,080, and r = (x - k LN2) << 24 (Q48, r < ln 2);
+    /// - Horner from n = 10 down to 1: t <- 2^48 - floor(floor(r t / 2^48) / n), starting from t = 2^48;
+    /// - returns rshift_halfEven(t, 24 + k).
+    /// e(0) = 2^24 exactly, and the result is non-increasing in x. The Taylor truncation is below 2^-31.
+    function expNegQ24(uint256 xQ24) internal pure returns (uint256 r) {
+        assembly ("memory-safe") {
+            if lt(xQ24, 285212672) {
+                let k := div(xQ24, 11629080)
+                let x := shl(24, sub(xQ24, mul(k, 11629080))) // r in Q48, below 0.6932 * 2^48
+                let one := shl(48, 1)
+                let t := sub(one, div(x, 10)) // n = 10 from t = 2^48: floor(r * 2^48 / 2^48) = r
+                t := sub(one, div(shr(48, mul(x, t)), 9))
+                t := sub(one, div(shr(48, mul(x, t)), 8))
+                t := sub(one, div(shr(48, mul(x, t)), 7))
+                t := sub(one, div(shr(48, mul(x, t)), 6))
+                t := sub(one, div(shr(48, mul(x, t)), 5))
+                t := sub(one, div(shr(48, mul(x, t)), 4))
+                t := sub(one, div(shr(48, mul(x, t)), 3))
+                t := sub(one, div(shr(48, mul(x, t)), 2))
+                t := sub(one, shr(48, mul(x, t)))
+                // rshift_halfEven(t, s) with s = 24 + k in [24, 48]
+                let s := add(24, k)
+                r := shr(s, t)
+                let rem := sub(t, shl(s, r))
+                let half := shl(sub(s, 1), 1)
+                if or(gt(rem, half), and(eq(rem, half), and(r, 1))) { r := add(r, 1) }
+            }
+        }
     }
 
-    /// @notice n / d, unsigned, rounded half to even (spec-v1.2 3.4), d > 0.
-    /// @dev M0 stub: reverts. Nothing in v1.1 calls it.
-    function udivHE(uint256 n, uint256 d) internal pure returns (uint256) {
-        n;
-        d;
-        revert NotImplemented();
+    /// @notice n / d, unsigned, rounded half to even (spec-v1.2 3.4). Reverts (Panic 0x12) when d = 0; every caller
+    /// passes d > 0 (the mix's denominator is >= 32,768, the Hedge's is 327,680).
+    function udivHE(uint256 n, uint256 d) internal pure returns (uint256 q) {
+        q = n / d;
+        unchecked {
+            uint256 r = n - q * d;
+            uint256 rest = d - r;
+            if (r > rest || (r == rest && q & 1 == 1)) ++q;
+        }
     }
 }

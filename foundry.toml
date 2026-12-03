@@ -19,6 +19,9 @@ fs_permissions = [
   { access = "read", path = "./tape" },
   { access = "read", path = "./out" },
   { access = "read", path = "./deploy" },
+  # ForesightDefaults' feature constants are checked against these two research files (test/reactive/Admin.t.sol).
+  { access = "read", path = "./research/results/v2/config.json" },
+  { access = "read", path = "./research/ensemble/train_choice.json" },
   { access = "read-write", path = "./reports" },
 ]
 remappings = [

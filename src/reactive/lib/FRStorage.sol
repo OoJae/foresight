@@ -25,11 +25,10 @@ library FR {
     uint256 internal constant FORECAST_ACK = 0x851ff6b28768713261ceeaa4ec99abd41eb1988dba525563e7d70d8530011b07;
     /// @dev Team `RebalanceProcessed(address indexed vault, uint64 indexed requestId, uint8, uint256, bytes)`.
     uint256 internal constant REBALANCE_PROCESSED = 0xee0cdc0224e2552ddce10a6ae9c2ddaeb2f930a1a53410bcc7592be71bd79396;
-    /// @dev Our own `TickContinue(uint64 indexed tick, uint8 indexed hop)` (v1.1; replaced by TICK_CONTINUE_V12 when
-    /// the v1.2 hops land, after which this topic is unsubscribed and ignored).
-    uint256 internal constant TICK_CONTINUE = 0x1f3dc3ee190b6dfa98020bc90b5b6606d2e0adbaaf1e803fb2cd79d6a04f7176;
-    /// @dev v1.2: our own `TickContinue(uint64 indexed tick, uint8 indexed hop, uint256 arg)` (spec-v1.2 7.1; checked
-    /// as keccak256 of the signature in test/reactive/Layout.t.sol). Declared in M0, not yet subscribed or routed.
+    /// @dev Our own `TickContinue(uint64 indexed tick, uint8 indexed hop, uint256 arg)` (spec-v1.2 7.1; checked as
+    /// keccak256 of the signature in test/reactive/Layout.t.sol), the split tick's continuation: subscribed with
+    /// F_SPLIT and routed only when the log's contract is this one. v1.1's two-argument topic (0x1f3dc3ee...7176) is
+    /// never subscribed and is ignored.
     uint256 internal constant TICK_CONTINUE_V12 = 0x2bdc423aeed6d55a8f12a627db5bfa1137312ef81a22ac54c46e9c421d474f78;
 
     /// @dev Cron ticks are emitted on the Reactive chain itself by this address; topic1 is the block number and the data
@@ -47,8 +46,8 @@ library FR {
     /* ---- modes, clocks ---- */
     uint8 internal constant MODE_MODEL = 0;
     uint8 internal constant MODE_BASELINE = 1;
-    /// @dev v1.2 (spec-v1.2 4.1, D14): BASELINE commit (CP1), no gate (the tier stays CLOSED), and a delta >= 2 pp
-    /// pokes regardless of the tier. Declared in M0; `initialize` still accepts MODEL and BASELINE only.
+    /// @dev v1.2 (spec-v1.2 4.1, 6, D14): BASELINE's commit (CP1), scored with its ACI, no gate (no e-process, no
+    /// `evaluate`: the tier stays CLOSED), and a delta >= 2 pp publishes as material (and pokes) regardless of the tier.
     uint8 internal constant MODE_TRIGGER = 2;
     uint8 internal constant CLOCK_NONE = 0;
     uint8 internal constant CLOCK_CRON = 1;
@@ -58,8 +57,8 @@ library FR {
     uint8 internal constant N_KINDS = 4;
 
     /* ---- Core.flags ---- */
-    /// @dev Split tick: hop A (close, step, predict, commit, publish) at the clock; hop B (mature, score, learn, tier)
-    /// on our own TickContinue log, about one block later with a fresh budget.
+    /// @dev Split tick (spec-v1.2 3.7, 7.1): hop A (close, step, predict, commit) at the clock; hop B (mature, score,
+    /// Hedge, tier, publish) and hop C (learn) on our own TickContinue logs, each with a fresh budget.
     uint8 internal constant F_SPLIT = 1 << 0;
     /// @dev Test harness only. reactive-test-lib@omni delivers logIndex = blockHash = txHash = 0 for every log; with
     /// this flag such records get a running per-block index instead of being dropped as duplicates.
@@ -69,33 +68,25 @@ library FR {
     uint8 internal constant F_PAUSED = 1 << 3;
     /// @dev The head and LIN bias lanes are frozen (after warm-up).
     uint8 internal constant F_FREEZE_BIAS = 1 << 4;
-    /// @dev Set by every tick (hop A): the forecasts it committed moved >= 2 pp from the last published ones (only
-    /// evaluated while the gate is open). Hop B's publish decision reads it from the core word.
+    /// @dev The commitments of the latest tick moved >= 2 pp from the last published ones (spec-v1.2 6, 7.1): decided
+    /// after scoring, on ring[T] with the tier after scoring (split: in hop B; one hop: in the tick). Never set while
+    /// CLOSED in MODEL and BASELINE; TRIGGER ignores the tier. The publish decision reads it from the core word.
     uint8 internal constant F_MATERIAL = 1 << 5;
-    /// @dev Split mode: hop A found a publish due (or hop B a tier change); hop B hands it to hop C.
-    /// v1.1 only: bit 6 becomes F_LEARN_DUE in v1.2 (spec-v1.2 7.1); deleted when the v1.2 hops land.
-    uint8 internal constant F_PUB_DUE = 1 << 6;
-    /// @dev Split mode: hop B changed the tier and handed the publish to hop C; cleared by hop C or, if hop C is lost,
-    /// by the next hop A, which then publishes with the tier trigger.
-    /// v1.1 only: bit 7 is reserved (free) in v1.2 (spec-v1.2 7.1); deleted when the v1.2 hops land.
-    uint8 internal constant F_TIER_PENDING = 1 << 7;
-    /// @dev v1.2 (spec-v1.2 7.1): hop B handed tick `pendingB` to hop C (learn). Same bit as v1.1's F_PUB_DUE, which it
-    /// replaces; declared in M0, set by nothing yet.
+    /// @dev Split mode (spec-v1.2 7.1): hop B handed tick `pendingB` to hop C (learn). Bit 7 (v1.1's F_TIER_PENDING) is
+    /// reserved (free).
     uint8 internal constant F_LEARN_DUE = 1 << 6;
-    /// @dev TickContinue hop codes: 1 = hop B; 2 = publish; 3 = publish after a tier change; 4 = after a downgrade.
-    /// v1.2 (spec-v1.2 7.1): HOP_B = 1 and HOP_LEARN = 2; the HOP_PUBLISH* codes are deleted when the v1.2 hops land.
+    /// @dev TickContinue hop codes (spec-v1.2 7.1): hop B (score, Hedge, tier, publish; arg = 0) and hop C (learn; arg
+    /// = yPacked: y_m as uint16 Q15 at bits 16m, valid bit at 240 + m). v1.1's publish codes 2/3/4 are gone.
     uint8 internal constant HOP_B = 1;
-    uint8 internal constant HOP_PUBLISH = 2;
-    uint8 internal constant HOP_PUBLISH_TIER = 3;
-    uint8 internal constant HOP_PUBLISH_WIND = 4;
-    /// @dev v1.2: hop C (learn), delivered as TickContinue(T, HOP_LEARN, yPacked). Declared in M0, emitted by nothing yet.
     uint8 internal constant HOP_LEARN = 2;
 
     /* ---- limits and layout constants ---- */
     uint256 internal constant MAX_SLOTS = 4;
     uint256 internal constant MIN_H = 4;
     uint256 internal constant MAX_H = 16;
-    uint256 internal constant RING = 17; // ring length: H (one hop) or H + 1 (split)
+    /// @dev Ring length H + 1 in both tick modes: hop C (or a one-hop tick's learning step, after the publish) still
+    /// reads the matured commitment of T - H after the ring slot of T is written.
+    uint256 internal constant RING = 17;
     uint256 internal constant BLOCK_LABELS = 64;
     uint256 internal constant WINDOW_BLOCKS = 8;
     uint256 internal constant BLOCK_RING = 9;
@@ -105,20 +96,19 @@ library FR {
     uint32 internal constant PUBLISH_GAS = 600_000;
     uint32 internal constant KEEPER_GAS = 3_000_000;
 
-    /// @dev Ring word 2: f lanes 0..9 (bits 0..159) | tick (160..183) | strata (184..191) | qModel, qCP, qLIN, qFRZ
-    /// as uint16 Q15 (192..255). The brain ignores f lanes 10..15, so the word is passed to it as is.
+    /// @dev Ring word 2 (the commitment, spec-v1.2 7.2; lanes FR.LANE_* below): tick at bits 160..183, strata at
+    /// 184..191. The brain always gets `w2 & FEAT_MASK`.
     uint256 internal constant RING_TICK_SHIFT = 160;
     uint256 internal constant RING_EMPTY = 0xFFFFFF;
     uint256 internal constant RING_Q_SHIFT = 192;
     uint256 internal constant STRATUM_HIGH_U = 1 << 184;
     uint256 internal constant STRATUM_BIG_FLOW = 1 << 185;
-    uint256 internal constant F_LANES_MASK = (uint256(1) << 160) - 1;
     /// @dev Flow.f8 bit 15: the reservoir state is the one committed in ring[lastTick % ringLen] (the tick step wrote
     /// x_T only there); the first event after the tick reads it from the ring and moves it to Market.x.
     uint16 internal constant X_IN_RING = 0x8000;
 
-    /* ---- v1.2 ring word 2, the commitment (spec-v1.2 7.2). Declared in M0; the v1.1 tick still writes the v1.1
-       word above. Lanes are uint16 Q15 forecasts (clamped to [0, 1]) unless stated; tick and strata are unchanged. */
+    /* ---- ring word 2, the commitment (spec-v1.2 7.2). Lanes are uint16 Q15 forecasts (clamped to [0, 1]) unless
+       stated. In BASELINE and TRIGGER only lanes 192 and 208 (and the tick and strata) are written. */
     /// @dev Bits 0..79: f1..f5 (int16 Q12).
     uint256 internal constant LANE_CP2 = 80; // q*_CP2
     uint256 internal constant LANE_CP3 = 96; // q*_CP3
@@ -132,9 +122,9 @@ library FR {
     /// @dev The brain's input: every brain call on a ring word uses `w2 & FEAT_MASK` (f1..f5 and f9 only).
     uint256 internal constant FEAT_MASK = ((uint256(1) << 80) - 1) | (uint256(0xffff) << 128);
 
-    /* ---- v1.2 theta word, per market (spec-v1.2 7.3; struct ThetaV12). Seven int24 Q24 offsets, lane k at bits
-       24k..24k+23, in this order (also the order of InitStateV12.theta[m] and SlotViewV12.thetaQ24); then the counters
-       of the published predictor. */
+    /* ---- theta word, per market (spec-v1.2 7.3; struct Theta). Seven int24 Q24 offsets, lane k at bits
+       24k..24k+23, in this order (also the order of InitState.theta[m] and SlotView.thetaQ24); then the counters of
+       the published predictor. */
     uint256 internal constant TH_ESN = 0;
     uint256 internal constant TH_CP1 = 1;
     uint256 internal constant TH_LIN = 2;
@@ -148,7 +138,7 @@ library FR {
     uint256 internal constant TH_NHI_SHIFT = 216; // nHi (uint16, saturating)
     uint256 internal constant TH_COVHI_SHIFT = 232; // covHi (uint16, saturating); bits 248..255 spare
 
-    /* ---- v1.2 hx word, the per-market Hedge book (spec-v1.2 7.4; Market.hx). Expert i over [CP1, CP2, CP3, ESN, LIN]:
+    /* ---- hx word, the per-market Hedge book (spec-v1.2 7.4; Market.hx). Expert i over [CP1, CP2, CP3, ESN, LIN]:
        log-weight v_i (int32 Q24, max_i v_i = 0) at bits 32i; cached mixing weight m_i (uint16 Q15) at HX_M_SHIFT + 16i;
        bits 240..255 spare. */
     uint256 internal constant HX_CP1 = 0;
@@ -167,7 +157,7 @@ library FR {
     uint8 internal constant R_OK = 0;
     uint8 internal constant R_INTEGRITY = 1;
     uint8 internal constant R_NO_EVIDENCE = 2;
-    uint8 internal constant R_INFERIOR = 3; // v1.2: retired, never emitted (spec-v1.2 4.2); the code stays reserved
+    uint8 internal constant R_INFERIOR = 3; // retired with the ratio test, never set (spec-v1.2 4.2); code reserved
     uint8 internal constant R_MISCALIBRATED = 4;
     uint8 internal constant R_EVIDENCE = 5; // e-process crossed eOpen
     uint8 internal constant R_EVIDENCE_LOST = 6; // e-process fell below eClose
@@ -200,12 +190,9 @@ library FR {
     uint8 internal constant P_INFLIGHT = P_MATERIAL | P_WIND_SENT;
     uint8 internal constant P_TRIGGERS = P_DELTA | P_TIER | P_WIND | P_HEARTBEAT | P_STATUS | P_RESEND;
 
-    /* ---- Board.bits. v1.2 (spec-v1.2 7.6) keeps B_LOSS_OK, B_COV_OPEN and B_COV_STAY; B_SKILL and B_RATIO_* are
-       retired with the v1.1 gate (their numbers stay reserved). ---- */
-    uint8 internal constant B_SKILL = 1 << 0;
-    uint8 internal constant B_LOSS_OK = 1 << 1; // window reference loss >= lossMin
-    uint8 internal constant B_RATIO_OPEN = 1 << 2; // window ratio <= ratioOpen
-    uint8 internal constant B_RATIO_STAY = 1 << 3; // window ratio <= ratioClose
+    /* ---- Board.bits (spec-v1.2 7.6). Bits 0, 2 and 3 (v1.1's SKILL badge and ratio verdicts) are retired and stay
+       reserved. ---- */
+    uint8 internal constant B_LOSS_OK = 1 << 1; // window reference (CP1) loss >= lossMin
     uint8 internal constant B_COV_OPEN = 1 << 4; // window coverage in the open band
     uint8 internal constant B_COV_STAY = 1 << 5; // window coverage in the stay band
 
@@ -229,7 +216,7 @@ library FR {
     uint8 internal constant ROUTE_AAVE = 2;
     uint8 internal constant ROUTE_TICK = 3;
     uint8 internal constant ROUTE_ACK = 4;
-    uint8 internal constant ROUTE_HOP_B = 5;
+    uint8 internal constant ROUTE_HOP = 5; // our own TickContinue: hop B or hop C
     uint8 internal constant ROUTE_REBALANCE = 6;
 
     /* ---- tick outcome bits (ForesightTick -> ForesightReactive) ---- */
@@ -288,26 +275,10 @@ struct Flow {
     uint16 uaLast;
 }
 
-/// @notice Per-market ACI offsets (Q24) and coverage counters of the model's q90 (1 word). v1.1 layout: `Market.th`
-/// keeps it until the v1.2 hops and P2's `_label` land together, when `ThetaV12` replaces it (and takes its name).
+/// @notice The theta word, per market (spec-v1.2 7.3, D27): seven int24 Q24 ACI offsets, each in [-0.2, 0.3], in the
+/// FR.TH_* order, then the coverage counters of the PUBLISHED predictor. The big-flow counters left storage (P2-S
+/// computes them from `Scored`). Bits 248..255 are spare. Layout pinned by test/reactive/Layout.t.sol.
 struct Theta {
-    int32 tM;
-    int32 tC;
-    int32 tL;
-    int32 tF;
-    uint32 n;
-    uint32 cov;
-    uint16 nHi;
-    uint16 covHi;
-    uint16 nFlow;
-    uint16 covFlow;
-}
-
-/// @notice v1.2 theta word (spec-v1.2 7.3, D27): seven int24 Q24 ACI offsets, each in [-0.2, 0.3], in the FR.TH_*
-/// order, then the coverage counters of the PUBLISHED predictor. The big-flow counters leave storage (P2-S computes
-/// them from `Scored`). Bits 248..255 are spare. Declared in M0 (layout pinned by test/reactive/Layout.t.sol); not yet
-/// the type of `Market.th`.
-struct ThetaV12 {
     int24 tEsn;
     int24 tCp1;
     int24 tLin;
@@ -321,11 +292,11 @@ struct ThetaV12 {
     uint16 covHi;
 }
 
-/// @notice One forecast market. `ring[r]` = [x word 0, x word 1, f | tick | strata | q15 x 4].
+/// @notice One forecast market. `ring[r]` = [x word 0, x word 1, the commitment (ring word 2, FR.LANE_*)].
 /// The mirror word holds the totals (uint104 each, saturating), the utilization change our own adapter caused within
 /// the tick (Q15), which is removed from du_ex at the close, and a 32-bit tag of the market id.
-/// v1.2 (spec-v1.2 7.4): `hx` (the Hedge book, FR.HX_*) follows `th`, so a Market is 62 slots: th at +9, hx at +10, the
-/// ring at +11..+61 (pinned by test/reactive/Layout.t.sol). The v1.1 code does not read or write `hx`.
+/// `hx` (the Hedge book, FR.HX_*; spec-v1.2 7.4) follows `th`, so a Market is 62 slots: th at +9, hx at +10, the ring
+/// at +11..+61 (pinned by test/reactive/Layout.t.sol).
 struct Market {
     SlotCfg cfg;
     bytes32 marketId;
@@ -339,7 +310,7 @@ struct Market {
     Flow fl;
     uint256 uHist; // 16 x uint16 Q15: per-tick peak utilization, lane = tick mod 16
     Theta th;
-    uint256 hx; // v1.2 Hedge book (FR.HX_*): written by hop B and initState, read by hop A's mix. Unused in v1.1
+    uint256 hx; // the Hedge book (FR.HX_*): written by hop B, setSlot and initState, read by hop A's mix
     uint256[3][17] ring;
 }
 
@@ -356,7 +327,7 @@ struct Core {
     uint8 leakShift;
     uint8 tier; // the current kind's tier (a copy of its Board.tier, for the publish path)
     uint32 lastTick;
-    uint32 pendingB; // split mode: tick whose hop B is due (0 = none)
+    uint32 pendingB; // split mode: tick whose hop B (!F_LEARN_DUE) or hop C (F_LEARN_DUE) is due (0 = none)
     uint32 lastTickTs;
     uint32 topicTag; // low 32 bits of the clock topic (cron topic0, or the tapeId in TapeTick's topic1)
     uint16 tickSecs; // measured tick length in seconds (wall clock on the Reactive chain)
@@ -422,7 +393,7 @@ struct Pub {
 }
 
 /// @notice Scoreboard header, tier and integrity state (1 word, read and written once per scored tick).
-/// @param bits B_* flags: the SKILL badge and the window verdicts computed when a block of 64 labels completes.
+/// @param bits B_* flags: the window verdicts computed when a block of 64 labels completes.
 /// @param eMinQ10 floor(ln(min_j E_j) * 2^10): the gate's (conservative) view of the e-process.
 struct Board {
     uint40 nLabels;
@@ -439,12 +410,11 @@ struct Board {
 }
 
 /// @notice One scoreboard per data kind (spec 3.1: kinds are never pooled).
-/// @dev `blocks[b % 9]` = 4 x uint56 exact loss sums (model, CP*, LIN, FROZEN; units of 2^-15 / 10, i.e. 10 rho in Q15)
+/// @dev `blocks[b % 9]` = 4 x uint56 exact loss sums [pub, CP1, ESN, FRZ] (units of 2^-15 / 10, i.e. 10 rho in Q15)
 /// | uint8 covered | uint8 n | sentinel bit 255. `window` = the same sums over the last 8 completed blocks | uint16
 /// covered | uint16 n. `lanes[j / 2]` = two e-process lanes {int48 ln E (Q24), uint24 lambda (Q24), uint56 A (Q24)}.
-/// `shadow` = 16 x int16 floor(ln E_j * 2^10), the copy the gate reads.
-/// v1.2 (spec-v1.2 4.2, 7.7): the same words; the four block-sum lanes become [pub, CP1, ESN, FRZ], and
-/// `InitStateV12.board` (b-cov) carries `b`, `window` and `blocks` only (lanes and shadow are never carried).
+/// `shadow` = 16 x int16 floor(ln E_j * 2^10), the copy the gate reads. `InitState.board` (b-cov, spec-v1.2 5.2, 7.7)
+/// carries `b`, `window` and `blocks` only (lanes and shadow are never carried).
 struct ScoreBoard {
     Board b;
     uint256 window;
@@ -456,10 +426,10 @@ struct ScoreBoard {
 /// @notice The whole state of a ForesightReactive instance, at an ERC-7201 namespaced slot so that the contract and its
 /// DELEGATECALL libraries address the same storage.
 /// @custom:storage-location erc7201:foresight.reactive.v1
-/// @dev v1.2 additions (spec-v1.2 3.5, 7.5, 7.7), declared in M0 and not yet read or written by the v1.1 code: `ens`
-/// (EnsParams, packed into bits 0..159 of one word), `wHash` (the cached keccak256(abi.encode(W)), the publish's
-/// modelTag) and `stateHash` (the last `initState` hash). Slots relative to FRStorage.SLOT are pinned by
-/// test/reactive/Layout.t.sol: ens +8, wHash +32, stateHash +33, mk +34 (62 slots each), boards +282 (20 each).
+/// @dev `ens` (EnsParams, packed into bits 0..159 of one word), `wHash` (the cached keccak256(abi.encode(W)), the
+/// publish's modelTag; written by initialize, initState, hop C and freezeTwin) and `stateHash` (the last `initState`
+/// hash) (spec-v1.2 3.5, 7.5, 7.7). Slots relative to FRStorage.SLOT are pinned by test/reactive/Layout.t.sol: ens +8,
+/// wHash +32, stateHash +33, mk +34 (62 slots each), boards +282 (20 each).
 struct Layout {
     address owner;
     address pendingOwner;
@@ -517,11 +487,3 @@ library FRStorage {
         }
     }
 }
-
-/// @notice v1.2 `Scored` (spec-v1.2 7.8), emitted per scored label in hop B by ForesightScore: `committed` is the ring
-/// word 2 of the matured commitment with q*_FRZ in lane 240 (FR.LANE_*), `y` the label (uint64 WAD as in v1.1; the
-/// spec fixes the type only), `covered` = y <= q*_pub. topic0 = keccak256("Scored(uint64,uint8,uint8,uint64,uint256,bool)").
-/// @dev Declared at file level in M0 because v1.1's nine-argument `IForesightReactive.Scored` is still emitted and its
-/// `.selector` is read by test/integration/Reproduce.t.sol (an overload in the interface would make that ambiguous).
-/// When the v1.2 hops and P2's `score` land, this declaration moves into IForesightReactive and v1.1's is deleted.
-event Scored(uint64 indexed tick, uint8 indexed slot, uint8 kind, uint64 y, uint256 committed, bool covered);

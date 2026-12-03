@@ -12,8 +12,12 @@ import { Pack } from "../../src/reactive/lib/Pack.sol";
 import { FRTestBase } from "./helpers/FRTestBase.sol";
 
 /// @notice Regression tests for the December 2026 review (docs/reviews/2026-12-review.md). Each test is named after
-/// the finding it closes: the publish timeout counter, the windDown resend, gap and hold state across tapes, the
-/// FROZEN comparator at freezeTwin, the configuration lock, and the default gate's evidence floor.
+/// the finding it closes: the publish timeout counter (R1), the windDown resend (R4), gap and hold state across tapes
+/// (R9), the FROZEN comparator at freezeTwin (R10) and the configuration lock (R20). R17 (the default gate's evidence
+/// floor, v1.1's tick-412 pin) moved to GateTiming.t.sol (H = 8: ticks 275 and 179). Adapted to v1.2: the TierParams
+/// without the ratio test and the SKILL badge, the seven offsets in FR.TH_* order, the v1.2 InitState, the v1.2
+/// ConfigLocked hashes and the setEnsParams lock, and R1, R4 and R10 also in split mode (the publish in hop B, the
+/// learning in hop C).
 contract ReviewRegressionsTest is FRTestBase {
     bytes32 internal constant CALLBACK_REQUEST = keccak256("CallbackRequest(uint256,address,address,uint8,bytes)");
     bytes32 internal constant REACT_FAILED = keccak256("ReactFailed(uint8,bytes4)");
@@ -86,15 +90,29 @@ contract ReviewRegressionsTest is FRTestBase {
         tp = ForesightDefaults.tiers();
         tp.minLabelsPerH = minLabelsPerH;
         tp.lossMinQ24 = 0;
-        tp.ratioOpenQ24 = type(uint32).max;
-        tp.ratioCloseQ24 = type(uint32).max;
         tp.covOpenLoQ24 = 0;
         tp.covCloseLoQ24 = 0;
         tp.covOpenHiQ24 = uint32(1 << 24);
         tp.covCloseHiQ24 = uint32(1 << 24);
         tp.eOpenQ24 = type(int64).max;
         tp.eCloseQ24 = type(int64).max;
-        tp.eSkillQ24 = type(int64).max;
+    }
+
+    /// A split tick (A, B, C); returns hop B's setForecast request (the publish is made there) and whether any hop's
+    /// routed handler failed.
+    function _splitCall() internal returns (Call memory c, bool failed) {
+        vm.recordLogs();
+        _tick();
+        failed = _count(vm.getRecordedLogs(), address(fr), REACT_FAILED) != 0;
+        uint64 t = nextTick - 1;
+        (, Vm.Log[] memory logs) = _hopBLogs(t);
+        c = _call(logs);
+        failed = failed || _count(logs, address(fr), REACT_FAILED) != 0;
+        if (_learnDue(t)) {
+            vm.recordLogs();
+            _hopC(t);
+            failed = failed || _count(vm.getRecordedLogs(), address(fr), REACT_FAILED) != 0;
+        }
     }
 
     /* ------------------------------------------------------------------------------------------------------------ */
@@ -146,6 +164,34 @@ contract ReviewRegressionsTest is FRTestBase {
         }
         _ack(uint64(_pub().inFlight), FR.ACK_STORED);
         assertEq(_pub().timeouts, 0, "an ack resets it");
+    }
+
+    /// R1 in split mode: the timeouts are counted in hop B (where v1.2 publishes); past 255 no hop fails, hop C keeps
+    /// training and hop B keeps resending.
+    function test_timeoutCounter_saturatesAt255_split() public {
+        _deploy(FR.MODE_MODEL, 4, true);
+        _tick(); // init
+        for (uint256 i; i < 40; ++i) {
+            (, bool failed) = _splitCall();
+            assertFalse(failed);
+        }
+        Pub memory p = _pub();
+        assertGt(p.timeouts, 3);
+        bytes32 slot = _pubSlot();
+        p.timeouts = 250;
+        vm.store(address(fr), slot, bytes32(Pack.packPub(p)));
+        bytes32 w0 = fr.weightsHash();
+        uint256 resends;
+        for (uint256 i; i < 120; ++i) {
+            uint32 before = _core().lastTick;
+            (Call memory c, bool failed) = _splitCall();
+            assertFalse(failed, "no hop fails past 255 timeouts");
+            assertEq(_core().lastTick, before + 1, "every hop A commits");
+            if (c.found) ++resends;
+        }
+        assertEq(_pub().timeouts, 255, "saturated");
+        assertGe(resends, 12, "hop B still resends every 2^3 + 1 ticks");
+        assertTrue(fr.weightsHash() != w0, "hop C still trains");
     }
 
     /// The owner escape hatch: the stalled loop is cleared at once (no backoff, no count) and resends at the next tick
@@ -224,6 +270,43 @@ contract ReviewRegressionsTest is FRTestBase {
         assertEq(_pub().pending & FR.P_INFLIGHT, 0);
     }
 
+    /// R4 in split mode: the downgrade's windDown goes out in hop B; its lost callback is resent by the next hop B,
+    /// again as a windDown with the last q90s and only the rest of their TTL.
+    function test_windDownResend_split() public {
+        _deploy(FR.MODE_MODEL, 4, true);
+        fr.setTierParams(_permissive(0));
+        _tick();
+        Call memory c;
+        uint256 guard;
+        while (fr.tier().tier == FR.TIER_CLOSED && guard++ < 400) {
+            _randomFlows(guard, 2);
+            Pub memory p = _pub();
+            if (p.inFlight != 0) _ack(uint64(p.inFlight), FR.ACK_STORED);
+            (c,) = _splitCall();
+        }
+        assertEq(fr.tier().tier, FR.TIER_CALIBRATED);
+        assertTrue(c.found, "the opening hop B published");
+        uint64[] memory openQ = c.q90;
+        _ack(c.epoch, FR.ACK_STORED);
+
+        ++nextTick;
+        (c,) = _splitCall();
+        assertEq(fr.tier().tier, FR.TIER_CLOSED);
+        assertEq(c.flags & T.FLAG_WIND_DOWN, T.FLAG_WIND_DOWN, "windDown sent in hop B");
+        uint64 windEpoch = c.epoch;
+        uint32 windTtl = c.ttl;
+
+        (c,) = _splitCall(); // lost: the next hop B times it out and resends
+        assertTrue(c.found, "resent");
+        assertEq(c.epoch, windEpoch + 1);
+        assertEq(c.flags & T.FLAG_WIND_DOWN, T.FLAG_WIND_DOWN, "the resend is still a windDown");
+        assertEq(c.flags & T.FLAG_GATE_OPEN, 0, "gate closed");
+        assertLt(c.ttl, windTtl, "only the rest of the TTL");
+        for (uint256 m; m < 3; ++m) {
+            assertEq(c.q90[m], openQ[m], "the last q90 stays in force");
+        }
+    }
+
     /* ------------------------------------------------------------------------------------------------------------ */
     /*                    Finding: gap and strike state carried over from one tape into the next                    */
     /* ------------------------------------------------------------------------------------------------------------ */
@@ -286,16 +369,16 @@ contract ReviewRegressionsTest is FRTestBase {
     /*                       Finding: freezeTwin left theta_F calibrating the persistence init                       */
     /* ------------------------------------------------------------------------------------------------------------ */
 
-    /// FROZEN = the end-of-warm-up model, theta included (research/experiments.py, PREREG): theta_F := theta_M for every
-    /// market. Every commitment made before the freeze is dropped (RESET, not an integrity drop), so no FROZEN label is
-    /// scored with a head trained on outcomes inside its own window.
+    /// FROZEN = the end-of-warm-up model, theta included (research/experiments.py, PREREG): theta_FRZ := theta_ESN for
+    /// every market (spec-v1.2 3.6). Every commitment made before the freeze is dropped (RESET, not an integrity drop),
+    /// so no FROZEN label is scored with a head trained on outcomes inside its own window.
     function test_freezeTwin_setsThetaFToThetaM_andDropsPendingCommitments() public {
         _deploy(FR.MODE_MODEL, 12, false);
         _run(120, 7);
         bool differ;
         for (uint8 m; m < 3; ++m) {
-            int32[4] memory th = fr.slotState(m).thetaQ24;
-            if (th[0] != th[3]) differ = true;
+            int32[7] memory th = fr.slotState(m).thetaQ24;
+            if (th[FR.TH_ESN] != th[FR.TH_FRZ]) differ = true;
         }
         assertTrue(differ, "during warm-up theta_F calibrates the persistence init, not W");
         uint256 dropped = fr.scores().nDropped;
@@ -305,8 +388,8 @@ contract ReviewRegressionsTest is FRTestBase {
         fr.freezeTwin();
         assertEq(_count(vm.getRecordedLogs(), address(fr), DROPPED), 3 * 12, "every unmatured commitment");
         for (uint8 m; m < 3; ++m) {
-            int32[4] memory th = fr.slotState(m).thetaQ24;
-            assertEq(th[3], th[0], "theta_F = theta_M");
+            int32[7] memory th = fr.slotState(m).thetaQ24;
+            assertEq(th[FR.TH_FRZ], th[FR.TH_ESN], "theta_FRZ = theta_ESN");
         }
         assertEq(fr.scores().nDropped, dropped, "RESET drops are not integrity drops");
 
@@ -314,6 +397,40 @@ contract ReviewRegressionsTest is FRTestBase {
         _run(12, 8);
         assertEq(fr.scores().nLabels, labels, "no pre-freeze commitment is scored");
         _run(1, 9);
+        assertEq(fr.scores().nLabels, labels + 3);
+    }
+
+    /// R10 in split mode, with hop C due at the freeze: the commitment hop B already scored is not dropped again (no
+    /// double count), hop C still learns on it, and nothing made before the freeze is scored afterwards.
+    function test_freezeTwin_split_hopCDue() public {
+        _deploy(FR.MODE_MODEL, 8, true);
+        _tick();
+        for (uint256 i; i < 30; ++i) {
+            _randomFlows(i, 3);
+            _tickSplit();
+        }
+        _tick();
+        uint64 t = nextTick - 1;
+        _hopB(t);
+        assertTrue(_learnDue(t), "hop C due");
+        uint256 labels = fr.scores().nLabels;
+        vm.recordLogs();
+        fr.freezeTwin();
+        assertEq(
+            _count(vm.getRecordedLogs(), address(fr), DROPPED), 3 * 8, "the H unmatured commitments, not the scored one"
+        );
+        for (uint8 m; m < 3; ++m) {
+            int32[7] memory th = fr.slotState(m).thetaQ24;
+            assertEq(th[FR.TH_FRZ], th[FR.TH_ESN], "theta_FRZ = theta_ESN");
+        }
+        bytes32 w = fr.weightsHash();
+        _hopC(t);
+        assertTrue(fr.weightsHash() != w, "hop C still learns on the labels hop B scored");
+        for (uint256 i; i < 8; ++i) {
+            _tickSplit();
+        }
+        assertEq(fr.scores().nLabels, labels, "no pre-freeze commitment is scored");
+        _tickSplit();
         assertEq(fr.scores().nLabels, labels + 3);
     }
 
@@ -329,14 +446,23 @@ contract ReviewRegressionsTest is FRTestBase {
         vm.prank(makeAddr("stranger"));
         fr.lockConfig();
 
-        (uint256[6] memory w,,) = fr.weights();
-        vm.expectEmit(false, false, false, false, address(fr));
-        emit I.ConfigLocked(0, 0, keccak256(abi.encode(w)));
+        // v1.2 fields (spec-v1.2 7.8): tier hash, keccak256(abi.encode(modelParams, ensParams)), stateHash (0: no
+        // initState yet).
+        I.ModelParams memory mp = ForesightDefaults.model();
+        mp.H = 12;
+        vm.expectEmit(true, true, true, true, address(fr));
+        emit I.ConfigLocked(
+            keccak256(abi.encode(ForesightDefaults.tiers())),
+            keccak256(abi.encode(mp, ForesightDefaults.ens())),
+            bytes32(0)
+        );
         fr.lockConfig();
         assertTrue(fr.configLocked());
 
         vm.expectRevert(I.ConfigIsLocked.selector);
         fr.setTierParams(_permissive(1));
+        vm.expectRevert(I.ConfigIsLocked.selector);
+        fr.setEnsParams(ForesightDefaults.ens());
         vm.expectRevert(I.ConfigIsLocked.selector);
         fr.setModelParams(ForesightDefaults.model());
         I.InitState memory st;
@@ -350,28 +476,5 @@ contract ReviewRegressionsTest is FRTestBase {
         fr.freezeTwin();
         _run(3, 1);
         assertTrue(fr.configLocked(), "one-way");
-    }
-
-    /* ------------------------------------------------------------------------------------------------------------ */
-    /*            Finding (judge, blocker): the default gate cannot open before ~tick 412 on a fresh board            */
-    /* ------------------------------------------------------------------------------------------------------------ */
-
-    /// Pins the arithmetic the README and PREREG now state: with the default evidence floor (n >= 100 * H labels, H =
-    /// 12) and three markets, the gate cannot open before tick 412 on a fresh scoreboard, however good the model is.
-    /// Every other condition is made permissive here so that only the evidence floor binds. On the KelpDAO tape (tick 0
-    /// = 12:02:22 UTC) tick 412 is 21:11 UTC, after Aave reaches 99% (tick 347) and the markets lock (358, 367).
-    function test_gate_defaultEvidenceFloor_firstOpensAtTick412() public {
-        _deploy(FR.MODE_MODEL, 12, false);
-        I.TierParams memory tp = _permissive(ForesightDefaults.tiers().minLabelsPerH);
-        fr.setTierParams(tp);
-        assertEq(uint256(tp.minLabelsPerH) * 12, 1200, "n / H >= 100");
-        _tick(); // init, tick 0
-        uint256 guard;
-        while (fr.tier().tier == FR.TIER_CLOSED && guard++ < 500) {
-            _tick(); // no flows needed: the floor is about label counts
-        }
-        uint256 openedAt = _core().lastTick;
-        assertEq(openedAt, 412, "first labels mature at tick 13: 3 * (T - 12) >= 1200");
-        assertEq(fr.scores().nLabels, 1200);
     }
 }

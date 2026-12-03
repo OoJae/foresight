@@ -69,16 +69,17 @@ contract PackTest is Test {
 
     function testFuzz_pack_theta(uint256 seed) public {
         Theta memory t = Theta({
-            tM: int32(uint32(_rnd(seed, 0))),
-            tC: int32(uint32(_rnd(seed, 1))),
-            tL: int32(uint32(_rnd(seed, 2))),
-            tF: int32(uint32(_rnd(seed, 3))),
-            n: uint32(_rnd(seed, 4)),
-            cov: uint32(_rnd(seed, 5)),
-            nHi: uint16(_rnd(seed, 6)),
-            covHi: uint16(_rnd(seed, 7)),
-            nFlow: uint16(_rnd(seed, 8)),
-            covFlow: uint16(_rnd(seed, 9))
+            tEsn: int24(uint24(_rnd(seed, 0))),
+            tCp1: int24(uint24(_rnd(seed, 1))),
+            tLin: int24(uint24(_rnd(seed, 2))),
+            tFrz: int24(uint24(_rnd(seed, 3))),
+            tCp2: int24(uint24(_rnd(seed, 4))),
+            tCp3: int24(uint24(_rnd(seed, 5))),
+            tEns: int24(uint24(_rnd(seed, 6))),
+            n: uint24(_rnd(seed, 7)),
+            cov: uint24(_rnd(seed, 8)),
+            nHi: uint16(_rnd(seed, 9)),
+            covHi: uint16(_rnd(seed, 10))
         });
         theta = t;
         assertEq(keccak256(abi.encode(Pack.loadTheta(theta))), keccak256(abi.encode(t)), "load");

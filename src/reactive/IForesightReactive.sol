@@ -5,14 +5,9 @@ pragma solidity ^0.8.29;
 /// @notice Types, events and errors of the Foresight reactive contract (spec section 3.1). ForesightReactive inherits
 /// this interface and its libraries emit these events through it, so they all appear in one ABI and are emitted by the
 /// contract's own address (the libraries run by DELEGATECALL).
-/// @dev Number formats used in events: probabilities, utilizations and forecasts are WAD (1e18 = 100%) unless stated;
-/// `contrib` is Q24 (1.0 = 2^24). See docs/reactive.md for every field.
-///
-/// v1.2 (docs/spec-v1.2.md section 7), milestone M0: the v1.2 types and events are declared here next to v1.1's, which
-/// the deployed code still uses. A v1.2 type whose name v1.1 still holds carries the suffix `V12` (TierParamsV12,
-/// InitStateV12, SlotViewV12, TierViewV12, ScoreViewV12); a v1.2 event whose name v1.1 still emits is an overload
-/// (TickContinue, StateInitialized), except `Scored`, which is declared at file level in lib/FRStorage.sol. When the
-/// v1.2 hops land, the v1.1 declarations are deleted and the suffixes dropped (a rename, no layout or ABI change).
+/// @dev Number formats used in events: probabilities, utilizations and forecasts are WAD (1e18 = 100%) unless stated.
+/// See docs/reactive.md for every field. v1.2 (docs/spec-v1.2.md section 7): the v1.1 declarations are gone and the
+/// M0 transition suffixes (`V12`) dropped, a rename with no layout or ABI change (spec-v1.2 7.11).
 interface IForesightReactive {
     /* ---------------------------------------------------------------------------------------------------------- */
     /*                                                  TYPES                                                     */
@@ -39,8 +34,9 @@ interface IForesightReactive {
     /// @param leakShift Reservoir leak 2^-s, s in {1, 2}.
     /// @param etaQ24 NLMS learning rate of the q90 head.
     /// @param linEtaQ24 NLMS learning rate of LIN.
-    /// @param gammaModelQ24 ACI step of the model; FROZEN, LIN and CP* have their own.
-    /// @param handAQ24 Hand rule (BASELINE): add `handB` to u when Aave u >= `handA`.
+    /// @param gammaModelQ24 ACI step of ESN; FRZ, LIN and CP1 have their own (CP2, CP3 and ENS are in EnsParams).
+    /// @param handAQ24 Hand rule (BASELINE, TRIGGER; disabled in v1.2 by handA = 2.0, D12): max(CP1, u + handB) when
+    /// Aave u >= `handA`.
     struct ModelParams {
         uint8 H;
         uint8 leakShift;
@@ -54,59 +50,14 @@ interface IForesightReactive {
         uint32 handBQ24;
     }
 
-    /// @notice Tier gate parameters (spec 4.3). Ratios and coverage are Q24; log-wealth thresholds are ln(E) in Q24.
-    /// The first storage word holds what every scored tick reads; the second what is read when a block completes.
-    /// @param eOpenQ24 EARNED opens at ln(min_j E_j) >= eOpen (ln 10).
-    /// @param eCloseQ24 EARNED closes below eClose (ln 5).
-    /// @param eSkillQ24 SKILL badge at ln(min_j E_j) >= eSkill (ln 20). A claim, not authority.
-    /// @param dropMaxBps Integrity: dropped labels must stay below this share (1000 = 10%).
-    /// @param holdTicks Integrity: a strike keeps the gate closed for this many ticks.
-    /// @param minLabelsPerH Evidence floor: accepted labels / H >= this (100).
-    /// @param lossMinQ24 Evidence floor: the reference's mean pinball loss per label must reach this (Q24).
-    /// @param ratioOpenQ24 CALIBRATED opens at L_model <= ratioOpen * min(L_CP*, L_LIN) over the window (1.05).
-    /// @param ratioCloseQ24 ... and closes above ratioClose (1.10: hysteresis).
-    /// @param covOpenLoQ24 Coverage must enter [covOpenLo, covOpenHi] to open (0.86, 0.94) ...
-    /// @param covCloseLoQ24 ... and closes outside [covCloseLo, covCloseHi] (0.83, 0.97).
-    /// @param driftTolQ24 Integrity: |u_mirror - u_truth| above this at a tick is a strike.
-    /// @param maxTickGapSecs Integrity: a clock tick later than this after the previous one is a strike (0 = off).
-    struct TierParams {
-        int64 eOpenQ24;
-        int64 eCloseQ24;
-        int64 eSkillQ24;
-        uint16 dropMaxBps;
-        uint16 holdTicks;
-        uint16 minLabelsPerH;
-        uint16 lossMinQ24;
-        uint32 ratioOpenQ24;
-        uint32 ratioCloseQ24;
-        uint32 covOpenLoQ24;
-        uint32 covOpenHiQ24;
-        uint32 covCloseLoQ24;
-        uint32 covCloseHiQ24;
-        uint16 driftTolQ24;
-        uint16 maxTickGapSecs;
-    }
-
-    /// @notice State installed by `initState` (FR-MAIN at block b0; FR-DEMO from FR-LAB's weights).
-    /// @param w The q90 head (brain-api packing), f FROZEN, v LIN.
-    /// @param tsa Mirror totals per slot (WAD-free wei), applied to every active slot.
-    /// @param theta ACI offsets per slot: [model, CP*, LIN, FROZEN] in Q24.
-    /// @param aaveUQ24 Aave WETH utilization at b0 (Q24).
-    struct InitState {
-        uint256[6] w;
-        uint256[6] f;
-        uint256[2] v;
-        uint128[4] tsa;
-        uint128[4] tba;
-        int32[4][4] theta;
-        uint32 aaveUQ24;
-    }
-
     /// @notice Constructor arguments.
-    /// @param mode 0 = MODEL (the brain, tiers), 1 = BASELINE (CP* + Aave hand rule, no brain, no tiers).
-    /// @param kind Data kind of the scoreboard in use (0 MAIN_FORWARD, 1 TAPE, 2 DEMO); published in flags bits 3-4.
+    /// @param mode 0 = MODEL (the ensemble, the gate), 1 = BASELINE (CP1, the same gate), 2 = TRIGGER (CP1, no gate;
+    /// spec-v1.2 4.1, 6).
+    /// @param kind Data kind of the scoreboard in use (0 MAIN_FORWARD, 1 TAPE, 2 DEMO, 3 TAPE_TEST); published in the
+    /// flags.
     /// @param model Hyperparameters.
     /// @param tiers Tier gate parameters.
+    /// @param ens Ensemble parameters (validated as by `setEnsParams`).
     /// @param centreQ24 Feature centring f1..f10 (Q24), frozen in the config hash.
     /// @param invScaleQ24 Feature inverse scales f1..f10 (Q24), frozen in the config hash.
     /// @param w0 Initial q90 head (persistence init), also the initial FROZEN copy.
@@ -116,6 +67,7 @@ interface IForesightReactive {
         uint8 kind;
         ModelParams model;
         TierParams tiers;
+        EnsParams ens;
         int32[10] centreQ24;
         uint32[10] invScaleQ24;
         uint256[6] w0;
@@ -129,59 +81,6 @@ interface IForesightReactive {
         uint256 topic0;
         uint256 topic1;
     }
-
-    /// @notice Read model of one slot, for dashboards and tests.
-    struct SlotView {
-        SlotConfig config;
-        bool active;
-        uint128 tsa;
-        uint128 tba;
-        uint256 uQ24;
-        uint256[2] x;
-        uint256 flow; // the raw flow word (FRStorage.Flow)
-        int16 ownDu; // our own adapter's utilization change within the tick (Q15)
-        uint256 uHist;
-        int32[4] thetaQ24;
-        uint32 n;
-        uint32 covered;
-        uint16 nHighU;
-        uint16 coveredHighU;
-        uint16 nBigFlow;
-        uint16 coveredBigFlow;
-    }
-
-    /// @notice Read model of the tier gate.
-    struct TierView {
-        uint8 tier;
-        uint8 reason;
-        bool skill;
-        uint24 strikes;
-        uint40 holdUntil;
-        int64 eMinQ24;
-        uint64 ratioQ24;
-        uint64 coverageQ24;
-    }
-
-    /// @notice Read model of the active scoreboard.
-    struct ScoreView {
-        uint8 kind;
-        uint48 nLabels;
-        uint32 nDropped;
-        uint32 blocksDone;
-        uint32 clampHits;
-        uint256 lossModelWad;
-        uint256 lossCpWad;
-        uint256 lossLinWad;
-        uint256 lossFrzWad;
-        uint16 windowLabels;
-        uint16 windowCovered;
-        int64[16] logEQ24;
-        int64 minLogEQ24;
-    }
-
-    /* ---------------------------------------------------------------------------------------------------------- */
-    /*                                     v1.2 TYPES (spec-v1.2 7; M0, not yet wired)                             */
-    /* ---------------------------------------------------------------------------------------------------------- */
 
     /// @notice Ensemble parameters (spec-v1.2 3.2, 7.5), Q24, stored in `Layout.ens` (bits 0..159, Solidity's packing).
     /// `setEnsParams` validates every gamma <= 2^24, alphaQ24 == 0 (D3) and betaQ24 < 256 * 2^24, and is locked by
@@ -197,10 +96,19 @@ interface IForesightReactive {
         uint32 alphaQ24;
     }
 
-    /// @notice Tier gate parameters v1.2 (spec-v1.2 4.4, 7.6): v1.1's without eSkillQ24, ratioOpenQ24 and
-    /// ratioCloseQ24 (the ratio test and the SKILL badge are removed). Identical for FR-LAB, FR-BASE, FR-E and FR-MAIN.
+    /// @notice Tier gate parameters (spec-v1.2 4.2-4.4, 7.6), identical for FR-LAB, FR-BASE, FR-E and FR-MAIN. Coverage
+    /// is Q24; log-wealth thresholds are ln(E) in Q24. v1.1's eSkillQ24, ratioOpenQ24 and ratioCloseQ24 are removed.
     /// Validation: covCloseLo <= covOpenLo <= covOpenHi <= covCloseHi and eClose <= eOpen.
-    struct TierParamsV12 {
+    /// @param eOpenQ24 EARNED opens at ln(min_j E_j) >= eOpen (ln 10). @param eCloseQ24 ... closes below eClose (ln 5).
+    /// @param dropMaxBps Integrity: dropped labels must stay below this share (1000 = 10%).
+    /// @param holdTicks Integrity: a strike keeps the gate closed for this many ticks.
+    /// @param minLabelsPerH Evidence floor: accepted labels / H >= this (100).
+    /// @param lossMinQ24 Evidence floor: CP1's mean pinball loss per label over the window must reach this (Q24).
+    /// @param covOpenLoQ24 Coverage must enter [covOpenLo, covOpenHi] to open (0.86, 0.94) ...
+    /// @param covCloseLoQ24 ... and closes outside [covCloseLo, covCloseHi] (0.83, 0.97).
+    /// @param driftTolQ24 Integrity: |u_mirror - u_truth| above this at a tick is a strike.
+    /// @param maxTickGapSecs Integrity: a clock tick later than this after the previous one is a strike (0 = off).
+    struct TierParams {
         int64 eOpenQ24;
         int64 eCloseQ24;
         uint16 dropMaxBps;
@@ -224,7 +132,7 @@ interface IForesightReactive {
         uint256[9] blocks;
     }
 
-    /// @notice State installed by the v1.2 `initState(bytes32 expectedHash, InitStateV12 st)` and returned by
+    /// @notice State installed by `initState(bytes32 expectedHash, InitState st)` and returned by
     /// `exportState()` (spec-v1.2 7.7, D30, D31). `expectedHash` = keccak256(abi.encode(st)); the event's modelHash =
     /// keccak256(abi.encode(st.w, st.f, st.v, st.theta, st.hedge, st.freezeBias)).
     /// @param w The ESN head (brain-api packing), f FROZEN (= W at the end of the warm-up), v LIN.
@@ -234,7 +142,7 @@ interface IForesightReactive {
     /// @param hedge Per market, bits 0..159 of the hx word (log-weights, max v = 0); the m cache is rebuilt on chain.
     /// @param aaveUQ24 Aave WETH utilization (Q24).
     /// @param freezeBias Sets F_FREEZE_BIAS. @param hasBoard Install `board` into the current kind's scoreboard (b-cov).
-    struct InitStateV12 {
+    struct InitState {
         uint256[6] w;
         uint256[6] f;
         uint256[2] v;
@@ -248,10 +156,10 @@ interface IForesightReactive {
         BoardSnapshot board;
     }
 
-    /// @notice Read model of one slot, v1.2 (spec-v1.2 7.8): seven offsets in FR.TH_* order, the Hedge log-weights
-    /// (Q24) and cached mixing weights (Q15) over [CP1, CP2, CP3, ESN, LIN]; the big-flow counters are removed. `n`,
-    /// `covered`, `nHighU` and `coveredHighU` count the published predictor.
-    struct SlotViewV12 {
+    /// @notice Read model of one slot (spec-v1.2 7.8, 7.11): seven offsets in FR.TH_* order, the Hedge log-weights
+    /// (Q24) and cached mixing weights (Q15) over [CP1, CP2, CP3, ESN, LIN]. `n`, `covered`, `nHighU` and
+    /// `coveredHighU` count the published predictor.
+    struct SlotView {
         SlotConfig config;
         bool active;
         uint128 tsa;
@@ -270,8 +178,8 @@ interface IForesightReactive {
         uint16 coveredHighU;
     }
 
-    /// @notice Read model of the tier gate, v1.2: v1.1's without `skill`. The ratio is report-only (spec-v1.2 4.2).
-    struct TierViewV12 {
+    /// @notice Read model of the tier gate. The ratio L_pub / L_CP1 is report-only (spec-v1.2 4.2).
+    struct TierView {
         uint8 tier;
         uint8 reason;
         uint24 strikes;
@@ -281,9 +189,9 @@ interface IForesightReactive {
         uint64 coverageQ24;
     }
 
-    /// @notice Read model of the active scoreboard, v1.2: the window loss lanes are [pub, CP1 (the reference), ESN,
-    /// FRZ] (spec-v1.2 7.8).
-    struct ScoreViewV12 {
+    /// @notice Read model of the active scoreboard: the window loss lanes are [pub, CP1 (the reference), ESN, FRZ]
+    /// (spec-v1.2 7.8).
+    struct ScoreView {
         uint8 kind;
         uint48 nLabels;
         uint32 nDropped;
@@ -305,24 +213,13 @@ interface IForesightReactive {
 
     /// @notice A tick trained the heads on `labels` matured labels; `weightsHash` = keccak256(abi.encode(W)) after it.
     event TrainStep(uint64 indexed tick, uint8 labels, bytes32 weightsHash);
-    /// @notice A matured commitment was scored. Forecasts and the label are WAD; `covered` = y <= qModel.
-    /// @dev `slot` identifies the market: SlotSet / slotState(slot) give its market and publish ids (an index instead of
-    /// the 32-byte id keeps a storage read per market out of every tick).
-    event Scored(
-        uint64 indexed tick,
-        uint8 indexed slot,
-        uint8 kind,
-        uint64 y,
-        uint64 qModel,
-        uint64 qCP,
-        uint64 qLIN,
-        uint64 qFRZ,
-        bool covered
-    );
-    /// @notice The committed forecast of a market (WAD) and the linear readout split (Q24) into reservoir (+ bias),
-    /// level (f1, f2), flows (f3..f8), Aave (f9) and peers (f10). The parts sum to the raw head output exactly.
-    event Forecast(uint64 indexed tick, uint8 indexed slot, uint64 q90, int64[5] contrib);
-    /// @notice Tier transition with the evidence behind it: ratio and coverage are WAD, `eMin` is ln(min_j E_j) in WAD.
+    /// @notice Hop B: a matured commitment was scored (spec-v1.2 7.8). `committed` is its ring word 2 (FR.LANE_*) with
+    /// q*_FRZ in lane 240, `y` the label (WAD), `covered` = y <= q*_pub. topic0 =
+    /// keccak256("Scored(uint64,uint8,uint8,uint64,uint256,bool)").
+    /// @dev `slot` identifies the market: SlotSet / slotState(slot) give its market and publish ids.
+    event Scored(uint64 indexed tick, uint8 indexed slot, uint8 kind, uint64 y, uint256 committed, bool covered);
+    /// @notice Tier transition with the evidence behind it: ratio (report only) and coverage are WAD, `eMin` is
+    /// ln(min_j E_j) in WAD.
     event TierChanged(uint8 from, uint8 to, uint8 reason, uint64 ratio, uint64 coverage, int64 eMin);
     event PublishRequested(uint64 indexed epoch, uint8 flags, uint32 ttl, uint8 trigger);
     event PublishFailed(uint64 indexed epoch);
@@ -338,9 +235,6 @@ interface IForesightReactive {
     event ReorgSuspected(uint256 indexed chainId, uint64 blockNumber, uint32 logIndex, uint64 oldHashLow, uint64 newHashLow);
     event LabelDropped(uint64 indexed tick, bytes32 indexed id, uint8 reason);
     event IntegrityStrike(uint64 indexed tick, uint8 cause, uint64 holdUntil);
-    /// @notice Split tick: the self-subscribed continuation (topic0 0x1f3dc3ee...7176). hop 1 = mature, score, learn,
-    /// tier; hop 2 = publish (only when a publish is due).
-    event TickContinue(uint64 indexed tick, uint8 indexed hop);
     event RebalanceObserved(uint64 indexed requestId, uint8 status, uint256 moved);
     /// @notice A routed handler reverted (or ran out of gas); its effects were rolled back, the log was consumed.
     event ReactFailed(uint8 indexed route, bytes4 reason);
@@ -355,34 +249,31 @@ interface IForesightReactive {
     event TierParamsSet(TierParams params);
     event FlagsSet(uint8 flags);
     event KindSet(uint8 kind);
-    event StateInitialized(bytes32 stateHash, bytes32 weightsHash);
     event TwinFrozen(bytes32 weightsHash);
-    /// @notice `lockConfig`: the tier parameters, model parameters and head weights are frozen from now on.
-    /// @dev v1.2 keeps this ABI and changes the fields (spec-v1.2 7.8): (keccak256(abi.encode(tierParams)),
-    /// keccak256(abi.encode(modelParams, ensParams)), stateHash). The v1.1 code still emits the v1.1 fields.
-    event ConfigLocked(bytes32 tierParamsHash, bytes32 modelParamsHash, bytes32 weightsHash);
+    /// @notice `lockConfig`: the tier, model and ensemble parameters and `initState` are frozen from now on.
+    /// @dev v1.2 keeps v1.1's topic and changes the fields (spec-v1.2 7.8): keccak256(abi.encode(tierParams)),
+    /// keccak256(abi.encode(modelParams, ensParams)) with the ModelParams struct as deployed or last set, and the
+    /// stateHash of the last `initState` (0 if none).
+    event ConfigLocked(bytes32 tierParamsHash, bytes32 modelParamsHash, bytes32 stateHash);
     /// @notice `resetPublish`: the publish in flight `epoch` (0 = none) was given up; timeouts and backoff cleared.
     event PublishReset(uint64 epoch);
     event PausedSet(bool paused);
     event OwnershipTransferStarted(address indexed newOwner);
     event OwnershipTransferred(address indexed newOwner);
 
-    /* ---- v1.2 events (spec-v1.2 7.8; M0, emitted by nothing yet). v1.2 `Scored` is in lib/FRStorage.sol. ---- */
-
     /// @notice Hop A: the commitment of tick `tick`, ring word 2 (FR.LANE_*) of each active slot, in slot order.
-    /// Replaces `Forecast`.
+    /// Replaces v1.1's `Forecast`.
     event Committed(uint64 indexed tick, uint256[] committed);
     /// @notice Hop B (MODEL): each active slot's hx word (FR.HX_*) after the Hedge update, in slot order.
     event EnsembleStep(uint64 indexed tick, uint256[] hx);
-    /// @notice v1.2 split tick: our own continuation, topic0 0x2bdc423a...4f78 (FR.TICK_CONTINUE_V12). hop 1 = hop B
+    /// @notice Split tick: our own continuation, topic0 0x2bdc423a...4f78 (FR.TICK_CONTINUE_V12). hop 1 = hop B
     /// (score, Hedge, tier, publish; arg = 0); hop 2 = hop C (learn; arg = yPacked: y_m as uint16 Q15 at bits 16m, valid
-    /// bit at 240 + m). Overloads v1.1's two-argument TickContinue until the v1.2 hops delete it.
+    /// bit at 240 + m).
     event TickContinue(uint64 indexed tick, uint8 indexed hop, uint256 arg);
     /// @notice Hop A: hop C of `tick` never ran; W and V keep their values.
     event LearnLost(uint64 indexed tick);
-    /// @notice v1.2 `initState`: `modelHash` = keccak256(abi.encode(w, f, v, theta, hedge, freezeBias)) of the installed
-    /// InitStateV12, `weightsHash` = keccak256(abi.encode(W)). Overloads v1.1's two-hash event until the v1.2 hops
-    /// delete it.
+    /// @notice `initState`: `modelHash` = keccak256(abi.encode(w, f, v, theta, hedge, freezeBias)) of the installed
+    /// InitState, `weightsHash` = keccak256(abi.encode(W)).
     event StateInitialized(bytes32 stateHash, bytes32 modelHash, bytes32 weightsHash);
     event EnsParamsSet(EnsParams params);
 

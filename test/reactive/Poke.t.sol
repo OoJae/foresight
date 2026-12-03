@@ -9,7 +9,7 @@ import { FR, Pub } from "../../src/reactive/lib/FRStorage.sol";
 import { FRTestBase } from "./helpers/FRTestBase.sol";
 
 /// @notice The ack-gated synchronous poke of the team's ReallocationReactive (spec 5.4), against a real, unmodified RR
-/// owned by ForesightReactive (transferOwnership, then acceptRrOwnership).
+/// owned by ForesightReactive (transferOwnership, then acceptRrOwnership), on a TRIGGER instance (FR-E).
 contract PokeTest is FRTestBase {
     ReallocationReactive internal rr;
     address internal allocatorB = makeAddr("allocator-B");
@@ -17,8 +17,10 @@ contract PokeTest is FRTestBase {
     uint256 internal constant RR_ACK = 0xee0cdc0224e2552ddce10a6ae9c2ddaeb2f930a1a53410bcc7592be71bd79396;
 
     function setUp() public {
-        // FR-BASE: BASELINE publishes are material from the first tick (the q90 moved from nothing).
-        _deploy(FR.MODE_BASELINE, 12, false);
+        // FR-E (TRIGGER, spec-v1.2 6): a >= 2 pp delta publishes as material regardless of the tier, from the first
+        // tick (the q90 moved from nothing). v1.1 used BASELINE, which published as EARNED; in v1.2 a CLOSED BASELINE
+        // never pokes. The ack-gated poke itself is the same in every mode.
+        _deploy(FR.MODE_TRIGGER, 8, false);
         rr = new ReallocationReactive(FR.CRON1000, 1);
         rr.setAllocator(BASE_SEPOLIA, allocatorB);
         // Team defaults converted to Lasna blocks (spec 3.1).

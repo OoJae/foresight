@@ -33,15 +33,18 @@ import { Q } from "./lib/Q.sol";
 import { Pack } from "./lib/Pack.sol";
 
 /// @title ForesightReactive
-/// @notice A recurrent network that trains inside `react()` (spec section 3.1). One bytecode, several instances:
-/// FR-MAIN (Reactive mainnet, Cron100, Ethereum Morpho + Aave, publishes to the Base mainnet store), FR-LAB and
-/// FR-BASE (Lasna, TapeTick, the TapeDriver's mainnet-id logs, steer vaults B and D through the team's RR) and FR-DEMO.
+/// @notice An ensemble forecaster that learns inside `react()` (spec-v1.2 0, 3): three conformal rules, an echo-state
+/// network and a linear head commit a q90 every tick, and a per-market Hedge mixes them into the published forecast.
+/// One bytecode, several instances: FR-MAIN (Reactive mainnet, Cron100, Ethereum Morpho + Aave, publishes to the Base
+/// mainnet store), FR-LAB (MODEL), FR-BASE (BASELINE) and FR-E (TRIGGER) (Lasna, TapeTick, the TapeDriver's
+/// mainnet-id logs, steering vaults through the team's RR).
 ///
 /// `react()` routes every subscribed log on (chainId, emitter, topic0), drops duplicates with a (block, logIndex,
 /// blockHash) cursor per origin chain, and runs the routed handler through a self-call wrapped in try/catch: it never
 /// reverts after authentication. The work lives in linked libraries called by DELEGATECALL, so every artifact stays
-/// under 24,576 bytes: `Mirror` (event path), `ForesightTick` (the tick), `ForesightScore` (scores, ACI, e-process,
-/// tiers), `ForesightAdmin` (configuration) and the generated `ForesightBrain` (numerics).
+/// under 24,576 bytes: `Mirror` (event path), `ForesightTick` (the three hops, with `ForesightScore` inlined: scores,
+/// ACI, Hedge, e-process, tiers), `ForesightAdmin` and `ForesightState` (configuration), `ForesightViews` and the
+/// generated `ForesightBrain` (numerics).
 ///
 /// Authority (spec 5.6): FR publishes forecasts with `setForecast` through the Reactive callback proxy, and, after a
 /// Stored ack of a material publish, pokes the team's `ReallocationReactive` it owns, only when RR's own state machine
@@ -96,9 +99,10 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
         if (c.flags & FR.F_PAUSED != 0) return;
         (uint8 route, uint256 slot) = _classify(s, c, log);
         if (route == FR.ROUTE_NONE) return;
-        // Our own TickContinue logs skip the cursor: a repeat is harmless (hop B runs once per tick, hop C re-checks).
+        // Our own TickContinue logs skip the cursor: a repeat is a no-op (hop B and hop C each run once per tick, on
+        // `pendingB` and F_LEARN_DUE).
         bool cross;
-        if (route != FR.ROUTE_HOP_B) {
+        if (route != FR.ROUTE_HOP) {
             bool fresh;
             (fresh, cross) = _admit(s, c, log, route, slot);
             if (!fresh) return;
@@ -120,18 +124,23 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
             Core memory c = Pack.loadCore(s.core);
             bool tape = c.clock == FR.CLOCK_TAPE;
             uint256 t = tape ? log.topic2 : uint256(c.lastTick) + 1;
-            uint256 out = ForesightTick.tick(t, tape ? log.data : log.data[0:0], tape, [SC0, SC1, SC2, SC3]);
-            // One hop: decide and publish now. Split: decide now; hop B hands a due publish to hop C.
-            if (out != 0) _afterTick(s, t, out, c.flags & FR.F_SPLIT != 0);
+            // Split: hop A only (out = 0). One hop: hop A and hop B's scoring, then the publish, then hop C's learning.
+            (uint256 out, uint256 yPacked) =
+                ForesightTick.tick(t, tape ? log.data : log.data[0:0], tape, [SC0, SC1, SC2, SC3]);
+            if (out != 0) _afterTick(s, t, out);
+            if (yPacked != 0) ForesightTick.hopC(t, yPacked);
         } else if (route == FR.ROUTE_AAVE) {
             Mirror.onAave(log.data);
         } else if (route == FR.ROUTE_ACK) {
             _onAck(log);
-        } else if (route == FR.ROUTE_HOP_B) {
-            Layout storage s = FRStorage.load();
-            // forge-lint: disable-next-line(unused-return) hop B hands any publish to hop C itself
-            if (log.topic2 == FR.HOP_B) ForesightTick.hopB(log.topic1);
-            else _publishHop(s, log.topic1, log.topic2);
+        } else if (route == FR.ROUTE_HOP) {
+            // TickContinue(tick, hop, arg): hop B scores and publishes; hop C learns on the labels in `arg`.
+            if (log.topic2 == FR.HOP_B) {
+                uint256 out = ForesightTick.hopB(log.topic1);
+                if (out != 0) _afterTick(FRStorage.load(), log.topic1, out);
+            } else if (log.topic2 == FR.HOP_LEARN) {
+                ForesightTick.hopC(log.topic1, Q.word(log.data, 0));
+            }
         } else if (route == FR.ROUTE_REBALANCE) {
             emit RebalanceObserved(uint64(log.topic2), uint8(Q.word(log.data, 0)), Q.word(log.data, 1));
         }
@@ -162,8 +171,8 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
                 log.chainId == st.chainId && log.contractAddress == st.store
                     && log.topic1 == uint256(uint160(address(this)))
             ) return (FR.ROUTE_ACK, 0);
-        } else if (t0 == FR.TICK_CONTINUE) {
-            if (log.contractAddress == address(this) && c.flags & FR.F_SPLIT != 0) return (FR.ROUTE_HOP_B, 0);
+        } else if (t0 == FR.TICK_CONTINUE_V12) {
+            if (log.contractAddress == address(this) && c.flags & FR.F_SPLIT != 0) return (FR.ROUTE_HOP, 0);
         } else if (t0 == FR.REBALANCE_PROCESSED) {
             if (
                 log.contractAddress == s.rrAllocator && log.chainId == s.rr.chainId
@@ -232,11 +241,12 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
     /*                                             PUBLISH, ACK, POKE                                               */
     /* ============================================================================================================ */
 
-    /// @dev Publish triggers (spec 5.3), timeout and backoff. At most one publish in flight; triggers that find one
-    /// in flight wait in `pending` and go out at the next tick after its ack or timeout. With `defer` (split mode, hop
-    /// A) a due publish is only flagged (F_PUB_DUE): hop B passes it to hop C through our own TickContinue(t, 2), so
-    /// neither hop A nor hop B carries the callback request.
-    function _afterTick(Layout storage s, uint256 t, uint256 out, bool defer) private {
+    /// @dev Publish triggers (spec 5.3, spec-v1.2 6), timeout and backoff, after hop B's scoring of tick t (split) or the
+    /// one-hop tick. At most one publish in flight; triggers that find one in flight wait in `pending` and go out at
+    /// the next tick after its ack or timeout. The tier is the board's in every mode (no BASELINE-as-EARNED): CLOSED
+    /// sends the 30-tick status with gateOpen = 0; a delta (F_MATERIAL, never set while CLOSED except in TRIGGER), a
+    /// heartbeat (gate open) or a tier change publishes at once, in the same hop.
+    function _afterTick(Layout storage s, uint256 t, uint256 out) private {
         StoreCfg memory st = s.store;
         if (st.store == address(0)) return;
         Core memory c = Pack.loadCore(s.core);
@@ -256,33 +266,18 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
             }
         }
         uint8 tr = c.tier;
-        bool baseline = c.mode == FR.MODE_BASELINE;
         uint8 trig = p.pending & FR.P_TRIGGERS;
         if (out & FR.OUT_TIER_CHANGED != 0) trig |= FR.P_TIER | (out & FR.OUT_DOWNGRADE != 0 ? FR.P_WIND : 0);
-        // Split mode: a tier change whose hop C never ran.
-        if (c.flags & FR.F_TIER_PENDING != 0) {
-            trig |= FR.P_TIER;
-            c.flags &= ~FR.F_TIER_PENDING;
-        }
         if (out & FR.OUT_PREDICTED != 0) {
-            if (baseline || tr != FR.TIER_CLOSED) {
-                if (c.flags & FR.F_MATERIAL != 0) trig |= FR.P_DELTA;
+            if (c.flags & FR.F_MATERIAL != 0) trig |= FR.P_DELTA;
+            if (tr != FR.TIER_CLOSED) {
                 if (block.timestamp >= uint256(p.lastPubTs) + p.lastTtl / 2) trig |= FR.P_HEARTBEAT;
             } else if (p.epoch == 0 || t >= uint256(p.lastPubTick) + FR.STATUS_EVERY) {
                 trig |= FR.P_STATUS;
             }
         }
-        bool due = trig != 0 && p.inFlight == 0 && t >= p.backoffUntil;
-        if (due && !defer) {
-            _publish(s, c, st, p, t, trig, baseline ? FR.TIER_EARNED : tr, baseline);
-        } else {
-            p.pending = (p.pending & FR.P_INFLIGHT) | trig;
-            uint8 flags = due ? c.flags | FR.F_PUB_DUE : c.flags & ~FR.F_PUB_DUE;
-            if (defer && flags != c.flags) {
-                c.flags = flags;
-                Pack.storeCore(s.core, c);
-            }
-        }
+        if (trig != 0 && p.inFlight == 0 && t >= p.backoffUntil) _publish(s, c, st, p, t, trig, tr);
+        else p.pending = (p.pending & FR.P_INFLIGHT) | trig;
         // Most ticks change nothing here: skip the write.
         if (Pack.packPub(p) != pubBefore) Pack.storePub(s.pub, p);
     }
@@ -298,39 +293,13 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
         p.inFlight = 0;
     }
 
-    /// @dev Split mode, hop C: the publish hop B decided on, for the latest committed tick. The hop code adds the tier
-    /// trigger (3) or the tier trigger with windDown (4).
-    function _publishHop(Layout storage s, uint256 t, uint256 hop) private {
-        Core memory c = Pack.loadCore(s.core);
-        StoreCfg memory st = s.store;
-        Pub memory p = Pack.loadPub(s.pub);
-        if (hop == FR.HOP_PUBLISH_TIER) p.pending |= FR.P_TIER;
-        else if (hop == FR.HOP_PUBLISH_WIND) p.pending |= FR.P_TIER | FR.P_WIND;
-        uint8 trig = p.pending & FR.P_TRIGGERS;
-        if (c.flags & (FR.F_PUB_DUE | FR.F_TIER_PENDING) != 0) {
-            c.flags &= ~(FR.F_PUB_DUE | FR.F_TIER_PENDING);
-            Pack.storeCore(s.core, c);
-        }
-        // Otherwise the next tick decides again with the same pending triggers.
-        if (st.store == address(0) || trig == 0 || p.inFlight != 0 || t != c.lastTick) return;
-        bool baseline = c.mode == FR.MODE_BASELINE;
-        _publish(s, c, st, p, t, trig, baseline ? FR.TIER_EARNED : c.tier, baseline);
-        Pack.storePub(s.pub, p);
-    }
-
-    /// @dev setForecast(address(0), ++epoch, ttl, flags, publishIds, q90, weightsHash) through the system contract.
-    /// A downgrade to CLOSED re-sends the last q90 with WIND_DOWN for the rest of its TTL ("no snap-back"); the bot
-    /// plan resumes when it expires on Base.
-    function _publish(
-        Layout storage s,
-        Core memory c,
-        StoreCfg memory st,
-        Pub memory p,
-        uint256 t,
-        uint8 trig,
-        uint8 tr,
-        bool baseline
-    ) private {
+    /// @dev setForecast(address(0), ++epoch, ttl, flags, publishIds, q90, wHash) through the system contract: the q90s
+    /// are the published lane of ring[t], the modelTag the cached wHash of the W that committed them. A downgrade to
+    /// CLOSED re-sends the last q90 with WIND_DOWN for the rest of its TTL ("no snap-back"); the bot plan resumes when
+    /// it expires on Base.
+    function _publish(Layout storage s, Core memory c, StoreCfg memory st, Pub memory p, uint256 t, uint8 trig, uint8 tr)
+        private
+    {
         uint256 ttl = uint256(c.tickSecs) * 8;
         if (ttl > st.maxTtl) ttl = st.maxTtl;
         if (ttl == 0) ttl = 1;
@@ -338,7 +307,7 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
         uint8 flags = uint8(c.kind << T.KIND_SHIFT);
         if (tr >= FR.TIER_CALIBRATED) flags |= T.FLAG_GATE_OPEN;
         if (tr == FR.TIER_EARNED) flags |= T.FLAG_PREPOSITION;
-        if (trig & FR.P_WIND != 0 && !baseline) {
+        if (trig & FR.P_WIND != 0) {
             uint256 elapsed = block.timestamp - p.lastPubTs;
             if (elapsed < p.lastTtl && p.lastPubTs != 0) {
                 flags |= T.FLAG_WIND_DOWN;
@@ -366,14 +335,13 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
             ids[k] = mk.publishId;
             uint64 q = keepLast
                 ? uint64(last >> (64 * m))
-                : uint64(((mk.ring[r][2] >> 192) & 0xffff) * FR.WAD_PER_Q15);
+                : uint64(((mk.ring[r][2] >> FR.LANE_PUB) & 0xffff) * FR.WAD_PER_Q15);
             q90[k++] = q;
             next |= uint256(q) << (64 * m);
         }
         uint64 epoch = uint64(p.epoch) + 1;
-        bytes memory payload = abi.encodeWithSelector(
-            FR.SET_FORECAST, address(0), epoch, uint32(ttl), flags, ids, q90, keccak256(abi.encode(s.W))
-        );
+        bytes memory payload =
+            abi.encodeWithSelector(FR.SET_FORECAST, address(0), epoch, uint32(ttl), flags, ids, q90, s.wHash);
         try SYSTEM.requestCallbackV_1_0(
             ISystemContract.CallbackConfiguration_V_1_0({
                 chainId: st.chainId,
@@ -591,10 +559,34 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
         if (!ok) revert CallFailed(ret);
     }
 
-    /// @notice Installs weights, mirrors and calibration (FR-MAIN at b0; FR-DEMO from FR-LAB). Reverts unless
-    /// keccak256(abi.encode(st)) == expectedHash. The next tick re-initialises the slots.
-    function initState(bytes32 expectedHash, InitState calldata st) external onlyOwner {
-        ForesightState.initState(expectedHash, st);
+    /// @notice Installs a committed state (spec-v1.2 5.2, 7.7): weights, mirrors, the seven offsets, the Hedge book
+    /// (cache rebuilt) and, with `hasBoard`, the coverage board of the current kind (b-cov); the e-process restarts at
+    /// E = 1 and the tier is at most CALIBRATED. Reverts unless keccak256(abi.encode(st)) == expectedHash, every theta is
+    /// in [-0.2, 0.3] and every active market's log-weights have max 0. Locked by `lockConfig`. The next tick
+    /// re-initialises the slots. Emits StateInitialized(stateHash, modelHash, weightsHash).
+    function initState(bytes32, InitState calldata) external onlyOwner {
+        _delegate(address(ForesightState), ForesightState.initState.selector);
+    }
+
+    /// @notice Ensemble parameters (spec-v1.2 7.5): every gamma <= 2^24, alpha == 0 (D3), beta < 256 * 2^24. Locked by
+    /// `lockConfig`.
+    function setEnsParams(EnsParams calldata) external onlyOwner {
+        _delegate(address(ForesightState), ForesightState.setEnsParams.selector);
+    }
+
+    /// @dev Forwards this call's arguments, unchanged, to library function `sel` of `lib` by DELEGATECALL (the static
+    /// calldata of these owner functions encodes the same way for the library), bubbling a revert. It saves the
+    /// re-encoding of large calldata structs in this artifact (spec-v1.2 9.2).
+    function _delegate(address lib, bytes4 sel) private {
+        assembly ("memory-safe") {
+            let p := mload(0x40)
+            mstore(p, sel)
+            calldatacopy(add(p, 4), 4, sub(calldatasize(), 4))
+            if iszero(delegatecall(gas(), lib, p, calldatasize(), 0, 0)) {
+                returndatacopy(p, 0, returndatasize())
+                revert(p, returndatasize())
+            }
+        }
     }
 
     /// @notice Ops repair of one mirror (mainnet drift or a suspected reorg); anyone can check it with eth_call.
@@ -602,8 +594,9 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
         ForesightState.resyncMirror(i, tsa, tba);
     }
 
-    /// @notice End of warm-up: FROZEN := the current head with theta_F := theta_M per market (the end-of-warm-up model,
-    /// theta included), every unmatured commitment is dropped (RESET), and both head biases are frozen from now on.
+    /// @notice End of warm-up: FROZEN := the current head with theta_FRZ := theta_ESN per market (the end-of-warm-up
+    /// model, theta included), every unmatured commitment is dropped (RESET), and both head biases are frozen from now
+    /// on.
     function freezeTwin() external onlyOwner {
         ForesightState.freezeTwin();
     }
@@ -682,7 +675,7 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
         return (s.pub, s.lastQ90);
     }
 
-    /// @notice Tier, reason, SKILL badge, integrity hold, and the window evidence (ratio, coverage, ln min E).
+    /// @notice Tier, reason, integrity hold, and the window evidence (report-only ratio, coverage, ln min E).
     function tier() external view returns (TierView memory) {
         return ForesightViews.tierView();
     }
@@ -695,10 +688,26 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
         return ForesightViews.slotView(i);
     }
 
-    /// @notice The forecasts a tick would commit now for slot i, WAD: model, CP*, LIN, FROZEN (MODEL), using the current
-    /// state x and theta, the features of the last tick and the current mirror utilization (CP*).
-    function predictNow(uint8 i) external view returns (uint64 qModel, uint64 qCP, uint64 qLIN, uint64 qFRZ) {
-        return ForesightViews.predictNow(i);
+    /// @notice The forecasts a tick would commit now for slot i, WAD (spec-v1.2 7.8), by hop A's commit math, from the
+    /// current state x, theta and Hedge book, the features of the last tick and the mirror's utilization. Right after
+    /// hop A they equal that tick's `Committed` lanes; `qFrz` is the value hop B scores at maturity.
+    function predictNow(uint8 i)
+        external
+        view
+        returns (uint64 qEns, uint64 qCp1, uint64 qCp2, uint64 qCp3, uint64 qEsn, uint64 qLin, uint64 qFrz)
+    {
+        uint64[7] memory q = ForesightViews.predictNow(i);
+        return (q[0], q[1], q[2], q[3], q[4], q[5], q[6]);
+    }
+
+    /// @notice The instance's state as an InitState (spec-v1.2 7.7, D31; ForesightViews.exportState): `initState(h,
+    /// exportState())` is a fixed point, so anyone can check an installed state with eth_call (its hash is the
+    /// stateHash of StateInitialized).
+    function exportState() external view returns (InitState calldata) {
+        bytes memory b = ForesightViews.exportState();
+        assembly ("memory-safe") {
+            return(add(b, 32), mload(b))
+        }
     }
 
     function ring(uint8 i, uint256 r) external view returns (uint256[3] memory) {

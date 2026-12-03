@@ -110,6 +110,9 @@ contract DeployMainnet is Script {
         for (uint256 i; i < 4; ++i) {
             st.tsa[i] = uint128(tsa[i]);
             st.tba[i] = uint128(tba[i]);
+            // v1.2 InitState (spec-v1.2 7.7) takes seven offsets per slot [ESN, CP1, LIN, FRZ, CP2, CP3, ENS]; this
+            // file still carries v1.1's four [model, CP*, LIN, FROZEN] (the same first four lanes). CP2, CP3, ENS and
+            // the Hedge book (st.hedge) stay 0 until the v1.2 init file lands (build plan P5 L3).
             for (uint256 k; k < 4; ++k) {
                 st.theta[i][k] = int32(th[i * 4 + k]);
             }

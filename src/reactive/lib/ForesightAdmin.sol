@@ -25,6 +25,7 @@ import {
     Board
 } from "./FRStorage.sol";
 import { ForesightScore } from "./ForesightScore.sol";
+import { ForesightState } from "./ForesightState.sol";
 
 /// @title ForesightAdmin
 /// @notice Configuration, subscriptions and read models of ForesightReactive, linked and called by DELEGATECALL (the
@@ -35,7 +36,8 @@ import { ForesightScore } from "./ForesightScore.sol";
 /// `pause` can remove them all and `resume` restore them: per slot the five Morpho topics (six with AccrueInterest)
 /// filtered on the market id; Aave ReserveDataUpdated filtered on the reserve; the clock (CronN on the Reactive chain,
 /// or TapeTick filtered on the tapeId); the store's ForecastAck filtered on this contract; the allocator's
-/// RebalanceProcessed filtered on the vault; and, in split mode, this contract's own TickContinue.
+/// RebalanceProcessed filtered on the vault; and, in split mode, this contract's own TickContinue (the v1.2 topic,
+/// FR.TICK_CONTINUE_V12).
 library ForesightAdmin {
     ISystemContract internal constant SYSTEM = ISystemContract(payable(0x8888888888888888888888888888888888888888));
     uint256 internal constant IGNORE = 0xa65f96fc951c35ead38878e0f0b7a3c744a6f5ccc1476b313353ce31712313ad;
@@ -46,7 +48,7 @@ library ForesightAdmin {
 
     function initialize(address owner_, I.Deployment memory d) external {
         Layout storage s = FRStorage.load();
-        if (d.mode > FR.MODE_BASELINE || d.kind >= FR.N_KINDS) revert I.InvalidParams();
+        if (d.mode > FR.MODE_TRIGGER || d.kind >= FR.N_KINDS) revert I.InvalidParams();
         s.owner = owner_;
         emit I.OwnershipTransferred(owner_);
         Core memory c;
@@ -55,9 +57,11 @@ library ForesightAdmin {
         s.core = c;
         _setModel(s, d.model);
         _setTiers(s, d.tiers);
+        ForesightState.applyEns(s, d.ens);
         s.W = d.w0;
         s.F = d.w0;
         s.V = d.v0;
+        s.wHash = keccak256(abi.encode(d.w0));
         for (uint256 k; k < FR.N_KINDS; ++k) {
             ForesightScore.resetBoard(s.boards[k]);
         }
@@ -92,7 +96,8 @@ library ForesightAdmin {
         mk.tba = 0;
         mk.ownDu = 0;
         mk.idTag = uint32(uint256(cfg.marketId));
-        mk.th = Theta(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        mk.th = Theta(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        mk.hx = ForesightScore.hedgeInit();
         // Prime the ring with non-zero words so that no tick ever pays a zero-to-non-zero SSTORE.
         for (uint256 r; r < FR.RING; ++r) {
             uint256[3] storage slot = mk.ring[r];
@@ -150,9 +155,12 @@ library ForesightAdmin {
         delete s.cursor[s.clock.chainId];
         _rebaseBoards(s, c.lastTick);
         emit I.SlotsReset(c.lastTick);
+        // A hop C still due will not run (its tick numbering is gone): W and V keep their values.
+        if (c.flags & FR.F_LEARN_DUE != 0) emit I.LearnLost(c.pendingB);
         c.inited = false;
         c.lastTick = 0;
         c.pendingB = 0;
+        c.flags &= ~FR.F_LEARN_DUE;
         s.core = c;
     }
 
@@ -184,11 +192,19 @@ library ForesightAdmin {
         }
     }
 
-    /// @notice One-way configuration lock (see ForesightReactive.lockConfig).
+    /// @notice One-way configuration lock (see ForesightReactive.lockConfig). Emits ConfigLocked v1.2 (spec-v1.2 7.8):
+    /// keccak256(abi.encode(tierParams)), keccak256(abi.encode(modelParams, ensParams)) and the stateHash of the last
+    /// `initState` (0 if none). `modelParams` is the ModelParams struct as deployed or last set (H and the leak shift
+    /// from the core word, the rates from `params`), so the second hash equals keccak256(abi.encode(model, ens)) of
+    /// the deployment's or the last setters' arguments (ForesightDefaults: model(), ens()).
     function lockConfig() external {
         Layout storage s = FRStorage.load();
         s.configLocked = true;
-        emit I.ConfigLocked(keccak256(abi.encode(s.tp)), keccak256(abi.encode(s.params)), keccak256(abi.encode(s.W)));
+        Core memory c = s.core;
+        Params memory p = s.params;
+        I.ModelParams memory mp =
+            I.ModelParams(c.H, c.leakShift, p.eta, p.linEta, p.gModel, p.gLin, p.gCp, p.gFrz, p.handA, p.handB);
+        emit I.ConfigLocked(keccak256(abi.encode(s.tp)), keccak256(abi.encode(mp, s.ens)), s.stateHash);
     }
 
     /// @dev LabelDropped(RESET) for every commitment that has not matured, then the whole ring is marked empty.
@@ -197,7 +213,9 @@ library ForesightAdmin {
             uint256 w2 = mk.ring[r][2];
             uint256 tc = (w2 >> FR.RING_TICK_SHIFT) & FR.RING_EMPTY;
             if (tc == FR.RING_EMPTY) continue;
-            if (c.inited && (tc + c.H > c.lastTick || (c.pendingB != 0 && tc + c.H == c.pendingB))) {
+            // Unmatured, or matured at the tick whose hop B has not run (hop C due means hop B already scored it).
+            bool unscored = c.pendingB != 0 && c.flags & FR.F_LEARN_DUE == 0 && tc + c.H == c.pendingB;
+            if (c.inited && (tc + c.H > c.lastTick || unscored)) {
                 emit I.LabelDropped(uint64(tc), mk.marketId, FR.DROP_RESET);
             }
             mk.ring[r][2] = w2 | (FR.RING_EMPTY << FR.RING_TICK_SHIFT);
@@ -290,9 +308,8 @@ library ForesightAdmin {
 
     function _setTiers(Layout storage s, I.TierParams memory tp) private {
         if (
-            tp.ratioOpenQ24 > tp.ratioCloseQ24 || tp.covCloseLoQ24 > tp.covOpenLoQ24 || tp.covOpenLoQ24 > tp.covOpenHiQ24
-                || tp.covOpenHiQ24 > tp.covCloseHiQ24 || tp.eCloseQ24 > tp.eOpenQ24 || tp.dropMaxBps > 10_000
-                || tp.holdTicks == 0
+            tp.covCloseLoQ24 > tp.covOpenLoQ24 || tp.covOpenLoQ24 > tp.covOpenHiQ24 || tp.covOpenHiQ24 > tp.covCloseHiQ24
+                || tp.eCloseQ24 > tp.eOpenQ24 || tp.dropMaxBps > 10_000 || tp.holdTicks == 0
         ) revert I.InvalidParams();
         s.tp = tp;
         Core memory c = s.core;
@@ -321,7 +338,7 @@ library ForesightAdmin {
         Core memory c = s.core;
         c.H = mp.H;
         c.leakShift = mp.leakShift;
-        c.ringLen = c.flags & FR.F_SPLIT != 0 ? mp.H + 1 : mp.H;
+        c.ringLen = mp.H + 1; // H + 1 in both tick modes (FR.RING)
         s.core = c;
         s.params = Params(
             mp.etaQ24,
@@ -336,21 +353,20 @@ library ForesightAdmin {
         emit I.ModelParamsSet(mp);
     }
 
-    /// @notice Sets SPLIT, SYNTH_INDEX, KEEPER and FREEZE_BIAS. Switching SPLIT (un)subscribes TickContinue and resets
-    /// the slots (the ring length changes).
+    /// @notice Sets SPLIT, SYNTH_INDEX, KEEPER and FREEZE_BIAS. Switching SPLIT (un)subscribes our own TickContinue
+    /// (FR.TICK_CONTINUE_V12) and resets the slots (no hop of the old mode may run in the new one).
     function setFlags(uint8 flags) external {
         uint8 settable = FR.F_SPLIT | FR.F_SYNTH_INDEX | FR.F_KEEPER | FR.F_FREEZE_BIAS;
         if (flags & ~settable != 0) revert I.InvalidParams();
         Layout storage s = FRStorage.load();
         Core memory c = s.core;
         bool splitChange = (c.flags ^ flags) & FR.F_SPLIT != 0;
-        // Pause and the transient publish bits (MATERIAL, PUB_DUE, TIER_PENDING) are not the owner's to set.
+        // Pause and the transient tick bits (MATERIAL, LEARN_DUE) are not the owner's to set.
         c.flags = (c.flags & ~settable) | flags;
-        c.ringLen = flags & FR.F_SPLIT != 0 ? c.H + 1 : c.H;
         s.core = c;
         if (splitChange) {
-            if (flags & FR.F_SPLIT != 0) _sub(s, block.chainid, address(this), FR.TICK_CONTINUE, IGNORE);
-            else _unsub(s, block.chainid, address(this), FR.TICK_CONTINUE, IGNORE);
+            if (flags & FR.F_SPLIT != 0) _sub(s, block.chainid, address(this), FR.TICK_CONTINUE_V12, IGNORE);
+            else _unsub(s, block.chainid, address(this), FR.TICK_CONTINUE_V12, IGNORE);
             _resetSlots(s);
         }
         emit I.FlagsSet(flags);

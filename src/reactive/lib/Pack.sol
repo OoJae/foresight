@@ -4,7 +4,7 @@ pragma solidity ^0.8.29;
 // Fixed-width packing: every narrowing cast below is bounded by construction (saturated or masked first).
 // forge-lint: disable-start(unsafe-typecast)
 
-import { Core, Flow, Theta, Board, Pub } from "./FRStorage.sol";
+import { FR, Core, Flow, Theta, Board, Pub } from "./FRStorage.sol";
 
 /// @title Pack
 /// @notice One-SLOAD / one-SSTORE access to the hot one-word structs of ForesightReactive's storage.
@@ -84,28 +84,31 @@ library Pack {
 
     /* ---------------------------------------------------- Theta --------------------------------------------------- */
 
+    /// @dev The theta word (spec-v1.2 7.3): seven int24 offsets at 24k, n and cov (uint24) at 168 and 192, nHi and
+    /// covHi (uint16) at 216 and 232. Bits 248..255 are not a field (left as they are by the scorer).
     function loadTheta(Theta storage p) internal view returns (Theta memory t) {
         uint256 w;
         assembly ("memory-safe") {
             w := sload(p.slot)
         }
-        t.tM = int32(uint32(w));
-        t.tC = int32(uint32(w >> 32));
-        t.tL = int32(uint32(w >> 64));
-        t.tF = int32(uint32(w >> 96));
-        t.n = uint32(w >> 128);
-        t.cov = uint32(w >> 160);
-        t.nHi = uint16(w >> 192);
-        t.covHi = uint16(w >> 208);
-        t.nFlow = uint16(w >> 224);
-        t.covFlow = uint16(w >> 240);
+        t.tEsn = int24(uint24(w));
+        t.tCp1 = int24(uint24(w >> 24));
+        t.tLin = int24(uint24(w >> 48));
+        t.tFrz = int24(uint24(w >> 72));
+        t.tCp2 = int24(uint24(w >> 96));
+        t.tCp3 = int24(uint24(w >> 120));
+        t.tEns = int24(uint24(w >> 144));
+        t.n = uint24(w >> 168);
+        t.cov = uint24(w >> 192);
+        t.nHi = uint16(w >> 216);
+        t.covHi = uint16(w >> 232);
     }
 
     function storeTheta(Theta storage p, Theta memory t) internal {
-        uint256 w = uint256(uint32(t.tM)) | (uint256(uint32(t.tC)) << 32) | (uint256(uint32(t.tL)) << 64)
-            | (uint256(uint32(t.tF)) << 96) | (uint256(t.n) << 128) | (uint256(t.cov) << 160)
-            | (uint256(t.nHi) << 192) | (uint256(t.covHi) << 208) | (uint256(t.nFlow) << 224)
-            | (uint256(t.covFlow) << 240);
+        uint256 w = uint256(uint24(t.tEsn)) | (uint256(uint24(t.tCp1)) << 24) | (uint256(uint24(t.tLin)) << 48)
+            | (uint256(uint24(t.tFrz)) << 72) | (uint256(uint24(t.tCp2)) << 96) | (uint256(uint24(t.tCp3)) << 120)
+            | (uint256(uint24(t.tEns)) << 144) | (uint256(t.n) << 168) | (uint256(t.cov) << 192)
+            | (uint256(t.nHi) << 216) | (uint256(t.covHi) << 232);
         assembly ("memory-safe") {
             sstore(p.slot, w)
         }
@@ -139,6 +142,36 @@ library Pack {
         assembly ("memory-safe") {
             sstore(p.slot, w)
         }
+    }
+
+    /// @dev The raw Board word (BoardSnapshot.header, spec-v1.2 7.7): nLabels at 0, nDropped 40, blocksDone 64,
+    /// clampHits 88, tier 112, reason 120, bits 128, strikes 136, holdUntil 160, lastGapTick 200, eMinQ10 240.
+    function boardWord(Board storage p) internal view returns (uint256 w) {
+        assembly ("memory-safe") {
+            w := sload(p.slot)
+        }
+    }
+
+    function setBoardWord(Board storage p, uint256 w) internal {
+        assembly ("memory-safe") {
+            sstore(p.slot, w)
+        }
+    }
+
+    /// @dev The b-cov normalisation of a Board word (spec-v1.2 5.2), applied by `initState` on install and by
+    /// `exportState` on export, so that an exported state installs unchanged: `holdUntil` holds the remaining hold (at
+    /// most `holdTicks`; the init tick re-anchors it on its own tick number, R9), no gap marker (`lastGapTick` = 0),
+    /// the tier at most CALIBRATED (an EARNED snapshot becomes CALIBRATED with reason OK) and `eMinQ10` = 0 (the
+    /// e-process restarts at E = 1). `rest` is the remaining hold before the cap.
+    function normaliseBoardWord(uint256 w, uint256 rest, uint256 holdTicks) internal pure returns (uint256) {
+        if (rest > holdTicks) rest = holdTicks;
+        // Keep nLabels .. strikes (bits 0..159); holdUntil := rest; lastGapTick := 0; eMinQ10 := 0.
+        w = (w & ((uint256(1) << 160) - 1)) | (rest << 160);
+        if ((w >> 112) & 0xff > FR.TIER_CALIBRATED) {
+            // tier := CALIBRATED, reason := OK (tier at bit 112, reason at bit 120)
+            w = (w & ~(uint256(0xffff) << 112)) | (uint256(FR.TIER_CALIBRATED) << 112) | (uint256(FR.R_OK) << 120);
+        }
+        return w;
     }
 
     /* ----------------------------------------------------- Pub ---------------------------------------------------- */

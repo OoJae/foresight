@@ -25,7 +25,7 @@ contract FuzzTest is FRTestBase {
         FR.AAVE_RDU,
         FR.TAPE_TICK,
         FR.FORECAST_ACK,
-        FR.TICK_CONTINUE
+        FR.TICK_CONTINUE_V12
     ];
 
     function _randomLog(uint256 r) internal returns (IReactive.LogRecord memory log) {
@@ -61,7 +61,7 @@ contract FuzzTest is FRTestBase {
                 _randomFlows(r, 2);
                 _tick();
                 if (split) _hopB(nextTick - 1);
-                if (split && _publishDue()) _hopC(nextTick - 1);
+                if (split && _learnDue(nextTick - 1)) _hopC(nextTick - 1);
             } else {
                 IReactive.LogRecord memory log = _randomLog(r);
                 vm.prank(SYS);

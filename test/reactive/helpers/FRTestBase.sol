@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.29;
 
+import { Vm } from "forge-std/Vm.sol";
 import { ReactiveTest } from "reactive-test-lib/ReactiveTest.sol";
 import { IReactive } from "@reactive/src/interfaces/IReactive.sol";
+import { ISystemContract } from "@reactive/src/interfaces/ISystemContract.sol";
 
 import { ForesightReactive } from "../../../src/reactive/ForesightReactive.sol";
 import { IForesightReactive as I } from "../../../src/reactive/IForesightReactive.sol";
@@ -251,36 +253,64 @@ abstract contract FRTestBase is ReactiveTest {
         ++nextTick;
     }
 
-    /// @dev The hop code hop B emitted (2 publish, 3 tier change, 4 downgrade; 0 none), as the network would deliver it.
-    uint256 internal pendingHop;
+    /// @dev Split mode: the label word hop B handed to hop C (TickContinue(t, HOP_LEARN, yPacked)), as the network would
+    /// deliver it; `learnDue` while that hop C has not been delivered.
+    uint256 internal learnArg;
+    bool internal learnDue;
+    uint64 internal learnTick;
 
-    /// @dev Split mode: hop B, delivered as our own TickContinue log on the Reactive chain one block later.
-    function _hopB(uint64 t) internal returns (uint256 used) {
+    /// @dev A TickContinue(t, hop, arg) record of `t_` (our own log on the Reactive chain).
+    function _hopRec(ForesightReactive t_, uint64 t, uint256 hop, uint256 arg)
+        internal
+        returns (IReactive.LogRecord memory)
+    {
+        return _rec(LASNA, address(t_), FR.TICK_CONTINUE_V12, t, hop, 0, abi.encode(arg));
+    }
+
+    /// @dev Split mode: hop B, delivered as our own TickContinue(t, HOP_B, 0) one block later. Returns the gas react()
+    /// used and hop B's logs. Records logs itself: logs recorded before the call are consumed.
+    function _hopBLogs(uint64 t) internal returns (uint256 used, Vm.Log[] memory logs) {
         vm.roll(vm.getBlockNumber() + 1);
         vm.warp(vm.getBlockTimestamp() + 1);
-        uint8 tierBefore = _core().tier;
-        used = _deliver(_rec(LASNA, address(fr), FR.TICK_CONTINUE, t, 1, 0, ""));
-        Core memory c = _core();
-        if (c.flags & FR.F_TIER_PENDING != 0 && c.tier != tierBefore) {
-            pendingHop = c.tier < tierBefore ? FR.HOP_PUBLISH_WIND : FR.HOP_PUBLISH_TIER;
-        } else if (c.flags & FR.F_PUB_DUE != 0) {
-            pendingHop = FR.HOP_PUBLISH;
-        } else {
-            pendingHop = 0;
+        vm.recordLogs();
+        used = _deliver(_hopRec(fr, t, FR.HOP_B, 0));
+        logs = vm.getRecordedLogs();
+        for (uint256 i; i < logs.length; ++i) {
+            if (
+                logs[i].emitter == address(fr) && uint256(logs[i].topics[0]) == FR.TICK_CONTINUE_V12
+                    && uint256(logs[i].topics[2]) == FR.HOP_LEARN
+            ) {
+                learnArg = abi.decode(logs[i].data, (uint256));
+                learnTick = uint64(uint256(logs[i].topics[1]));
+                learnDue = true;
+            }
         }
     }
 
-    /// @dev Split mode: hop C (publish), delivered as our own TickContinue(t, 2).
+    function _hopB(uint64 t) internal returns (uint256 used) {
+        (used,) = _hopBLogs(t);
+    }
+
+    /// @dev Split mode: hop C (learn), delivered as our own TickContinue(t, HOP_LEARN, yPacked) with the word hop B
+    /// handed over (0 if it handed none).
     function _hopC(uint64 t) internal returns (uint256 used) {
         vm.roll(vm.getBlockNumber() + 1);
         vm.warp(vm.getBlockTimestamp() + 1);
-        used = _deliver(_rec(LASNA, address(fr), FR.TICK_CONTINUE, t, pendingHop == 0 ? FR.HOP_PUBLISH : pendingHop, 0, ""));
-        pendingHop = 0;
+        used = _deliver(_hopRec(fr, t, FR.HOP_LEARN, learnTick == t ? learnArg : 0));
+        learnDue = false;
     }
 
-    /// @dev True when hop B handed a publish to hop C.
-    function _publishDue() internal view returns (bool) {
-        return pendingHop != 0;
+    /// @dev True when hop B handed tick t's labels to hop C and hop C has not been delivered yet.
+    function _learnDue(uint64 t) internal view returns (bool) {
+        return learnDue && learnTick == t;
+    }
+
+    /// @dev Split mode: a whole tick, A then B then (if due) C.
+    function _tickSplit() internal {
+        _tick();
+        uint64 t = nextTick - 1;
+        _hopB(t);
+        if (_learnDue(t)) _hopC(t);
     }
 
     function _ack(uint64 epoch, uint8 status) internal returns (uint256) {
@@ -309,6 +339,62 @@ abstract contract FRTestBase is ReactiveTest {
         for (uint256 i; i < n; ++i) {
             _randomFlows(uint256(keccak256(abi.encode(seed, nextTick))), 3);
             _tick();
+        }
+    }
+
+    /* ------------------------------------------------------------------------------------------------------------ */
+    /*                                           RECORDED PUBLISHES                                                 */
+    /* ------------------------------------------------------------------------------------------------------------ */
+
+    bytes32 internal constant CALLBACK_REQUEST_T0 = keccak256("CallbackRequest(uint256,address,address,uint8,bytes)");
+    bytes32 internal constant PUBLISH_REQUESTED_T0 = keccak256("PublishRequested(uint64,uint8,uint32,uint8)");
+
+    /// @dev One setForecast request (decoded from the system contract's CallbackRequest) and its PublishRequested
+    /// trigger.
+    struct Req {
+        uint64 epoch;
+        uint32 ttl;
+        uint8 flags;
+        uint8 trigger;
+        uint64[] q90;
+        bytes32 tag;
+    }
+
+    /// @dev Every setForecast request of `rc` among `logs`, in order.
+    function _requests(Vm.Log[] memory logs, address rc) internal pure returns (Req[] memory out) {
+        uint256 n;
+        for (uint256 i; i < logs.length; ++i) {
+            if (logs[i].emitter == rc && logs[i].topics[0] == PUBLISH_REQUESTED_T0) ++n;
+        }
+        out = new Req[](n);
+        uint256 k;
+        for (uint256 i; i < logs.length; ++i) {
+            if (logs[i].emitter == SYS && logs[i].topics[0] == CALLBACK_REQUEST_T0) {
+                if (address(uint160(uint256(logs[i].topics[2]))) != rc || k >= n) continue;
+                (, bytes memory cfgBytes) = abi.decode(logs[i].data, (uint8, bytes));
+                ISystemContract.CallbackConfiguration_V_1_0 memory cfg =
+                    abi.decode(cfgBytes, (ISystemContract.CallbackConfiguration_V_1_0));
+                bytes memory p = cfg.payload;
+                bytes memory args = new bytes(p.length - 4);
+                for (uint256 j; j < args.length; ++j) {
+                    args[j] = p[j + 4];
+                }
+                Req memory r = out[k];
+                bytes32[] memory pids;
+                address rvm;
+                (rvm, r.epoch, r.ttl, r.flags, pids, r.q90, r.tag) =
+                    abi.decode(args, (address, uint64, uint32, uint8, bytes32[], uint64[], bytes32));
+            } else if (logs[i].emitter == rc && logs[i].topics[0] == PUBLISH_REQUESTED_T0) {
+                (,, out[k].trigger) = abi.decode(logs[i].data, (uint8, uint32, uint8));
+                ++k;
+            }
+        }
+    }
+
+    /// @dev How many logs of `rc` among `logs` have topic0 `t0`.
+    function _countOf(Vm.Log[] memory logs, address rc, bytes32 t0) internal pure returns (uint256 n) {
+        for (uint256 i; i < logs.length; ++i) {
+            if (logs[i].emitter == rc && logs[i].topics[0] == t0) ++n;
         }
     }
 

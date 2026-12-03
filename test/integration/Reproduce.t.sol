@@ -212,16 +212,17 @@ contract ReproduceTest is LabStack {
         }
     }
 
-    /// @dev Scored(tick, slot | kind, y, qModel, qCP, qLIN, qFRZ, covered): 10 x pinball loss at tau = 0.9.
+    /// @dev Scored v1.2 (tick, slot | kind, y, committed, covered), spec-v1.2 7.8: the published (192), CP1 (208), LIN
+    /// (224) and FRZ (240) lanes of the committed word, Q15 -> WAD; 10 x pinball loss at tau = 0.9. (Mechanical update
+    /// at P1's v1.2 flip: the same four sums, read from the committed word instead of v1.1's four WAD fields.)
     function _scored(uint256 k, bytes memory data) internal {
-        (, uint64 y, uint64 qM, uint64 qC, uint64 qL, uint64 qF, bool cov) =
-            abi.decode(data, (uint8, uint64, uint64, uint64, uint64, uint64, bool));
+        (, uint64 y, uint256 w2, bool cov) = abi.decode(data, (uint8, uint64, uint256, bool));
         ++nScored[k];
         if (cov) ++nCovered[k];
-        loss10[k][0] += _loss10(y, qM);
-        loss10[k][1] += _loss10(y, qC);
-        loss10[k][2] += _loss10(y, qL);
-        loss10[k][3] += _loss10(y, qF);
+        loss10[k][0] += _loss10(y, ((w2 >> 192) & 0xffff) * FR.WAD_PER_Q15);
+        loss10[k][1] += _loss10(y, ((w2 >> 208) & 0xffff) * FR.WAD_PER_Q15);
+        loss10[k][2] += _loss10(y, ((w2 >> 224) & 0xffff) * FR.WAD_PER_Q15);
+        loss10[k][3] += _loss10(y, ((w2 >> 240) & 0xffff) * FR.WAD_PER_Q15);
     }
 
     function _loss10(uint256 y, uint256 q) internal pure returns (uint256) {

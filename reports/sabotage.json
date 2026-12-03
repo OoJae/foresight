@@ -1,0 +1,21 @@
+{
+  "study": "D37 sabotage test (spec-v1.2 D37)",
+  "label": "Foundry",
+  "source": "test/reactive/Sabotage.t.sol",
+  "setup": "Healthy FR-LAB (MODEL, split, TAPE_TEST, default v1.2 configuration and gate, M = 3, H = 8) warmed up on the synthetic fixture until CALIBRATED; its exported state installed via initState into a fresh FR-LAB with the head W replaced by one that clamps to 0 (bias -4.0, frozen; F = the healthy head). Ticks are counted from initState; tick 1 is the init tick.",
+  "warmupCalibratedAtTick": 350,
+  "warmupWindowCoverageBps": 8691,
+  "utilizationAtInstallBps": [8852, 8510, 8822],
+  "utilizationRangeBps": [7019, 9998],
+  "esnCommittedZero": "564 of 564",
+  "gateLeavesCalibratedAfterTicks": 30,
+  "gateLeftTo": 0,
+  "gateLeftReason": 4,
+  "gateLeftWindowCoverageBps": 7753,
+  "esnHedgeShareAtGateLeaveBps": 1688,
+  "hedgeWeightBelow5pctAfterTicks": [162, 189, 167],
+  "ticksRun": 189,
+  "maxTicks": 2000,
+  "reasonCodes": "1 INTEGRITY, 2 NO_EVIDENCE, 4 MISCALIBRATED",
+  "note": "No pass threshold on either count (D37). Synthetic fixture, not a tape."
+}

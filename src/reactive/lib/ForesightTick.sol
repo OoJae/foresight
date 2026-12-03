@@ -6,7 +6,7 @@ pragma solidity ^0.8.29;
 
 import { ForesightBrain } from "../../brain/ForesightBrain.sol";
 import { IForesightReactive as I } from "../IForesightReactive.sol";
-import { FR, FRStorage, Layout, Market, Flow, Theta, Core, Params, AaveState } from "./FRStorage.sol";
+import { FR, FRStorage, Layout, Market, Flow, Core, Params, AaveState } from "./FRStorage.sol";
 import { BrainCall } from "./BrainCall.sol";
 import { ForesightScore } from "./ForesightScore.sol";
 import { Mirror } from "./Mirror.sol";
@@ -14,28 +14,31 @@ import { Q } from "./Q.sol";
 import { Pack } from "./Pack.sol";
 
 /// @title ForesightTick
-/// @notice The tick of ForesightReactive (spec 4.1, 4.2), linked and called by DELEGATECALL. At each tick, per market,
-/// in this order (test, then train):
-/// 1. close the features (and, in the lab, resync the mirror from the TapeTick truth);
-/// 2. take the tick step of the reservoir;
-/// 3. predict with every predictor and commit the predictions;
-/// 4. score the commitments that mature now (made H ticks ago);
-/// 5. update the heads on z_{T-H};
-/// 6. overwrite the ring slot.
-/// Every predictor of every market commits with the weights as they were before this tick's updates, as in the twin.
-/// FROZEN never trains, so its commitment is its calibration offset theta_F(T) plus F . z_T, and F . z_T is evaluated
-/// when the label matures, from the committed z_T (the same numbers, one hop later; it keeps F out of hop A).
-/// With the split flag, steps 1-3 run in hop A (`tick`) and 4-5 in hop B (`hopB`), triggered by our own TickContinue
-/// log; the ring then has H + 1 slots so that hop A never overwrites the commitment hop B still has to score.
+/// @notice The tick of ForesightReactive (spec-v1.2 3.7, 7.1), linked and called by DELEGATECALL. Test, then train,
+/// in three hops:
+/// - hop A (`tick`, at the clock): close the features (in the lab, resync the mirror from the TapeTick truth), take the
+///   reservoir's tick step, commit CP1, CP2, CP3, ESN, LIN and their Hedge mix ENS (`commitWord`), emit `Committed`,
+///   write ring slot T;
+/// - hop B (`hopB`): mature the commitments of T - H (y = max uHist over T-H+1..T; FROZEN predicts on the committed
+///   z), score them (`ForesightScore.score`: 7 ACI, Hedge, counters, blocks, e-process, tier) and decide F_MATERIAL on
+///   ring[T] with the tier after scoring; ForesightReactive then publishes when due. In MODEL with a valid label it
+///   hands the labels to hop C (`_handOff`);
+/// - hop C (`hopC`): the NLMS updates of W and V on the matured commitments (`w2 & FEAT_MASK`), then `wHash` and
+///   `TrainStep`.
+/// With F_SPLIT each hop is its own reaction, B and C delivered by our own TickContinue(T, hop, arg). Without it one
+/// reaction runs the same sequence: `tick` (A, then B's scoring), the publish, then `hopC`. Every predictor commits
+/// with the state before tick T's updates: theta and hx after B(T - 1), W and V after C(T - 1). The ring has H + 1
+/// slots in both modes, so the slot of T - H is first overwritten by hop A(T + 1).
 ///
-/// Features (raw in Q24, then centred and scaled to int16 Q12 with the deployment's frozen constants):
-/// f1 = 4u - 2; f2 = -1/2 log2(max(1 - u, 2^-16)) (brain.levelFeatures); f3, f4 = 32 EWMA(du_ex) at rates 1/4 and
-/// 1/32; f5 = 16 EWMA1/4(net borrow / tsa); f6 = 16 EWMA1/4(net supply / tsa); f7 = 32 EWMA1/4(positive jumps);
-/// f8 = largest drain / prior free liquidity in the tick, in [0, 4]; f9 = 32 EWMA1/4(du of Aave WETH);
-/// f10 = max over the other markets of f3. du_ex = u_T - u_{T-1} - (our own adapter's flows). EWMAs are Q20 (f9's is
-/// Q24): m += (x - m) >> k, rounded half to even.
+/// Features (spec-v1.2 3.1, the core set; raw in Q24, then centred and scaled to int16 Q12 with the deployment's frozen
+/// constants), in feature lanes 0..4 and 8: f1 = 4u - 2; f2 = -1/2 log2(max(1 - u, 2^-16)) (brain.levelFeatures);
+/// f3, f4 = 32 EWMA(du_ex) at rates 1/4 and 1/32; f5 = 16 EWMA1/4(net borrow / tsa); f9 = 32 EWMA1/4(du of Aave WETH).
+/// f6, f7 and f10 are no longer computed (lanes 5, 6, 7 and 9 of the ring word carry forecasts or 0, and FR.FEAT_MASK
+/// hides them from the brain); f8 (the largest drain in the tick, kept by `Mirror`) only sets the big-flow stratum.
+/// du_ex = u_T - u_{T-1} - (our own adapter's flows). EWMAs are Q20 (f9's is Q24): m += (x - m) >> k, rounded half to
+/// even.
 library ForesightTick {
-    /// @dev Bits 0..119 of the flow word: the five EWMA lanes m3..m7.
+    /// @dev Bits 0..119 of the flow word: the EWMA lanes (m3, m4, m5 kept; m6, m7 stay 0).
     uint256 private constant FLOW_EWMA_MASK = (uint256(1) << 120) - 1;
     /// @dev MirrorDrift is published from 1e-6 in u (Q24), the spec's bound for 80 s of interest.
     uint256 private constant DRIFT_REPORT_Q24 = 17;
@@ -43,7 +46,6 @@ library ForesightTick {
     /// @dev Per-tick working set (memory).
     struct Work {
         uint256[4] uT;
-        int256[4] f3;
         uint256[4] w2;
         uint256[4] x0;
         uint256[4] x1;
@@ -52,25 +54,27 @@ library ForesightTick {
         uint256 ua; // Aave u now (Q24)
     }
 
-    /// @notice A clock tick: the whole tick, or hop A of a split tick.
+    /// @notice A clock tick: hop A of a split tick, or (one hop) hop A and hop B's scoring.
     /// @param T Tick number: the TapeTick's tickNo, or the cron tick counter.
     /// @param data The TapeTick data (tapeTime, truth[]) when `hasTruth`; ignored otherwise.
     /// @param sc Feature constants: centre lanes 0..7 and 8..9 (int32), inverse scale lanes 0..7 and 8..9 (uint32).
-    /// @return out FR.OUT_* bits.
+    /// @return out FR.OUT_* bits for the publish decision (one hop only; 0 in split mode, where hop B decides).
+    /// @return yPacked One hop: the matured labels for `hopC` (0 when nothing is to be learned).
     function tick(uint256 T, bytes calldata data, bool hasTruth, uint256[4] calldata sc)
         external
-        returns (uint256 out)
+        returns (uint256 out, uint256 yPacked)
     {
         Layout storage s = FRStorage.load();
         Core memory c = Pack.loadCore(s.core);
-        if ((c.inited && T <= c.lastTick) || T >= FR.RING_EMPTY) return 0; // a repeated or older tick
+        if ((c.inited && T <= c.lastTick) || T >= FR.RING_EMPTY) return (0, 0); // a repeated or older tick
         if (c.pendingB != 0) {
-            _dropLostHop(s, c);
+            _lostHop(s, c);
             c.pendingB = 0;
+            c.flags &= ~FR.F_LEARN_DUE;
         }
         if (!c.inited) {
             _init(s, c, T, data, hasTruth);
-            return 0;
+            return (0, 0);
         }
         if (T != uint256(c.lastTick) + 1) {
             ForesightScore.strike(s, T, FR.STRIKE_GAP);
@@ -84,10 +88,11 @@ library ForesightTick {
         _close(s, c, w, T, data, hasTruth);
         if (c.mode == FR.MODE_MODEL) _predict(s, c, w, T, sc);
         else _predictBaseline(s, c, w, T);
+        _emitCommitted(T, c.activeMask, w.w2);
 
         bool split = c.flags & FR.F_SPLIT != 0;
-        // One hop: score the commitment of T - H before its ring slot (T mod H) is overwritten.
-        if (!split) out = _scored(c, _mature(s, c, T));
+        // One hop: hop B's scoring of T - H now (its ring slot differs from T's: the ring has H + 1 slots).
+        if (!split) (out, yPacked) = _mature(s, c, T);
         uint256 r = T % c.ringLen;
         for (uint256 m; m < FR.MAX_SLOTS; ++m) {
             if ((c.activeMask >> m) & 1 == 0) continue;
@@ -98,61 +103,118 @@ library ForesightTick {
             }
             slot[2] = w.w2[m];
         }
-        c.flags = (c.flags & ~FR.F_MATERIAL) | (_material(s, c, w) ? FR.F_MATERIAL : 0);
         if (split) {
             c.pendingB = uint32(T);
-            emit I.TickContinue(uint64(T), FR.HOP_B);
+            emit I.TickContinue(uint64(T), FR.HOP_B, 0);
+        } else {
+            c.flags = (c.flags & ~FR.F_MATERIAL) | (_material(s, c, w.w2) ? FR.F_MATERIAL : 0);
+            out |= FR.OUT_PREDICTED;
         }
         c.lastTick = uint32(T);
         c.lastTickTs = uint32(block.timestamp);
         Pack.storeCore(s.core, c);
-        return out | FR.OUT_PREDICTED;
     }
 
-    /// @notice Hop B of a split tick: mature, score, learn, tier. Runs once, for the tick hop A announced.
+    /// @notice Hop B of split tick T (spec-v1.2 7.1): runs iff `pendingB == T` and hop C is not yet due. Matures and
+    /// scores the commitments of T - H, then decides F_MATERIAL on ring[T] with the tier after scoring. In MODEL with a
+    /// valid label it sets F_LEARN_DUE and hands the labels to hop C; otherwise the tick is done (`pendingB = 0`).
+    /// @return out FR.OUT_* bits for the publish decision (0: nothing ran).
     function hopB(uint256 T) external returns (uint256 out) {
         Layout storage s = FRStorage.load();
         Core memory c = Pack.loadCore(s.core);
-        if (T == 0 || c.pendingB != T) return 0;
-        c.pendingB = 0;
-        out = _scored(c, _mature(s, c, T)) | FR.OUT_HOP;
-        if (out & FR.OUT_TIER_CHANGED != 0) {
-            // The hop code carries the tier trigger (and windDown on a downgrade) to hop C.
-            c.flags |= FR.F_TIER_PENDING;
-            emit I.TickContinue(
-                uint64(T), out & FR.OUT_DOWNGRADE != 0 ? FR.HOP_PUBLISH_WIND : FR.HOP_PUBLISH_TIER
-            );
-        } else if (c.flags & FR.F_PUB_DUE != 0) {
-            emit I.TickContinue(uint64(T), FR.HOP_PUBLISH);
+        if (T == 0 || c.pendingB != T || c.flags & FR.F_LEARN_DUE != 0) return 0;
+        uint256 yPacked;
+        (out, yPacked) = _mature(s, c, T);
+        uint256 r = T % c.ringLen;
+        uint256[4] memory w2s;
+        for (uint256 m; m < FR.MAX_SLOTS; ++m) {
+            if ((c.activeMask >> m) & 1 != 0) w2s[m] = s.mk[m].ring[r][2];
+        }
+        c.flags = (c.flags & ~FR.F_MATERIAL) | (_material(s, c, w2s) ? FR.F_MATERIAL : 0);
+        if (yPacked != 0) {
+            c.flags |= FR.F_LEARN_DUE;
+            _handOff(T, yPacked);
+        } else {
+            c.pendingB = 0;
         }
         Pack.storeCore(s.core, c);
+        return out | FR.OUT_PREDICTED | FR.OUT_HOP;
     }
 
-    /// @dev While the gate is open (or in BASELINE), any |q90 - last published q90| >= 2 pp (spec 5.3).
-    function _material(Layout storage s, Core memory c, Work memory w) private view returns (bool) {
-        if (c.mode == FR.MODE_MODEL && c.tier == FR.TIER_CLOSED) return false;
+    /// @notice Hop C of split tick T (runs iff `pendingB == T` and F_LEARN_DUE; clears both), or, without F_SPLIT, the
+    /// learning step of a one-hop tick, called by ForesightReactive after the publish with `tick`'s yPacked. A
+    /// duplicate or late hop C is a no-op.
+    /// @param arg TickContinue's data word (split) or `tick`'s yPacked (one hop).
+    function hopC(uint256 T, uint256 arg) external {
+        Layout storage s = FRStorage.load();
+        Core memory c = Pack.loadCore(s.core);
+        uint256 yPacked = arg;
+        if (c.flags & FR.F_SPLIT != 0) {
+            if (T == 0 || c.pendingB != T || c.flags & FR.F_LEARN_DUE == 0) return;
+            c.pendingB = 0;
+            c.flags &= ~FR.F_LEARN_DUE;
+            Pack.storeCore(s.core, c);
+            yPacked = _labelWord(arg);
+        }
+        _learn(s, c, T, yPacked);
+    }
+
+    /* ------------------------------------------------------------------------------------------------------------ */
+    /*            THE LABEL SEAM (spec-v1.2 7.1, D42): the only code the O2 data-word fallback changes                */
+    /* ------------------------------------------------------------------------------------------------------------ */
+
+    /// @dev Hop B hands the matured labels (yPacked: y_m uint16 Q15 at bits 16m, valid bit at 240 + m) to hop C. Today
+    /// they travel as TickContinue's data word. Under the O2 fallback (spec 7.1, 7.11): write them to `s.yPending` (a
+    /// uint256 appended last in `Layout`) and emit TickContinue(T, HOP_LEARN, 0).
+    function _handOff(uint256 T, uint256 yPacked) private {
+        emit I.TickContinue(uint64(T), FR.HOP_LEARN, yPacked);
+    }
+
+    /// @dev Hop C's labels for its tick: today TickContinue's data word `arg`. Under the O2 fallback: read and clear
+    /// `s.yPending` (arg is then 0).
+    function _labelWord(uint256 arg) private pure returns (uint256 yPacked) {
+        return arg;
+    }
+
+    /* ------------------------------------------------------------------------------------------------------------ */
+    /*                                             PUBLISH DECISION                                                 */
+    /* ------------------------------------------------------------------------------------------------------------ */
+
+    /// @dev Any |q*_pub - last published q90| >= 2 pp (spec 5.3) among the commitments `w2s` of the latest tick. Never
+    /// while CLOSED in MODEL and BASELINE (a closed gate never pokes, spec-v1.2 4.1, 6); TRIGGER ignores the tier.
+    function _material(Layout storage s, Core memory c, uint256[4] memory w2s) private view returns (bool) {
+        if (c.mode != FR.MODE_TRIGGER && c.tier == FR.TIER_CLOSED) return false;
         uint256 last = s.lastQ90;
         for (uint256 m; m < FR.MAX_SLOTS; ++m) {
             if ((c.activeMask >> m) & 1 == 0) continue;
-            uint256 q = ((w.w2[m] >> 192) & 0xffff) * FR.WAD_PER_Q15;
+            uint256 q = ((w2s[m] >> FR.LANE_PUB) & 0xffff) * FR.WAD_PER_Q15;
             uint256 l = uint64(last >> (64 * m));
             if ((q > l ? q - l : l - q) >= FR.DELTA_Q90_WAD) return true;
         }
         return false;
     }
 
-    /// @dev Keeps the core's copy of the tier in step with the scoreboard after a scored MODEL tick.
-    function _scored(Core memory c, uint256 out) private pure returns (uint256) {
-        if (out & FR.OUT_SCORED != 0 && c.mode == FR.MODE_MODEL) c.tier = uint8(out >> FR.OUT_TIER_SHIFT);
-        return out;
+    /// @dev Committed(T, ring word 2 of every active slot, in slot order).
+    function _emitCommitted(uint256 T, uint256 mask, uint256[4] memory w2) private {
+        uint256 n;
+        for (uint256 m; m < FR.MAX_SLOTS; ++m) {
+            if ((mask >> m) & 1 != 0) ++n;
+        }
+        uint256[] memory words = new uint256[](n);
+        uint256 k;
+        for (uint256 m; m < FR.MAX_SLOTS; ++m) {
+            if ((mask >> m) & 1 != 0) words[k++] = w2[m];
+        }
+        emit I.Committed(uint64(T), words);
     }
 
     /* ------------------------------------------------------------------------------------------------------------ */
     /*                                               1. CLOSE                                                       */
     /* ------------------------------------------------------------------------------------------------------------ */
 
-    /// @dev Truth resync, u_T, the peak entry of uHist, the EWMAs (MODEL) and the Aave EWMA. Works on the raw flow word
-    /// (layout in FRStorage.Flow): w.fw[m] keeps the tick's accumulators and the updated EWMA lanes.
+    /// @dev Truth resync, u_T, the peak entry of uHist, the EWMAs m3, m4, m5 (MODEL) and the Aave EWMA. Works on the raw
+    /// flow word (layout in FRStorage.Flow): w.fw[m] keeps the tick's accumulators and the updated EWMA lanes (m6 and m7,
+    /// v1.1's f6 and f7, are no longer kept: their lanes stay 0).
     function _close(Layout storage s, Core memory c, Work memory w, uint256 T, bytes calldata data, bool hasTruth)
         private
     {
@@ -179,10 +241,7 @@ library ForesightTick {
                     uint256 lanes = uint256(m3) & 0xffffff;
                     lanes |= (uint256(_ewma(fw, 24, du, 5)) & 0xffffff) << 24;
                     lanes |= (uint256(_ewma(fw, 48, Q.lane24(fw, 120), 2)) & 0xffffff) << 48; // m5 <- nb
-                    lanes |= (uint256(_ewma(fw, 72, Q.lane24(fw, 144), 2)) & 0xffffff) << 72; // m6 <- ns
-                    lanes |= (uint256(_ewma(fw, 96, int256((fw >> 192) & 0xffff) << 4, 2)) & 0xffffff) << 96; // m7 <- pj
                     fw = (fw & ~FLOW_EWMA_MASK) | lanes;
-                    w.f3[m] = m3 << 9; // 32 m3, Q20 -> Q24
                 }
             }
             w.fw[m] = fw;
@@ -243,7 +302,7 @@ library ForesightTick {
             Market storage mk = s.mk[m];
             uint256 fw = w.fw[m];
             uint256 uT = w.uT[m];
-            uint256 fWord = _features(w, m, c.activeMask, sc);
+            uint256 fWord = _features(w, m, sc);
 
             // Tick step: e = [0, 0, 0, 0, f1s, f2s, aave du, 1].
             uint256 e = (fWord & 0xffffffff) << 64;
@@ -262,39 +321,59 @@ library ForesightTick {
             w.x0[m] = x[0];
             w.x1[m] = x[1];
 
-            int256 qM = BrainCall.predict(W, x, fWord);
+            // fWord holds only the core lanes, so fWord == fWord & FEAT_MASK: the brain sees features only.
+            int256 qE = BrainCall.predict(W, x, fWord);
             int256 qL = BrainCall.predictLin(V, fWord);
-            uint256 tw = Pack.thetaWord(mk.th);
-            uint256 w2 = fWord | (T << FR.RING_TICK_SHIFT) | _strata(uT, (fw >> 208) & 0x7fff);
-            w2 |= Q.q15Clamped(qM + Q.lane32(tw, 0)) << 192;
-            w2 |= Q.q15Clamped(int256(uT) + Q.lane32(tw, 1)) << 208;
-            w2 |= Q.q15Clamped(qL + Q.lane32(tw, 2)) << 224;
-            w2 |= (uint256(Q.rshift(Q.lane32(tw, 3), 9)) & 0xffff) << 240; // theta_F(T); F . z_T is added at maturity
-            w.w2[m] = w2;
-            emit I.Forecast(uint64(T), uint8(m), uint64(((w2 >> 192) & 0xffff) * FR.WAD_PER_Q15), _contrib(W, fWord, qM));
+            w.w2[m] = commitWord(fWord, uT, qE, qL, Pack.thetaWord(mk.th), mk.hx) | (T << FR.RING_TICK_SHIFT)
+                | _strata(uT, (fw >> 208) & 0x7fff);
 
             // Keep the EWMAs; reset the accumulators; u_T, its peak and the Aave u for the next tick; x is in the ring.
             Pack.setFlowWord(mk.fl, _nextFlow(fw, uT, ua15, true));
         }
     }
 
-    /// @dev BASELINE: CP* = u + theta_CP*, and the Aave hand rule max(CP*, u + b if u_Aave >= a). No brain.
+    /// @notice The commitment of one MODEL market (spec-v1.2 3.3, 3.5, 7.2), shared by hop A and `predictNow`: the
+    /// feature lanes `fWord` (f1..f5, f9), CP1..CP3 = u + theta, ESN = qE + theta_ESN, LIN = qL + theta_LIN (each
+    /// clamped to [0, 1] in Q15), theta_FRZ at commit (int16 Q15; q*_FRZ = F . z + theta_FRZ is evaluated at maturity),
+    /// and q*_ENS = mixQ15(hx, ., theta_ENS) in the published lane 192. Tick and strata are the caller's.
+    /// @param uT Utilization (Q24). @param qE, qL The raw ESN and LIN outputs (Q24). @param tw The theta word.
+    /// @param hx The Hedge book (its cache is the one hop B(T - 1) wrote).
+    function commitWord(uint256 fWord, uint256 uT, int256 qE, int256 qL, uint256 tw, uint256 hx)
+        internal
+        pure
+        returns (uint256 w2)
+    {
+        int256 u = int256(uT);
+        w2 = fWord;
+        w2 |= Q.q15Clamped(u + Q.lane24(tw, 24 * FR.TH_CP2)) << FR.LANE_CP2;
+        w2 |= Q.q15Clamped(u + Q.lane24(tw, 24 * FR.TH_CP3)) << FR.LANE_CP3;
+        w2 |= Q.q15Clamped(qE + Q.lane24(tw, 24 * FR.TH_ESN)) << FR.LANE_ESN;
+        w2 |= Q.q15Clamped(u + Q.lane24(tw, 24 * FR.TH_CP1)) << FR.LANE_CP1;
+        w2 |= Q.q15Clamped(qL + Q.lane24(tw, 24 * FR.TH_LIN)) << FR.LANE_LIN;
+        w2 |= (uint256(Q.rshift(Q.lane24(tw, 24 * FR.TH_FRZ), 9)) & 0xffff) << FR.LANE_FRZ;
+        w2 |= ForesightScore.mixQ15(hx, w2, Q.lane24(tw, 24 * FR.TH_ENS)) << FR.LANE_PUB;
+    }
+
+    /// @notice The commitment of one BASELINE or TRIGGER market (spec-v1.2 4.1, D12), shared with `predictNow`: CP1 =
+    /// u + theta_CP1 in lane 208 and, in the published lane 192, the Aave hand rule max(CP1, u + handB) when Aave u >=
+    /// handA (disabled in v1.2 by handA = 2.0). Every other lane is 0; tick and strata are the caller's.
+    function commitBaseline(uint256 uT, uint256 tw, uint256 ua, Params memory p) internal pure returns (uint256) {
+        int256 qC = int256(uT) + Q.lane24(tw, 24 * FR.TH_CP1);
+        int256 qH = qC;
+        if (ua >= p.handA) qH = Q.max(qC, int256(uT + p.handB));
+        return (Q.q15Clamped(qH) << FR.LANE_PUB) | (Q.q15Clamped(qC) << FR.LANE_CP1);
+    }
+
+    /// @dev BASELINE and TRIGGER: `commitBaseline`. No brain, no reservoir.
     function _predictBaseline(Layout storage s, Core memory c, Work memory w, uint256 T) private {
         Params memory p = s.params;
-        int64[5] memory none;
         uint256 ua15 = Q.toQ15(w.ua);
         for (uint256 m; m < FR.MAX_SLOTS; ++m) {
             if ((c.activeMask >> m) & 1 == 0) continue;
             Market storage mk = s.mk[m];
             uint256 uT = w.uT[m];
-            int256 qC = int256(uT) + mk.th.tC;
-            int256 qH = qC;
-            if (w.ua >= p.handA) qH = Q.max(qC, int256(uT + p.handB));
-            uint256 w2 = (T << FR.RING_TICK_SHIFT) | _strata(uT, (w.fw[m] >> 208) & 0x7fff);
-            w2 |= Q.q15Clamped(qH) << 192;
-            w2 |= Q.q15Clamped(qC) << 208;
-            w.w2[m] = w2;
-            emit I.Forecast(uint64(T), uint8(m), uint64(((w2 >> 192) & 0xffff) * FR.WAD_PER_Q15), none);
+            w.w2[m] = commitBaseline(uT, Pack.thetaWord(mk.th), w.ua, p) | (T << FR.RING_TICK_SHIFT)
+                | _strata(uT, (w.fw[m] >> 208) & 0x7fff);
             Pack.setFlowWord(mk.fl, _nextFlow(0, uT, ua15, false));
         }
     }
@@ -305,35 +384,21 @@ library ForesightTick {
             | (Q.toQ15(uT) << 224) | (ua15 << 240);
     }
 
-    /// @dev The ten scaled features of market m, packed as int16 Q12 lanes 0..9: f = (f1 .. f10) in Q24, then
-    /// clip(rshift((f - c) * invS, 36), int16), one half-to-even rounding each.
-    function _features(Work memory w, uint256 m, uint256 mask, uint256[4] calldata sc)
-        private
-        returns (uint256 fWord)
-    {
+    /// @dev The core features of market m as int16 Q12 lanes 0..4 (f1..f5) and 8 (f9); every other lane is 0: f = (f1
+    /// .. f5, f9) in Q24, then clip(rshift((f - c) * invS, 36), int16), one half-to-even rounding each.
+    function _features(Work memory w, uint256 m, uint256[4] calldata sc) private returns (uint256 fWord) {
         uint256 uT = w.uT[m];
         uint256 fw = w.fw[m];
         int256 f2 = BrainCall.f2((uT * 1e18) >> 24);
-        int256 f10;
-        bool seen;
-        for (uint256 j; j < FR.MAX_SLOTS; ++j) {
-            if (j == m || (mask >> j) & 1 == 0) continue;
-            if (!seen || w.f3[j] > f10) f10 = w.f3[j];
-            seen = true;
-        }
         unchecked {
             uint256 c0 = sc[0];
             uint256 s0 = sc[2];
             fWord = _scaled(4 * int256(uT) - (int256(1) << 25), c0, s0, 0);
             fWord |= _scaled(f2 << 12, c0, s0, 1) << 16;
-            fWord |= _scaled(w.f3[m], c0, s0, 2) << 32;
+            fWord |= _scaled(Q.lane24(fw, 0) << 9, c0, s0, 2) << 32; // 32 m3
             fWord |= _scaled(Q.lane24(fw, 24) << 9, c0, s0, 3) << 48; // 32 m4
             fWord |= _scaled(Q.lane24(fw, 48) << 8, c0, s0, 4) << 64; // 16 m5
-            fWord |= _scaled(Q.lane24(fw, 72) << 8, c0, s0, 5) << 80; // 16 m6
-            fWord |= _scaled(Q.lane24(fw, 96) << 9, c0, s0, 6) << 96; // 32 m7
-            fWord |= _scaled(int256((fw >> 208) & 0x7fff) << 12, c0, s0, 7) << 112; // f8
-            fWord |= _scaled(32 * w.m9, sc[1], sc[3], 0) << 128; // f9
-            fWord |= _scaled(f10, sc[1], sc[3], 1) << 144; // f10
+            fWord |= _scaled(32 * w.m9, sc[1], sc[3], 0) << FR.LANE_F9; // f9
         }
     }
 
@@ -353,27 +418,6 @@ library ForesightTick {
         }
     }
 
-    /// @dev Readout split (Q24): [reservoir + bias, level f1-f2, flows f3-f8, Aave f9, peers f10]. The four feature
-    /// groups are rounded once each (half to even); the reservoir part is the remainder, so the parts sum to q exactly.
-    function _contrib(uint256[6] memory W, uint256 fWord, int256 q) private pure returns (int64[5] memory out) {
-        unchecked {
-            uint256 w4 = W[4];
-            int256 level = Q.lane32(w4, 0) * Q.lane16(fWord, 0) + Q.lane32(w4, 1) * Q.lane16(fWord, 1);
-            int256 flows = Q.lane32(w4, 2) * Q.lane16(fWord, 2) + Q.lane32(w4, 3) * Q.lane16(fWord, 3)
-                + Q.lane32(w4, 4) * Q.lane16(fWord, 4) + Q.lane32(w4, 5) * Q.lane16(fWord, 5)
-                + Q.lane32(w4, 6) * Q.lane16(fWord, 6) + Q.lane32(w4, 7) * Q.lane16(fWord, 7);
-            int256 aave = Q.rshift(Q.lane32(W[5], 0) * Q.lane16(fWord, 8), 12);
-            int256 peers = Q.rshift(Q.lane32(W[5], 1) * Q.lane16(fWord, 9), 12);
-            level = Q.rshift(level, 12);
-            flows = Q.rshift(flows, 12);
-            out[0] = int64(q - level - flows - aave - peers);
-            out[1] = int64(level);
-            out[2] = int64(flows);
-            out[3] = int64(aave);
-            out[4] = int64(peers);
-        }
-    }
-
     /// @dev Coverage strata of a commitment: u >= 0.95, and a drain of at least 10% of free liquidity in the tick.
     function _strata(uint256 uT, uint256 f8) private pure returns (uint256 st) {
         if (uT * 20 >= 19 * FR.Q24) st |= FR.STRATUM_HIGH_U;
@@ -384,15 +428,16 @@ library ForesightTick {
     /*                                         4-5. MATURE, SCORE, LEARN                                            */
     /* ------------------------------------------------------------------------------------------------------------ */
 
-    /// @dev Scores the commitments of tick T - H and trains the heads on them, market by market in slot order.
-    /// Returns ForesightScore's bits, with the tier after scoring in bits 8..15.
-    function _mature(Layout storage s, Core memory c, uint256 T) private returns (uint256 out) {
+    /// @dev Hop B's scoring: matures the commitments of tick T - H (y = max uHist over T-H+1..T; in MODEL FROZEN
+    /// predicts q*_FRZ = F . z + theta_FRZ on `w2 & FEAT_MASK`, into lane 240), scores them in slot order and keeps the
+    /// core's tier in step with the board (MODEL and BASELINE; TRIGGER's stays CLOSED). Returns ForesightScore's bits,
+    /// with the tier after scoring in bits 8..15, and in MODEL the valid labels for hop C.
+    function _mature(Layout storage s, Core memory c, uint256 T) private returns (uint256 out, uint256 yPacked) {
         uint256 H = c.H;
-        if (T < H) return 0;
+        if (T < H) return (0, 0);
         uint256 idx = (T - H) % c.ringLen;
         uint256[4] memory w2s;
         uint256[4] memory info;
-        uint256[8] memory xs; // x words of each matured commitment
         uint256 lastGap = s.boards[c.kind].b.lastGapTick;
         bool model = c.mode == FR.MODE_MODEL;
         bool any;
@@ -411,6 +456,7 @@ library ForesightTick {
             if (reason == 0) {
                 // y = max of the H uHist lanes of ticks tc+1 .. T: rotate lane (tc+1) mod 16 to position 0.
                 y = Q.maxLaneU16(Q.rotr16(mk.uHist, (tc + 1) & 15), H);
+                if (y > FR.Q15) y = FR.Q15;
                 if (model) {
                     // FROZEN: q*_F = F . z_{T-H} + theta_F(T - H), from the committed z.
                     if (!fLoaded) {
@@ -419,42 +465,49 @@ library ForesightTick {
                     }
                     x[0] = slot[0];
                     x[1] = slot[1];
-                    xs[2 * m] = x[0];
-                    xs[2 * m + 1] = x[1];
-                    int256 qF = BrainCall.predict(F, x, w2) + (Q.lane16(w2, 15) << 9);
-                    w2 = (w2 & ~(uint256(0xffff) << 240)) | (Q.q15Clamped(qF) << 240);
+                    int256 qF = BrainCall.predict(F, x, w2 & FR.FEAT_MASK) + (Q.lane16(w2, 15) << 9);
+                    w2 = (w2 & ~(uint256(0xffff) << FR.LANE_FRZ)) | (Q.q15Clamped(qF) << FR.LANE_FRZ);
+                    yPacked |= (y << (16 * m)) | (uint256(1) << (240 + m));
                 }
             }
             w2s[m] = w2;
             info[m] = 1 | (reason << 8) | (y << 16);
             any = true;
         }
-        if (!any) return 0;
+        if (!any) return (0, 0);
         out = ForesightScore.score(T, w2s, info) | FR.OUT_SCORED;
-        if (!model) return out;
+        if (c.mode != FR.MODE_TRIGGER) c.tier = uint8(out >> FR.OUT_TIER_SHIFT);
+    }
 
+    /// @dev Hop C's learning: NLMS on W and V on the matured commitment of T - H of every market with a valid bit in
+    /// `yPacked`, in slot order, the brain on `w2 & FEAT_MASK`; then `wHash` and TrainStep.
+    function _learn(Layout storage s, Core memory c, uint256 T, uint256 yPacked) private {
+        uint256 idx = (T - c.H) % c.ringLen;
         uint256[6] memory W = s.W;
         uint256[2] memory V = s.V;
         Params memory p = s.params;
         uint256 freeze = c.flags & FR.F_FREEZE_BIAS != 0 ? ForesightBrain.FREEZE_BIAS : 0;
+        uint256[2] memory x;
         uint256 n;
         for (uint256 m; m < FR.MAX_SLOTS; ++m) {
-            uint256 inf = info[m];
-            if (inf & 1 == 0 || (inf >> 8) & 0xff != 0) continue;
-            uint256 f = w2s[m];
-            int256 y = int256(Q.min(int256((inf >> 16) & 0xffff), int256(FR.Q15)) << 9);
-            x[0] = xs[2 * m];
-            x[1] = xs[2 * m + 1];
+            if ((yPacked >> (240 + m)) & 1 == 0) continue;
+            uint256[3] storage slot = s.mk[m].ring[idx];
+            x[0] = slot[0];
+            x[1] = slot[1];
+            uint256 f = slot[2] & FR.FEAT_MASK;
+            int256 y = int256((yPacked >> (16 * m)) & 0xffff) << 9;
             int256 q = BrainCall.predict(W, x, f);
             BrainCall.update(W, x, f, y, q, p.eta | freeze);
             int256 ql = BrainCall.predictLin(V, f);
             BrainCall.updateLin(V, f, y, ql, p.linEta | freeze);
             ++n;
         }
-        if (n == 0) return out;
+        if (n == 0) return;
         s.W = W;
         s.V = V;
-        emit I.TrainStep(uint64(T), uint8(n), keccak256(abi.encode(W)));
+        bytes32 h = keccak256(abi.encode(W));
+        s.wHash = h;
+        emit I.TrainStep(uint64(T), uint8(n), h);
     }
 
     /* ------------------------------------------------------------------------------------------------------------ */
@@ -503,9 +556,14 @@ library ForesightTick {
         }
     }
 
-    /// @dev Split mode: hop B of the previous tick never ran, and hop A is about to reuse its ring slot.
-    function _dropLostHop(Layout storage s, Core memory c) private {
+    /// @dev Split mode, at hop A with `pendingB != 0` (spec-v1.2 7.1): hop C of `pendingB` never ran (F_LEARN_DUE):
+    /// LearnLost, W and V keep their values; or hop B never ran: its maturing labels are dropped (HOP_LOST).
+    function _lostHop(Layout storage s, Core memory c) private {
         uint256 T = c.pendingB;
+        if (c.flags & FR.F_LEARN_DUE != 0) {
+            emit I.LearnLost(uint64(T));
+            return;
+        }
         if (T < c.H) return;
         uint256 idx = (T - c.H) % c.ringLen;
         for (uint256 m; m < FR.MAX_SLOTS; ++m) {
