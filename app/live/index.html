@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Foresight live</title>
+    <meta name="description" content="Foresight's contracts read live in your browser: the mainnet instance, the Mini and the nested-poke test." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%231c5b8f'/%3E%3Cpath d='M3 11 L7 7 L9 9 L13 4' stroke='white' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
+    <script>
+      try {
+        var t = localStorage.getItem("foresight:theme");
+        if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>This page reads its data with JavaScript. The same records are in the repository under reports/ and research/.</noscript>
+    <script type="module" src="/src/entry/live.tsx"></script>
+  </body>
+</html>

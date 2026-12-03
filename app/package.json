@@ -1,0 +1,32 @@
+{
+  "name": "foresight-app",
+  "private": true,
+  "type": "module",
+  "description": "Foresight's static site: the home page with the result table and the hero chart slot, the live page and the pre-registration page (spec v1.2 D36).",
+  "engines": {
+    "node": ">=23.6"
+  },
+  "scripts": {
+    "data": "node scripts/build-data.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "node scripts/build-data.ts && tsc --noEmit -p tsconfig.json && vite build",
+    "dev": "node scripts/build-data.ts && vite",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "hero-svg": "node scripts/hero-svg.ts"
+  },
+  "dependencies": {
+    "react": "19.2.9",
+    "react-dom": "19.2.9",
+    "viem": "2.58.8"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "marked": "18.2.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.8",
+    "vitest": "5.1.2"
+  }
+}

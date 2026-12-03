@@ -1,0 +1,210 @@
+// The data builder: on the real repository (what is and is not deployed today) and on an in-memory repository where
+// everything is deployed, plus its Markdown, README and demo.json handling. It must never invent data.
+
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import { lintText } from "../../ops/claims_lint.ts";
+import {
+  buildSiteData,
+  CELL_SEP,
+  extractReadmeResults,
+  FILES,
+  fsReader,
+  parseHero,
+  parseSnapshot,
+  REPO_DIR,
+  renderMarkdown,
+  splitSections,
+  tableCells,
+  type Reader,
+} from "./build-data.ts";
+import snapshotFixture from "../src/test/fixtures/s02-loops.sample.json";
+import { syntheticHero } from "../src/test/synthetic.ts";
+
+const real = buildSiteData({ builtAt: "2026-12-03T00:00:00.000Z" });
+
+/** The real repository, with some files replaced or added. */
+function overlay(files: Record<string, string | null>): Reader {
+  const disk = fsReader(REPO_DIR);
+  return (rel) => (rel in files ? files[rel] : disk(rel));
+}
+
+const A = (n: number) => `0x${n.toString(16).padStart(40, "0")}`;
+
+describe("on the repository as committed", () => {
+  it("reports FR-MAIN and the Mini's Lasna side as not deployed, and the Mini's Base side as deployed", () => {
+    expect(real.frMain).toBeNull();
+    expect(real.mini.lasna).toBeNull();
+    expect(real.mini.base?.vaultA).toBe("0xd3c461F4fe3584DEA1172794F1450E07D25656eb");
+    expect(real.mini.base?.vaultB).toBe("0x6e35DB90d9B28381511Cd3FdcDCaF03b4A67bE03");
+    expect(real.mini.window).toEqual({ fromTick: 250, toTick: 370 });
+  });
+
+  it("finds S0.2's three contracts and the allocator they target", () => {
+    expect(real.spike).toMatchObject({
+      ping: "0x52397CAf51910F18e7D5F2502c6B758961b039e5",
+      poker: "0x4E50d2A1a5EB127033d2dd69dDA8B91ed0354678",
+      rr: "0xD99A08E72be2437d73f11AAcc8965Da2c78064e0",
+      allocator: "0x6b350aDc35A094cACA440E7a6165df43ee5680C6",
+    });
+  });
+
+  it("shows no hero series while reports/demo/demo.json is absent", () => {
+    expect(real.demo).toEqual({ file: FILES.demo, present: false, hero: null, problems: [] });
+  });
+
+  it("copies the DECLARE hashes and marks the post-hoc ones", () => {
+    const record = JSON.parse(readFileSync(join(REPO_DIR, FILES.declare), "utf8")) as { declarations: { file: string; sha256: string }[] };
+    expect(real.declare.map((d) => [d.file, d.sha256])).toEqual(record.declarations.map((d) => [d.file, d.sha256]));
+    expect(real.declare.find((d) => d.file.endsWith("DECLARE.md"))?.postHoc).toBe(false);
+    expect(real.declare.find((d) => d.file.endsWith("DECLARE-2.md"))?.postHoc).toBe(true);
+  });
+
+  it("hashes the PREREG draft as sha256sum would and leaves the frozen hash pending", () => {
+    const sha = createHash("sha256").update(readFileSync(join(REPO_DIR, FILES.preregDraft))).digest("hex");
+    expect(real.prereg).toEqual({ draftFile: FILES.preregDraft, draftSha256: sha, frozenFile: null, frozenSha256: null });
+  });
+
+  it("copies the warm-start hashes", () => {
+    const w = JSON.parse(readFileSync(join(REPO_DIR, FILES.warmstart), "utf8"));
+    expect(real.warmstart?.instances.map((i) => i.name)).toEqual(["FR-LAB", "FR-BASE", "FR-E"]);
+    expect(real.warmstart?.instances[0].modelHash).toBe(w.frLab.modelHash);
+    expect(real.warmstart?.tierParamsHash).toBe(w.tierParamsHash);
+  });
+
+  it("takes the README's result table, every row labelled Twin, rows kept in the README's own form", () => {
+    const r = real.readmeResults!;
+    expect(r.label).toBe("Twin");
+    expect(r.header[0]).toBe("Label");
+    expect(r.rows.length).toBeGreaterThanOrEqual(8);
+    for (const row of r.rows) expect(row.split(CELL_SEP)[0]).toBe("Twin");
+    expect(r.rows.every((row) => row.split(CELL_SEP).length === r.header.length)).toBe(true);
+    // A question row reads "...? | No" as in the README, which is what the claims lint's question rule reads.
+    expect(r.rows.some((row) => /\? \| No\b/.test(row))).toBe(true);
+  });
+
+  it("renders every content section and passes the claims lint as built", () => {
+    for (const page of ["home", "live", "prereg", "tiers"]) expect(Object.keys(real.content[page] ?? {})).not.toHaveLength(0);
+    const findings = lintText(JSON.stringify(real, null, 1), "app/src/generated/site-data.json", { kind: "code" });
+    expect(findings).toEqual([]);
+  });
+
+  it("points the reads at public endpoints with their measured range caps", () => {
+    expect(real.chains.reactive).toMatchObject({ id: 1597, rpc: "https://mainnet-rpc.rnk.dev", logRange: 30_000 });
+    expect(real.chains.lasna).toMatchObject({ id: 5318007, rpc: "https://lasna-rpc.rnk.dev", logRange: 30_000 });
+    expect(real.chains.baseSepolia).toMatchObject({ id: 84532, logRange: 50_000 });
+  });
+});
+
+describe("once everything is deployed", () => {
+  const data = buildSiteData({
+    builtAt: "2026-12-03T00:00:00.000Z",
+    read: overlay({
+      [FILES.mainReactive]: JSON.stringify({ frMain: A(0xf1), deployBlock: 11_000_000 }),
+      [FILES.mainBase]: JSON.stringify({ store: A(0x5e) }),
+      [FILES.miniLasna]: JSON.stringify({ frLab: A(0xab), rrAC: A(0xac), rrB: A(0xbb), registry: A(0x99), frBase: A(0) }),
+      [FILES.s02]: JSON.stringify(snapshotFixture),
+      [FILES.preregFrozen]: `${"ab".repeat(32)}  docs/PREREG.v1.2.md\n`,
+      [FILES.demo]: JSON.stringify({ hero: syntheticHero() }),
+    }),
+  });
+
+  it("reads FR-MAIN with its store and recorded deploy block", () => {
+    expect(data.frMain).toEqual({ address: A(0xf1), deployBlock: 11_000_000, lockBlock: null, store: A(0x5e), file: FILES.mainReactive });
+  });
+
+  it("reads the Mini's forecaster on Lasna", () => {
+    expect(data.mini.lasna).toEqual({ file: FILES.miniLasna, frLab: A(0xab), rrA: A(0xac), rrB: A(0xbb), registry: A(0x99) });
+  });
+
+  it("reads the committed S0.2 snapshot", () => {
+    expect(data.s02Snapshot?.loops).toHaveLength(8);
+    expect(data.s02Snapshot?.rrDeployBlock).toBe("9808828");
+  });
+
+  it("reads the frozen PREREG hash", () => {
+    expect(data.prereg.frozenSha256).toBe("ab".repeat(32));
+  });
+
+  it("passes a valid hero series through unchanged", () => {
+    expect(data.demo.present).toBe(true);
+    expect(data.demo.problems).toEqual([]);
+    expect(data.demo.hero).toEqual(syntheticHero());
+  });
+
+  it("treats a zero address as not deployed", () => {
+    const d = buildSiteData({ builtAt: "x", read: overlay({ [FILES.mainReactive]: JSON.stringify({ frMain: A(0) }) }) });
+    expect(d.frMain).toBeNull();
+  });
+});
+
+describe("demo.json validation", () => {
+  it("reports what is missing instead of drawing", () => {
+    expect(parseHero({})).toEqual({ hero: null, problems: ["no `hero` object in demo.json"] });
+    const bad = { ...syntheticHero(), q90: [1.5, 0.2], venue: "Twin" };
+    const r = parseHero({ hero: bad });
+    expect(r.hero).toBeNull();
+    expect(r.problems.join("; ")).toMatch(/hero\.q90/);
+    expect(r.problems.join("; ")).toMatch(/hero\.venue/);
+  });
+
+  it("rejects times that do not increase", () => {
+    const h = syntheticHero();
+    h.t[1] = h.t[0];
+    expect(parseHero({ hero: h }).problems.join("; ")).toMatch(/increase/);
+  });
+
+  it("reports a file that is not JSON", () => {
+    const d = buildSiteData({ builtAt: "x", read: overlay({ [FILES.demo]: "{ not json" }) });
+    expect(d.demo.present).toBe(true);
+    expect(d.demo.hero).toBeNull();
+    expect(d.demo.problems[0]).toMatch(/not valid JSON/);
+  });
+});
+
+describe("the S0.2 snapshot parser", () => {
+  it("accepts ops/loops.ts's output", () => {
+    const s = parseSnapshot(snapshotFixture);
+    expect(s.loops[0]).toMatchObject({ n: "1", outcome: "NoOp", pass: true });
+    expect(s.loops[4].skip?.reason).toBe(7);
+  });
+
+  it("refuses a malformed leg", () => {
+    const broken = structuredClone(snapshotFixture) as { loops: { ping: { tx: string } }[] };
+    broken.loops[0].ping.tx = "0x12";
+    expect(() => parseSnapshot(broken)).toThrow(/bad ping leg/);
+    expect(() => parseSnapshot({})).toThrow(/no loops/);
+  });
+});
+
+describe("Markdown", () => {
+  it("splits sections and refuses a duplicate name", () => {
+    expect(splitSections("intro\n<!-- @section a -->\nA\n<!-- @section b -->\nB\n")).toEqual({ a: "A", b: "B" });
+    expect(() => splitSections("<!-- @section a -->\n<!-- @section a -->")).toThrow(/twice/);
+  });
+
+  it("links site pages relatively, repo paths to the repo URL or as plain paths, and keeps web links", () => {
+    expect(renderMarkdown("[live](site:live/)", null)).toContain('href="@@BASE@@live/"');
+    expect(renderMarkdown("[gate](docs/gate.md)", null)).toContain('<span class="repo-ref" title="in the repository: docs/gate.md">gate</span>');
+    expect(renderMarkdown("[gate](docs/gate.md)", "https://example.org/r/blob/dev/")).toContain('href="https://example.org/r/blob/dev/docs/gate.md"');
+    expect(renderMarkdown("[x](https://reactscan.net)", null)).toContain('href="https://reactscan.net"');
+  });
+
+  it("wraps tables in a horizontal scroller", () => {
+    expect(renderMarkdown("| a | b |\n|---|---|\n| 1 | 2 |", null)).toContain('<div class="table-scroll" tabindex="0"><table>');
+  });
+
+  it("splits table cells, keeping escaped pipes", () => {
+    expect(tableCells("| a | b \\| c | d |")).toEqual(["a", "b | c", "d"]);
+  });
+
+  it("finds no result table in a README without the heading", () => {
+    expect(extractReadmeResults("# x\n\n## Other\n\n| a |\n|---|\n| 1 |\n")).toBeNull();
+    const r = extractReadmeResults("## What we found (Twin)\n\nIntro.\n\n| Q | A |\n|---|---|\n| q? | No |\n\nAfter.\n## Next\n");
+    expect(r).toEqual({ heading: "What we found (Twin)", label: "Twin", before: "Intro.", after: "After.", header: ["Label", "Q", "A"], rows: [["Twin", "q?", "No"]] });
+  });
+});

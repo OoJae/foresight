@@ -9,6 +9,7 @@ __pycache__/
 .venv/
 *.pyc
 reports/tmp/
+app/dist/
 tape/raw/*/rpc-cache/
 # internal design notes (rival analysis etc.): keep out of the public repo
 docs/design-record/

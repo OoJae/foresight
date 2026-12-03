@@ -1,0 +1,41 @@
+# Foresight's site
+
+A static site with three pages (spec v1.2 D36):
+
+- **Overview** (`index.html`): what Foresight is, the hero chart slot, where each result comes from (with its label),
+  and the README's result table. The hero chart draws `reports/demo/demo.json` once `make demo` has written it, after
+  the pre-registration freeze; until then it shows a pending panel and draws nothing.
+- **Live** (`live/`): FR-MAIN (Live, mainnet shadow), the Mini (On-chain replay) and S0.2 (On-chain test), read in the
+  browser from public RPC endpoints. A contract that is not deployed says so and lists what will appear.
+- **Pre-registration** (`prereg/`): the PREREG status, the DECLARE hashes and the warm-start hashes.
+
+All prose is in `src/content/*.md`, so the claims lint (`ops/claims_lint.ts`) reads every sentence a visitor reads.
+Addresses and records are copied in at build time by `scripts/build-data.ts` from the repository's `reports/`,
+`research/v12/`, `deploy/` and `README.md`; nothing is fetched at build time, and the browser only reads (`eth_call`,
+`eth_getLogs`), never signs or sends.
+
+## Build, test, preview
+
+```bash
+npm --prefix app ci
+npm --prefix app run build
+npm --prefix app test
+npm --prefix app run preview
+```
+
+The build writes `app/dist/`, which any static host can serve from any folder (all links are relative). Set
+`FORESIGHT_REPO_URL` to a repository URL ending in `/blob/<branch>` to turn repository paths in the prose into links.
+
+## The hero chart's input
+
+`make demo` writes `reports/demo/demo.json`; the chart reads its `hero` object (the type `HeroSeries` in
+`src/lib/site-data.ts`): `label`, `venue` ("Foundry" or "On-chain replay"), `market`, and per tick `t` (unix
+seconds), `uPeak` and `q90` (fractions, the published `min(lane, 1)`), `netBp` and `ensMinusRuleBp` (signed basis
+points or null); plus `gate` intervals, `runs` (`by`: "team" or "foresight", optional `tx`), `withdrawals` (ETH)
+and `markers`. A file that does not match is reported, not drawn. The same drawing as a standalone figure:
+
+```bash
+npm --prefix app run hero-svg
+```
+
+It writes `reports/figures/hero.svg` when `reports/demo/demo.json` exists, and nothing otherwise.
