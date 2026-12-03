@@ -40,6 +40,46 @@ class PreregNumbers(unittest.TestCase):
         self.assertIn("UPPER BOUND", e["vault.e_chain.pokes_executed"]["note"])
         self.assertLessEqual(e["vault.e_chain.exclusive_executed"]["value"], e["vault.e_chain.pokes_executed"]["value"])
 
+    def test_non_numeric_quotes_keep_their_source_object(self):
+        e = {x["id"]: x for x in PN.build()["numbers"]}
+        for i in ("vault.e_minus_a.favour", "vault.c2_vs_a.x5", "vault.c2_vs_a.x1", "vault.e_chain_minus_a.x1.favour"):
+            self.assertIsNone(e[i]["value"], i)
+            sv = e[i]["source_value"]
+            self.assertIsInstance(sv, dict, i)
+            self.assertTrue(e[i]["text"].startswith(f"{sv['x_better']} of"), i)
+            self.assertTrue(e[i]["text"].endswith(f" {sv['differ']}"), i)
+        # a plain number formatted from an object keeps the number only
+        self.assertNotIn("source_value", e["vault.c2_minus_a.x1.idle_pp"])
+        self.assertIsInstance(e["vault.c2_minus_a.x1.idle_pp"]["value"], float)
+
+    def test_max_over(self):
+        e = {x["id"]: x for x in PN.build()["numbers"]}["parity_d44.eproc_max_diff_2dp"]
+        self.assertEqual(len(e["max_over"]), 3)
+        self.assertIn(e["source"], e["max_over"])
+        d = PN._json("research/v12/results/parity_d43.json")
+        vals = [PN.get(d, p.split("#/", 1)[1].split("/")) for p in e["max_over"]]
+        self.assertEqual(e["value"], max(vals))
+        self.assertEqual(f"{max(vals):.2f}", e["text"])
+        self.assertIn("d43_hcap", e["source"])
+        self.assertEqual(e["study"], PN.S01E_D44)
+
+    def test_float_e_peak(self):
+        e = {x["id"]: x for x in PN.build()["numbers"]}["parity.kelp.E_peak_float"]
+        self.assertTrue(e["matches"])
+        self.assertIn("float twin", e["study"])
+        self.assertIn("/off/", e["source"])
+
+    def test_d9_tolerances(self):
+        """The thresholds the README quotes; parity.json (declared run) and parity_d43.json (DECLARE-5) record the same."""
+        a = PN._json("research/v12/results/parity.json")["tolerances"]
+        b = PN._json("research/v12/results/parity_d43.json")["tolerances"]
+        self.assertEqual(a, b)
+        e = {x["id"]: x for x in PN.build()["numbers"]}
+        for i, t in (("d9.tolerance.l90", "0.1%"), ("d9.tolerance.coverage_pp", "0.2"), ("d9.tolerance.log10E", "0.05")):
+            self.assertTrue(e[i]["matches"], i)
+            self.assertEqual(e[i]["text"], t)
+            self.assertIn("D-9 tolerance", e[i]["study"])
+
     def test_format_check_catches_drift(self):
         PN.JSON_ENTRIES.append(("_probe", PN.RES, ["bank_protocols", "old", "episodes"], PN.INT, "703", PN.S01C, ""))
         try:

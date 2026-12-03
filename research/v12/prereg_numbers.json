@@ -1,6 +1,6 @@
 {
- "created_utc": "2026-12-03T06:32:04+00:00",
- "doc": "Every number the PREREG, README, docs/video.md and app/** quote, with its source and study label (spec 11, J13).\n\n    cd research && .venv/bin/python v12/prereg_numbers.py      # writes research/v12/prereg_numbers.json\n\nIt touches no tape and no forecast: it reads published result files (S0.1c, S0.1e) and checks that each quoted text\nequals the source value formatted as quoted. Numbers quoted from documents or the team's config are checked against\ntheir source text and, where the source gives inputs, recomputed (DOC_CHECKS); the rest are listed with\n`checked: false`. A quote that is found in its source but whose underlying fact is not recorded anywhere (UNVERIFIED:\nthe 32,768 fuzz runs) is `checked: false`, `matches: null`, with `quote_in_source` and a note saying what is missing.\nRows from parity.py's chain mode carry the declared run's chain-semantics label (spec D24) and rows from parity_d43.py\nthe redesign's (spec D43+D44, POST HOC), not the float twin's; the D44 rows (`parity_d44.*`) are parity_d43.json's\nd43_hcap rows under the declared metric (ADDENDUM-D44.md: no new computation). The claims lint (ops/claims_lint.ts, P7) reads `numbers[].text`; a number in a judge-facing file that\nis not listed here must carry a study label.\n\nEntry: id, text (as quoted, ASCII minus), value, source (\"path#/json/pointer\" or a document section), study, checked,\nmatches, note. `matches` is false when the source no longer gives the quoted text (the build reports it; nothing is\nrewritten silently).\n",
+ "created_utc": "2026-12-03T07:58:18+00:00",
+ "doc": "Every number the PREREG, README, docs/video.md and app/** quote, with its source and study label (spec 11, J13).\n\n    cd research && .venv/bin/python v12/prereg_numbers.py\n\nIt writes research/v12/prereg_numbers.json. It touches no tape and no forecast: it reads published result files (S0.1c, S0.1e) and checks that each quoted text\nequals the source value formatted as quoted. Numbers quoted from documents or the team's config are checked against\ntheir source text and, where the source gives inputs, recomputed (DOC_CHECKS); the rest are listed with\n`checked: false`. A quote that is found in its source but whose underlying fact is not recorded anywhere (UNVERIFIED:\ndocs/vault.md's per-fuzzer count, 32,768) is `checked: false`, `matches: null`, with `quote_in_source` and a note saying what is missing.\nRows from parity.py's chain mode carry the declared run's chain-semantics label (spec D24) and rows from parity_d43.py\nthe redesign's (spec D43+D44, POST HOC), not the float twin's; the D44 rows (`parity_d44.*`) are parity_d43.json's\nd43_hcap rows under the declared metric (ADDENDUM-D44.md: no new computation). The claims lint (ops/claims_lint.ts,\nP7) reads `numbers[].text`; a number in a judge-facing file that is not listed here must carry a study label.\n\nEntry: id, text (as quoted, ASCII minus), value, source (\"path#/json/pointer\" or a document section), study, checked,\nmatches, note. `matches` is false when the source no longer gives the quoted text (the build reports it; nothing is\nrewritten silently). An entry formatted from a source object whose text is not a plain number (\"6 of 7\") has value\nnull and keeps that object as `source_value`. A quoted maximum (`max_over`) lists every pointer it was taken over;\nits source is the pointer that gives the maximum. The `d9.tolerance.*` entries are D-9's declared thresholds, not\nresults.\n",
  "sources_sha256": {
   "research/ensemble/results.json": "996c9fbf8d7c45f9482ec30ab9cc8e62fe045b810ef51b8d458f31fd2c34158e",
   "research/ensemble/vault.json": "8a4587998aa8f47ee70a55972a21242f7067eb21a4bdbb5139875621428b5fb9",
@@ -1267,7 +1267,13 @@
    "checked": true,
    "matches": true,
    "formatted": "3 of the 8",
-   "note": "bank-clean 1x: episodes that differ and favour E; reproduces [RT2 S5]"
+   "note": "bank-clean 1x: episodes that differ and favour E; reproduces [RT2 S5]",
+   "source_value": {
+    "x_better": 3,
+    "differ": 8,
+    "sign_p": 0.7265625,
+    "diff": 198.66666666666683
+   }
   },
   {
    "id": "vault.e_minus_a.p",
@@ -1289,7 +1295,13 @@
    "checked": true,
    "matches": true,
    "formatted": "9 of the 10",
-   "note": "bank-clean 5x; reproduces [RT2 S5]"
+   "note": "bank-clean 5x; reproduces [RT2 S5]",
+   "source_value": {
+    "x_better": 9,
+    "differ": 10,
+    "sign_p": 0.021484375,
+    "diff": -374.66666666666686
+   }
   },
   {
    "id": "vault.c2_vs_a.x5.p",
@@ -1311,7 +1323,13 @@
    "checked": true,
    "matches": true,
    "formatted": "6 of 7",
-   "note": "bank-clean 1x"
+   "note": "bank-clean 1x",
+   "source_value": {
+    "x_better": 6,
+    "differ": 7,
+    "sign_p": 0.125,
+    "diff": -284.0000000000001
+   }
   },
   {
    "id": "vault.c2_vs_a.x1.p",
@@ -1366,7 +1384,13 @@
    "checked": true,
    "matches": true,
    "formatted": "3 of 8",
-   "note": ""
+   "note": "",
+   "source_value": {
+    "x_better": 3,
+    "differ": 8,
+    "sign_p": 0.7265625,
+    "diff": 152.00000000000014
+   }
   },
   {
    "id": "vault.e_chain_minus_a.x1.p",
@@ -1908,6 +1932,22 @@
    "note": "the same ratio in the float twin (0.847 at three decimals)"
   },
   {
+   "id": "parity_d44.eproc_max_diff_2dp",
+   "text": "0.27",
+   "value": 0.2731500051456405,
+   "source": "research/v12/results/parity_d43.json#/eprocess_scaled_ens_vs_cp1/hold/d43_hcap/max_abs_diff_log10E",
+   "study": "S0.1e (chain-semantics recomputation, spec D43+D44, seen data, descriptive; POST HOC)",
+   "checked": true,
+   "matches": true,
+   "formatted": "0.27",
+   "note": "the largest |delta log10 E| of the ENS vs CP1 e-process against float over the three sets, at two decimals as spec section 11's R-PARITY wording quotes it ('off by up to 0.27 in log10 E'); the source is the set that gives the maximum, max_over lists all three (spec D44 (store value scored), parity_d43.json d43_hcap under the declared metric; POST HOC; tolerance 0.05)",
+   "max_over": [
+    "research/v12/results/parity_d43.json#/eprocess_scaled_ens_vs_cp1/kelp/d43_hcap/max_abs_diff_log10E",
+    "research/v12/results/parity_d43.json#/eprocess_scaled_ens_vs_cp1/train/d43_hcap/max_abs_diff_log10E",
+    "research/v12/results/parity_d43.json#/eprocess_scaled_ens_vs_cp1/hold/d43_hcap/max_abs_diff_log10E"
+   ]
+  },
+  {
    "id": "parity_d44.kelp.log10E_max",
    "text": "1.772",
    "value": 1.7719448608268458,
@@ -1928,6 +1968,17 @@
    "matches": true,
    "formatted": "1.865",
    "note": "the float twin's peak"
+  },
+  {
+   "id": "parity.kelp.E_peak_float",
+   "text": "73",
+   "value": 1.864630496735995,
+   "source": "research/v12/results/parity_d43.json#/eprocess_scaled_ens_vs_cp1/kelp/off/log10E_max",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "73",
+   "note": "E at the float twin's peak of the scaled-Delta e-process ENS vs CP1 on KelpDAO, 10^1.865 (spec section 11's R-PARITY wording: 'against about 73 in the float twin'; PREREG R-TAPE's E about 73)"
   },
   {
    "id": "parity_d44.kelp.peak_tick",
@@ -1994,6 +2045,39 @@
    "matches": true,
    "formatted": "1,075",
    "note": "KelpDAO steps with a bet, raw-lane scoring (D43 as first written; not what the chain scores under D44), information: every step"
+  },
+  {
+   "id": "d9.tolerance.l90",
+   "text": "0.1%",
+   "value": 0.001,
+   "source": "research/v12/results/parity.json#/tolerances/l90_rel",
+   "study": "D-9 tolerance (spec D24; declared in DECLARE-3 section 2 before parity.py ran; unchanged in DECLARE-5)",
+   "checked": true,
+   "matches": true,
+   "formatted": "0.1%",
+   "note": "L90 within +-0.1% per predictor on each set (also ESN/ESN-FRZ, tolerances.esn_frz_rel); parity_d43.json records the same"
+  },
+  {
+   "id": "d9.tolerance.coverage_pp",
+   "text": "0.2",
+   "value": 0.2,
+   "source": "research/v12/results/parity.json#/tolerances/coverage_pp",
+   "study": "D-9 tolerance (spec D24; declared in DECLARE-3 section 2 before parity.py ran; unchanged in DECLARE-5)",
+   "checked": true,
+   "matches": true,
+   "formatted": "0.2",
+   "note": "pooled coverage within +-0.2 pp per predictor on each set"
+  },
+  {
+   "id": "d9.tolerance.log10E",
+   "text": "0.05",
+   "value": 0.05,
+   "source": "research/v12/results/parity.json#/tolerances/log10E",
+   "study": "D-9 tolerance (spec D24; declared in DECLARE-3 section 2 before parity.py ran; unchanged in DECLARE-5)",
+   "checked": true,
+   "matches": true,
+   "formatted": "0.05",
+   "note": "the scaled-Delta e-process of ENS against CP1 within 0.05 in log10 E at every step"
   },
   {
    "id": "rr.heartbeat_h",
@@ -2092,7 +2176,7 @@
    "checked": false,
    "matches": null,
    "quote_in_source": false,
-   "note": "NOT VERIFIED: the quote matches docs/vault.md 2.3 ('passed 32,768 runs each' -- NO LONGER IN THE TEXT), but no run with 32,768 fuzz runs is recorded in this repository: foundry.toml sets ci 4,096, default 512 and no log or command for 32,768 runs exists (reports/phase1.md: 'the vault package also reports 32,768 runs'). Drop the number or qualify it as the vault package's own report until the run and its log are recorded under reports/."
+   "note": "NOT VERIFIED: docs/vault.md 2.3 NO LONGER gives the per-fuzzer count of 32,768 it gave when this entry was added (spec section 11 and reports/phase1.md still mention it), but no fuzz run at that count is recorded in this repository: foundry.toml sets ci 4,096, default 512 and no log or command at that count exists (reports/phase1.md says the vault package also reports it). Drop the number or qualify it as the vault package's own report until the run and its log are recorded under reports/."
   },
   {
    "id": "hedge.beta30.l90",

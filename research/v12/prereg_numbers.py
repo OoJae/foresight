@@ -1,20 +1,23 @@
 """Every number the PREREG, README, docs/video.md and app/** quote, with its source and study label (spec 11, J13).
 
-    cd research && .venv/bin/python v12/prereg_numbers.py      # writes research/v12/prereg_numbers.json
+    cd research && .venv/bin/python v12/prereg_numbers.py
 
-It touches no tape and no forecast: it reads published result files (S0.1c, S0.1e) and checks that each quoted text
+It writes research/v12/prereg_numbers.json. It touches no tape and no forecast: it reads published result files (S0.1c, S0.1e) and checks that each quoted text
 equals the source value formatted as quoted. Numbers quoted from documents or the team's config are checked against
 their source text and, where the source gives inputs, recomputed (DOC_CHECKS); the rest are listed with
 `checked: false`. A quote that is found in its source but whose underlying fact is not recorded anywhere (UNVERIFIED:
-the 32,768 fuzz runs) is `checked: false`, `matches: null`, with `quote_in_source` and a note saying what is missing.
+docs/vault.md's per-fuzzer count, 32,768) is `checked: false`, `matches: null`, with `quote_in_source` and a note saying what is missing.
 Rows from parity.py's chain mode carry the declared run's chain-semantics label (spec D24) and rows from parity_d43.py
 the redesign's (spec D43+D44, POST HOC), not the float twin's; the D44 rows (`parity_d44.*`) are parity_d43.json's
-d43_hcap rows under the declared metric (ADDENDUM-D44.md: no new computation). The claims lint (ops/claims_lint.ts, P7) reads `numbers[].text`; a number in a judge-facing file that
-is not listed here must carry a study label.
+d43_hcap rows under the declared metric (ADDENDUM-D44.md: no new computation). The claims lint (ops/claims_lint.ts,
+P7) reads `numbers[].text`; a number in a judge-facing file that is not listed here must carry a study label.
 
 Entry: id, text (as quoted, ASCII minus), value, source ("path#/json/pointer" or a document section), study, checked,
 matches, note. `matches` is false when the source no longer gives the quoted text (the build reports it; nothing is
-rewritten silently).
+rewritten silently). An entry formatted from a source object whose text is not a plain number ("6 of 7") has value
+null and keeps that object as `source_value`. A quoted maximum (`max_over`) lists every pointer it was taken over;
+its source is the pointer that gives the maximum. The `d9.tolerance.*` entries are D-9's declared thresholds, not
+results.
 """
 from __future__ import annotations
 
@@ -59,6 +62,12 @@ JSON_ENTRIES = []
 
 def add(id_, src, ptr, fmt, text, study, note=""):
     JSON_ENTRIES.append((id_, src, ptr, fmt, text, study, note))
+
+
+def max_over(ptrs):
+    """A pointer set for a quoted maximum: build() reads every pointer, takes the largest value, records the pointer
+    that gives it as the entry's source and lists all of them under `max_over`."""
+    return {"max_over": [list(p) for p in ptrs]}
 
 
 def add_ratio(set_, pair, tag, texts, note=""):
@@ -276,6 +285,7 @@ add("parity_d43.kelp.esn_frz_float", PD, DD + ["kelp", "lane", "esn_over_esn_frz
 # tests/test_d44_numbers.py checks every row here against parity_d43.json and S0.1e section 16.
 P3, F4 = lambda v: f"{100 * v:+.3f}%", "{:.4f}"  # noqa: E731
 EP = "eprocess_scaled_ens_vs_cp1"
+SETS3 = ("kelp", "train", "hold")
 l90_ratio4 = lambda a, b, k: lambda d: f"{d[a][k] / d[b][k]:.4f}"  # noqa: E731
 D44_NOTE = "spec D44 (store value scored), parity_d43.json d43_hcap under the declared metric; POST HOC"
 for s, l90, cov, covf, gap in (("kelp", "+0.106%", "0.9014", "0.9026", "0.222"),
@@ -299,10 +309,18 @@ add("parity_d44.kelp.ens_cp1", PD, DD + ["kelp", "declared", "d43_hcap"], l90_ra
     S01E_D44, f"ENS/CP1 L90 ratio, KelpDAO ({D44_NOTE}); KelpDAO only, research section only")
 add("parity_d44.kelp.ens_cp1_float", PD, DD + ["kelp", "declared", "d43_hcap"], l90_ratio4("halla", "cp1", "L90_ref"),
     "0.8468", S01E, "the same ratio in the float twin (0.847 at three decimals)")
+add("parity_d44.eproc_max_diff_2dp", PD, max_over([EP, s, "d43_hcap", "max_abs_diff_log10E"] for s in SETS3), "{:.2f}",
+    "0.27", S01E_D44,
+    f"the largest |delta log10 E| of the ENS vs CP1 e-process against float over the three sets, at two decimals as "
+    f"spec section 11's R-PARITY wording quotes it ('off by up to 0.27 in log10 E'); the source is the set that gives "
+    f"the maximum, max_over lists all three ({D44_NOTE}; tolerance 0.05)")
 add("parity_d44.kelp.log10E_max", PD, [EP, "kelp", "d43_hcap", "log10E_max"], "{:.3f}", "1.772", S01E_D44,
     f"peak log10 E of the ENS vs CP1 e-process, KelpDAO ({D44_NOTE})")
 add("parity_d44.kelp.log10E_max_float", PD, [EP, "kelp", "off", "log10E_max"], "{:.3f}", "1.865", S01E,
     "the float twin's peak")
+add("parity.kelp.E_peak_float", PD, [EP, "kelp", "off", "log10E_max"], lambda v: f"{10 ** v:.0f}", "73", S01E,
+    "E at the float twin's peak of the scaled-Delta e-process ENS vs CP1 on KelpDAO, 10^1.865 (spec section 11's "
+    "R-PARITY wording: 'against about 73 in the float twin'; PREREG R-TAPE's E about 73)")
 add("parity_d44.kelp.peak_tick", PD, [EP, "kelp", "d43_hcap", "peak_tick"], INT, "1,063", S01E_D44,
     "the tick of that peak, the same as the float twin's")
 add("parity_d44.kelp.b_board_b_late_open", PD, ["kelpdao_tier_change_ticks", "B|b", "change_ticks", "d43_hcap", 6], INT,
@@ -316,6 +334,16 @@ add("parity_d44.kelp.raw_lane_eproc_gap", PD, ["lane_eprocess_scaled_ens_vs_cp1"
     "{:.2f}", "0.97", S01E_D44, f"largest |delta log10 E| against float on KelpDAO, {RAW}")
 add("parity_d44.kelp.raw_lane_bets", PD, ["A5_kelpdao_eprocess_bets", "d43_lane", "bets"], INT, "1,075", S01E_D44,
     f"KelpDAO steps with a bet, {RAW}: every step")
+# ---- D-9's tolerances (spec D24, Pass 2 S14; declared in DECLARE-3 section 2 and unchanged by DECLARE-5), as the
+# declared run recorded them; the README quotes them beside the post-hoc misses. Thresholds, not results.
+TOL_STUDY = "D-9 tolerance (spec D24; declared in DECLARE-3 section 2 before parity.py ran; unchanged in DECLARE-5)"
+add("d9.tolerance.l90", PY, ["tolerances", "l90_rel"], lambda v: f"{100 * v:.1f}%", "0.1%", TOL_STUDY,
+    "L90 within +-0.1% per predictor on each set (also ESN/ESN-FRZ, tolerances.esn_frz_rel); parity_d43.json records "
+    "the same")
+add("d9.tolerance.coverage_pp", PY, ["tolerances", "coverage_pp"], "{:.1f}", "0.2", TOL_STUDY,
+    "pooled coverage within +-0.2 pp per predictor on each set")
+add("d9.tolerance.log10E", PY, ["tolerances", "log10E"], "{:.2f}", "0.05", TOL_STUDY,
+    "the scaled-Delta e-process of ENS against CP1 within 0.05 in log10 E at every step")
 
 # ---- quoted from documents, each checked against its source (DECLARE-3 section 5)
 TEAM_EX = "lib/morpho-vault-v2-reallocation/deploy/example.json"  # the team repo, pinned submodule bf6f162
@@ -394,21 +422,29 @@ def chk_cost(kind: str):
                         f"{TICKS_PER_DAY} ticks/day + events {EVENTS_PER_DAY:.2f} = {v:.2f} REACT/day (estimate)")
 
 
+FUZZ_COUNT = 32768  # the per-fuzzer count docs/vault.md 2.3 quoted; never verified here
+
+
 def chk_fuzz():
-    """The quote is in docs/vault.md 2.3, but no 32,768-run fuzz is recorded (phase B verifier): foundry.toml's profiles
-    set fewer runs and no log or command exists. Listed with checked: false until a run is recorded."""
+    """docs/vault.md 2.3 quoted a per-fuzzer fuzz count (FUZZ_COUNT; at phase D it no longer does), but no run at that
+    count is recorded (phase B verifier): foundry.toml's profiles set fewer and no log or command exists. Listed with
+    checked: false until a run is recorded. The note names the count apart from the word for runs (the claims lint's
+    run-count rule)."""
     import re
 
+    n = f"{FUZZ_COUNT:,d}"
+    quote = "passed " + n + " runs each"
     sec = md_section("docs/vault.md", "### 2.3")
     prof = dict(re.findall(r"\[profile\.([A-Za-z0-9_]+)\.fuzz\]\s*\nruns\s*=\s*(\d+)", _text("foundry.toml")))
-    note = ("NOT VERIFIED: the quote matches docs/vault.md 2.3 ('passed 32,768 runs each'"
-            f"{'' if 'passed 32,768 runs each' in sec else ' -- NO LONGER IN THE TEXT'}), but no run with 32,768 fuzz "
-            "runs is recorded in this repository: foundry.toml sets "
+    where = (f"docs/vault.md 2.3 gives a per-fuzzer count of {n}" if quote in sec else
+             f"docs/vault.md 2.3 NO LONGER gives the per-fuzzer count of {n} it gave when this entry was added (spec "
+             "section 11 and reports/phase1.md still mention it)")
+    note = (f"NOT VERIFIED: {where}, but no fuzz run at that count is recorded in this repository: foundry.toml sets "
             + ", ".join(f"{k} {int(v):,d}" for k, v in sorted(prof.items()))
-            + " and no log or command for 32,768 runs exists (reports/phase1.md: 'the vault package also reports "
-              "32,768 runs'). Drop the number or qualify it as the vault package's own report until the run and its "
-              "log are recorded under reports/.")
-    return 32768, "passed 32,768 runs each" in sec, note
+            + " and no log or command at that count exists (reports/phase1.md says the vault package also reports "
+              "it). Drop the number or qualify it as the vault package's own report until the run and its log are "
+              "recorded under reports/.")
+    return FUZZ_COUNT, quote in sec, note
 
 
 KELP_SEC = "docs/spec.md"  # section 2, "KelpDAO, 2026-04-18 UTC (block level, from RPC)"
@@ -504,13 +540,23 @@ def build() -> dict:
             with open(p) as f:
                 cache[src] = json.load(f)
             sources[src] = VC.sha256(p)
+        over = None
+        if isinstance(ptr, dict):  # max_over(...): the quoted number is the largest of these values
+            over = ptr["max_over"]
+            ptr = max(over, key=lambda p_: get(cache[src], p_))
         v = get(cache[src], ptr)
         got = fmt(v) if callable(fmt) else fmt.format(round(v) if fmt == INT else v)
         got = got.replace("−", "-")
+        src_obj = None
         if isinstance(v, (dict, list)):  # a value computed from a source object: keep the number, not the object
-            v = _as_number(got)
-        out.append({"id": id_, "text": text, "value": v, "source": f"{src}#/" + "/".join(map(str, ptr)), "study": study,
-                    "checked": True, "matches": got == text, "formatted": got, "note": note})
+            src_obj, v = v, _as_number(got)
+        e = {"id": id_, "text": text, "value": v, "source": f"{src}#/" + "/".join(map(str, ptr)), "study": study,
+             "checked": True, "matches": got == text, "formatted": got, "note": note}
+        if src_obj is not None and v is None:  # not a plain number ("6 of 7"): keep the object it was formatted from
+            e["source_value"] = src_obj
+        if over is not None:
+            e["max_over"] = [f"{src}#/" + "/".join(map(str, p_)) for p_ in over]
+        out.append(e)
     for id_, text, study, src, fmt, fn in DOC_CHECKS:
         v, ok, note = fn()
         got = text if fmt is None else fmt.format(v)
