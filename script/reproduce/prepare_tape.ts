@@ -24,16 +24,23 @@
 // measured on it and no WithdrawProbe schedule is sealed).
 //
 // Usage: npx tsx script/reproduce/prepare_tape.ts <rawDir> --out <dir> [--window full|crunch|onset] [--ticks A-B]
-//                                                 [--no-schedule] [--summary <path>]
+//                                                 [--continues <summary.json>] [--no-schedule] [--summary <path>]
 //                                                 [--vault-assets 50e18] [--min-request 5e16] [--chunks 250]
 // --window crunch keeps the 6 hours around the first tape-market lock (u >= 99%): 3 h before, 3 h after.
 // --window onset keeps the DEMO slice (spec 7.1): 60 min before the first lock to 15 min after (on KelpDAO, L locks
 // at 19:59:47 UTC, so 18:59:47-20:14:47, the spec's 19:00-20:15).
-// --ticks A-B (a tick window, spec-v1.2 5.5: `make mini-state` plays KelpDAO ticks 0-249, `make mini` and `make demo`
-// ticks 250-370) keeps truth rows A..B inclusive: row A is the snapshot the tape opens from (its TapeTick 0) and rows
-// A+1..B become ticks 1..B-A. Logs are kept by source block, in (block of row A, block of row B], so adjacent windows
-// (0-249, 249-370) partition the tape's logs exactly; nothing after tick B is framed. A window is a tape of its own:
-// name `<tape>-t<A>-<B>`, hence its own tape id (encode_frames tapeIdOf(name)). It overrides --window.
+// --ticks A-B (a tick window, spec-v1.2 5.5) keeps truth rows A..B inclusive: row A is the snapshot the tape opens from
+// (its TapeTick 0) and rows A+1..B become ticks 1..B-A. Logs are kept by source block, in (block of row A, block of row
+// B], so adjacent windows (0-249, 249-370) partition the tape's logs exactly; nothing after tick B is framed. A window
+// is a tape of its own: name `<tape>-t<A>-<B>`, hence its own tape id (encode_frames tapeIdOf(name)). It overrides
+// --window. The Mini windows (orchestrator decision, 2026-12-03): `make mini-state` plays KelpDAO ticks 0-249
+// (`--ticks 0-249`) and exports the state at the end of tick 249; `make mini` and `make demo` play ticks 250-370 from
+// that state (`--ticks 249-370`: row 249 is the opening snapshot, ticks 1..121 are KelpDAO ticks 250..370).
+// --continues <summary.json> (the adjacency check) names the summary of the window this one continues (its
+// reproduce.json, or the --summary copy, e.g. reports/mini-state/tape.json). It refuses unless both windows come from
+// the same source tape (name and sha256) and this window's opening row is that window's last row: the same source
+// tick and the same row bytes (sha256 of the row's canonical JSON). Every summary records its `openingRow` and
+// `lastRow` ({ sourceTick, block, t, sha256 }) for this check.
 //
 // july-train (`make warmstart`): `prepare_tape.ts tape/raw/july-train --out <dir> --no-schedule` (the whole tape: 5,400
 // ticks of 80 s from 2025-07-14 00:00 UTC; spec-v1.2 5.2). It has no lock, so only --window full and --ticks apply.
@@ -55,6 +62,7 @@ interface Args {
   out: string;
   window: "full" | "crunch" | "onset";
   ticks: [number, number] | null;
+  continues: string;
   schedule: boolean;
   summary: string;
   vaultAssets: bigint;
@@ -81,6 +89,7 @@ export function parseArgs(argv: string[]): Args {
     out: "",
     window: "full",
     ticks: null,
+    continues: "",
     schedule: true,
     summary: "",
     vaultAssets: 50n * WAD,
@@ -92,6 +101,7 @@ export function parseArgs(argv: string[]): Args {
     if (argv[i] === "--out") a.out = next();
     else if (argv[i] === "--window") a.window = next() as Args["window"];
     else if (argv[i] === "--ticks") a.ticks = parseTicks(next());
+    else if (argv[i] === "--continues") a.continues = next() ?? "";
     else if (argv[i] === "--no-schedule") a.schedule = false;
     else if (argv[i] === "--summary") a.summary = next();
     else if (argv[i] === "--vault-assets") a.vaultAssets = parseBig(next());
@@ -102,11 +112,68 @@ export function parseArgs(argv: string[]): Args {
   }
   if (!a.raw || !a.out) {
     throw new Error(
-      "usage: prepare_tape.ts <rawDir> --out <dir> [--window full|crunch|onset] [--ticks A-B] [--no-schedule] [--summary <path>]",
+      "usage: prepare_tape.ts <rawDir> --out <dir> [--window full|crunch|onset] [--ticks A-B] " +
+        "[--continues <summary.json>] [--no-schedule] [--summary <path>]",
     );
   }
   if (!["full", "crunch", "onset"].includes(a.window)) throw new Error("--window full|crunch|onset");
+  if (argv.includes("--continues") && !a.continues) throw new Error("--continues <summary.json>");
   return a;
+}
+
+/** JSON with every object's keys sorted, so equal rows give equal bytes whatever their key order. */
+function canonical(x: unknown): string {
+  if (Array.isArray(x)) return `[${x.map(canonical).join(",")}]`;
+  if (x !== null && typeof x === "object") {
+    const o = x as Record<string, unknown>;
+    return `{${Object.keys(o)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonical(o[k])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(x);
+}
+
+/** A truth row as the adjacency check sees it: its tick in the source tape, block, time and sha256 (canonical JSON). */
+export interface RowRef {
+  sourceTick: number;
+  block: number;
+  t: number;
+  sha256: string;
+}
+
+export function rowRef(row: TruthRow, sourceTick: number): RowRef {
+  return { sourceTick, block: row.block, t: row.t, sha256: createHash("sha256").update(canonical(row)).digest("hex") };
+}
+
+/**
+ * The adjacency check (--continues): `prev` is the summary of the window this one continues. Throws unless both come
+ * from the same source tape (name and sha256) and this window's opening row is `prev`'s last row (same source tick,
+ * same row bytes). Returns what the summary records about the window continued.
+ */
+export function checkAdjacent(
+  prev: Record<string, unknown>,
+  source: { tape: string; sha256: unknown },
+  opening: RowRef,
+): Record<string, unknown> {
+  const last = prev.lastRow as RowRef | undefined;
+  if (!last || typeof last.sha256 !== "string") {
+    throw new Error("--continues: that summary has no lastRow (prepare its window again with this prepare_tape.ts)");
+  }
+  if (prev.sourceTape !== source.tape || canonical(prev.sourceSha256 ?? null) !== canonical(source.sha256 ?? null)) {
+    throw new Error(
+      `--continues: source tape ${String(prev.sourceTape)} differs from ${source.tape} (name or sha256)`,
+    );
+  }
+  if (last.sourceTick !== opening.sourceTick) {
+    throw new Error(
+      `--continues: this window opens at source tick ${opening.sourceTick}, the previous one ends at ${last.sourceTick}`,
+    );
+  }
+  if (last.sha256 !== opening.sha256 || last.block !== opening.block || last.t !== opening.t) {
+    throw new Error(`--continues: the opening row (tick ${opening.sourceTick}) differs from the previous window's last row`);
+  }
+  return { tape: prev.tape, tapeId: prev.tapeId, ticksFrom: prev.ticksFrom, ticksTo: prev.ticksTo, lastRow: last };
 }
 
 function sha256File(path: string): string {
@@ -155,6 +222,14 @@ export function prepareTape(argv: string[]): Record<string, unknown> {
   }
   const t0 = rows[0];
   const tLast = rows[rows.length - 1];
+  const first = raw.truth.indexOf(t0);
+  const openingRow = rowRef(t0, first);
+  const lastRow = rowRef(tLast, first + rows.length - 1);
+  const sourceTape = { tape: raw.manifest.tape, sha256: raw.manifest.sha256 ?? null };
+  // The adjacency check, before anything is written.
+  const continues = args.continues
+    ? checkAdjacent(JSON.parse(readFileSync(args.continues, "utf8")), sourceTape, openingRow)
+    : null;
   const logs: RawLog[] = args.ticks
     ? raw.logs.filter((l) => l.blockNumber > t0.block && l.blockNumber <= tLast.block)
     : raw.logs.filter((l) => l.blockNumber > t0.block && l.blockTimestamp <= tLast.t + tick);
@@ -209,10 +284,15 @@ export function prepareTape(argv: string[]): Record<string, unknown> {
   const summary = {
     source: args.raw,
     sourceSha256Verified: verified,
+    sourceTape: sourceTape.tape,
+    sourceSha256: sourceTape.sha256,
     tape: name,
     window: windowName,
     ticksFrom: args.ticks ? args.ticks[0] : null,
     ticksTo: args.ticks ? args.ticks[1] : null,
+    openingRow,
+    lastRow,
+    continues,
     fromTime: t0.t,
     toTime: tLast.t,
     ticks: rows.length - 1,

@@ -15,9 +15,10 @@ import { Pack } from "./Pack.sol";
 /// artifact, which saves the cold library access of a separate DELEGATECALL in every hop B.
 ///
 /// Per label (test-then-train: these commitments were fixed H ticks ago):
-/// - loss: rho(y, q) = (y - q)(0.9 - 1{y < q}), with y in [0, 2^15] (u <= 1) and q the committed lane in [0, 65,535]
-///   (Q15; D43: a committed lane may exceed 1, only the published q90 is cut to 1; q*_FRZ stays in [0, 2^15]). 10 rho
-///   is then an exact integer (9 (y - q) or q - y, at most 9 * 2^15 < 2^19), so the per-block sums carry no rounding;
+/// - loss: rho(y, q) = (y - q)(0.9 - 1{y < q}), with y in [0, 2^15] (u <= 1) and q = min(lane, 2^15), the committed
+///   lane read as the value that leaves the chain (D43, D44: a committed lane, q*_FRZ included, lives on the wide grid
+///   [0, 65,535] Q15 and may exceed 1; the chain publishes min(lane, 1) and scores that same number). 10 rho is then an
+///   exact integer (9 (y - q) or q - y, at most 9 * 2^15 < 2^19), so the per-block sums carry no rounding;
 /// - calibration (ACI, per market and predictor): theta += gamma (1{y > q*} - 0.1), clamped to [-0.2, 0.3], one
 ///   half-to-even rounding in Q24. Clamp hits are counted;
 /// - coverage of the published predictor, per market (and for u >= 0.95 at commit); the Hedge update (MODEL).
@@ -96,7 +97,8 @@ library ForesightScore {
     /*   - hx word (Market.hx): v_i int32 Q24 at 32i, m_i uint16 Q15 at 160 + 16i, i over [CP1, CP2, CP3, ESN,    */
     /*     LIN] (FR.HX_*); bits 240..255 are written as 0;                                                          */
     /*   - ens word (Layout.ens, raw): gammaCp2 | gammaCp3 << 32 | gammaEns << 64 | beta << 96 | alpha << 128;     */
-    /*   - block words: the four 10-rho sums are [pub, CP1, ESN, FRZ]; ESN and FRZ are 0 outside MODEL.            */
+    /*   - block words: the four 10-rho sums are [pub, CP1, ESN, FRZ], each on min(lane, 2^15) (D44); ESN and FRZ  */
+    /*     are 0 outside MODEL.                                                                                     */
     /* ========================================================================================================== */
 
     /// @dev hedgeInit(): v_i = 0 and m_i = 32,768 (uniform) for the five experts.
@@ -143,7 +145,8 @@ library ForesightScore {
     }
 
     /// @dev Per-tick context of `scoreV12`: rates, the open block, and the e-process sums num = sum (L_CP1 - L_pub)
-    /// (10-rho-Q15) and den = sum 9 |q_CP1 - q_pub| (Q15) over the tick's valid labels.
+    /// (10-rho-Q15, the losses of `labelV12`) and den = sum 9 |min(q_CP1, 2^15) - min(q_pub, 2^15)| (Q15) over the
+    /// tick's valid labels (D44: both on the store value, so |num| <= den still holds label by label).
     struct Tick {
         Params p;
         uint256 ens;
@@ -183,8 +186,11 @@ library ForesightScore {
         _addToBlock(s, sb, b, x, add);
         unchecked {
             x.num += int256((add >> 56) & M56) - int256(add & M56);
+            // D44: the lanes as the losses read them, min(lane, 2^15).
             uint256 qP = (w2 >> FR.LANE_PUB) & 0xffff;
             uint256 qC = (w2 >> FR.LANE_CP1) & 0xffff;
+            if (qP > FR.Q15) qP = FR.Q15;
+            if (qC > FR.Q15) qC = FR.Q15;
             x.den += 9 * (qP > qC ? qP - qC : qC - qP);
             ++b.nLabels;
         }
@@ -213,8 +219,12 @@ library ForesightScore {
     /// @dev ACI, each `aci` (one half-to-even rounding in Q24, clamp to [-0.2, 0.3], hits counted), on the miss of its
     /// own committed lane: CP1 (gammaCp) in every mode; in MODEL also ESN (gammaModel), LIN (gammaLin), FRZ
     /// (gammaFrz), CP2 and CP3 (EnsParams) and ENS (gammaEns, on the published lane). Outside MODEL the other six
-    /// offsets are kept. The Hedge losses are the committed lanes [CP1, CP2, CP3, ESN, LIN]. Every lane is read as
-    /// uint16 in [0, 65,535] (D43: a committed lane may exceed 2^15 = 1); y <= 2^15, so a lane at or above 1 covers.
+    /// offsets are kept. The Hedge losses are those of the committed lanes [CP1, CP2, CP3, ESN, LIN]. D43, D44: a lane
+    /// is a uint16 in [0, 65,535] and may exceed 2^15 = 1; every lane is read as min(lane, 2^15) before any use (pub
+    /// 192, CP1 208, ESN 144, FRZ 240, LIN 224, CP2 80, CP3 96), so the seven losses, the block sums, the Hedge losses
+    /// and the e-process are the store value's (the number the chain publishes). y <= 2^15, so y > lane iff y >
+    /// min(lane, 2^15): the miss tests, the ACI steps and the coverage are those of the raw lane, and a lane at or
+    /// above 1 covers with loss 0.
     function labelV12(
         Market storage mk,
         Params memory p,
@@ -232,12 +242,13 @@ library ForesightScore {
         // rshift_halfEven(gamma (1{miss} 2^24 - 1,677,722), 24), computed as floor((v + 2^23 - 1 + parity) / 2^24), then
         // is clamped to [-3,355,443, 5,033,165] with the hit counted. Gammas: Params (memory) gModel at +64, gLin +96,
         // gCp +128, gFrz +160 (pinned by Score.t.sol testFuzz_label_aciMatchesReference); the ens word for CP2,
-        // CP3 and ENS.
+        // CP3 and ENS. D44: each lane is capped at 2^15 (0x8000) right after it is read.
         assembly ("memory-safe") {
             let thSlot := th.slot
             let tw := sload(thSlot)
             {
                 let qPub := and(shr(192, w2), 0xffff)
+                if gt(qPub, 0x8000) { qPub := 0x8000 }
                 covered := iszero(gt(y, qPub))
                 let l := sub(qPub, y)
                 if iszero(gt(qPub, y)) { l := mul(9, sub(y, qPub)) }
@@ -246,6 +257,7 @@ library ForesightScore {
             {
                 // CP1, gammaCp: lane 208, offset bits 24
                 let q := and(shr(208, w2), 0xffff)
+                if gt(q, 0x8000) { q := 0x8000 }
                 let l := sub(q, y)
                 if iszero(gt(q, y)) { l := mul(9, sub(y, q)) }
                 inc := or(inc, shl(56, l))
@@ -267,6 +279,7 @@ library ForesightScore {
                 {
                     // ESN, gammaModel: lane 144, offset bits 0
                     let q := and(shr(144, w2), 0xffff)
+                    if gt(q, 0x8000) { q := 0x8000 }
                     let l := sub(q, y)
                     if iszero(gt(q, y)) { l := mul(9, sub(y, q)) }
                     inc := or(inc, shl(112, l))
@@ -287,6 +300,7 @@ library ForesightScore {
                 {
                     // FRZ, gammaFrz: lane 240, offset bits 72
                     let q := and(shr(240, w2), 0xffff)
+                    if gt(q, 0x8000) { q := 0x8000 }
                     let l := sub(q, y)
                     if iszero(gt(q, y)) { l := mul(9, sub(y, q)) }
                     inc := or(inc, shl(168, l))
@@ -306,6 +320,7 @@ library ForesightScore {
                 {
                     // LIN, gammaLin: lane 224, offset bits 48
                     let q := and(shr(224, w2), 0xffff)
+                    if gt(q, 0x8000) { q := 0x8000 }
                     let l := sub(q, y)
                     if iszero(gt(q, y)) { l := mul(9, sub(y, q)) }
                     lw := or(lw, shl(128, l))
@@ -325,6 +340,7 @@ library ForesightScore {
                 {
                     // CP2, ens.gammaCp2: lane 80, offset bits 96
                     let q := and(shr(80, w2), 0xffff)
+                    if gt(q, 0x8000) { q := 0x8000 }
                     let l := sub(q, y)
                     if iszero(gt(q, y)) { l := mul(9, sub(y, q)) }
                     lw := or(lw, shl(32, l))
@@ -344,6 +360,7 @@ library ForesightScore {
                 {
                     // CP3, ens.gammaCp3: lane 96, offset bits 120
                     let q := and(shr(96, w2), 0xffff)
+                    if gt(q, 0x8000) { q := 0x8000 }
                     let l := sub(q, y)
                     if iszero(gt(q, y)) { l := mul(9, sub(y, q)) }
                     lw := or(lw, shl(64, l))
@@ -449,8 +466,9 @@ library ForesightScore {
 
     /// @notice The ensemble mix of spec 3.5, used by `_commit` (hop A) and `predictNow`: with the cached weights m_i of
     /// `hx` and the committed Q15 expert lanes of `w2` (CP1 208, CP2 80, CP3 96, ESN 144, LIN 224; each in [0, 65,535]
-    /// since D43), q*_ENS = q15Wide(udivHE((sum_i m_i q_i) << 9, sum_i m_i) + thetaEnsQ24), in [0, 65,535] (D43: on the
-    /// committed lane grid, not cut to 1; only the published q90 is, `Q.storeWad`).
+    /// since D43, mixed as they are, not capped), q*_ENS = q15Wide(udivHE((sum_i m_i q_i) << 9, sum_i m_i) +
+    /// thetaEnsQ24), in [0, 65,535] (D43: on the committed lane grid, not cut to 1). Only the value that leaves the
+    /// chain is cut to 1 (`Q.storeWad`), and hop B scores that value, min(q*_ENS, 2^15), like every lane (D44).
     /// @dev The cache of a valid book has a lane at 32,768, so the denominator is >= 32,768. An all-zero cache (an hx
     /// word never written, whose log-weights are then all 0) is read as the uniform book it encodes. num < 5 * 2^15 *
     /// 2^16 = 2^34.4, so num << 9 cannot overflow.
@@ -531,7 +549,8 @@ library ForesightScore {
     }
 
     /// @notice One step of the scaled-Delta e-process (spec 4.3) on lane j: d = floor(2^24 num / den) in Q24, with
-    /// num = sum_k (L_CP1,k - L_pub,k) and den = sum_k 9 |q_CP1,k - q_pub,k| over the tick's valid labels, then
+    /// num = sum_k (L_CP1,k - L_pub,k) and den = sum_k 9 |q_CP1,k - q_pub,k| over the tick's valid labels, each q the
+    /// store value min(lane, 2^15) (D44; `scoreV12` builds both), then
     /// E_j <- E_j (1 + lambda_j d) with lambda_j in [0, 1/2] by v1.1's online Newton step on lane j's own past.
     /// Returns floor(ln(min_{j<H} E_j) * 2^10) from the shadow word. den = 0 is no bet: nothing is written.
     /// @dev Pinball loss is 9-Lipschitz in 10-rho-Q15 units, so |num| <= den and |d| <= 1 by construction; d is

@@ -55,10 +55,32 @@ abstract contract ScoreFixtures is Test {
         return Q.lane24(tw, 24 * k);
     }
 
+    /// @dev D44: the value the chain publishes and scores for a lane, min(lane, 2^15).
+    function _cap(uint256 q) internal pure returns (uint256) {
+        return q > Q15 ? Q15 : q;
+    }
+
+    /// @dev 10 rho of a lane as `labelV12` scores it (D44): loss10(y, min(lane, 2^15)).
+    function _loss(uint256 y, uint256 q) internal pure returns (uint256) {
+        return ForesightScore.loss10(y, _cap(q));
+    }
+
+    /// @dev The Hedge losses [CP1, CP2, CP3, ESN, LIN] as `labelV12` computes them (D44: on min(lane, 2^15)).
     function _lossWord(uint256 y, Lanes memory l) internal pure returns (uint256) {
+        return _loss(y, l.cp1) | (_loss(y, l.cp2) << 32) | (_loss(y, l.cp3) << 64) | (_loss(y, l.esn) << 96)
+            | (_loss(y, l.lin) << 128);
+    }
+
+    /// @dev The same losses on the raw lanes: D43 as first written, which D44 superseded (a witness only).
+    function _rawLossWord(uint256 y, Lanes memory l) internal pure returns (uint256) {
         return ForesightScore.loss10(y, l.cp1) | (ForesightScore.loss10(y, l.cp2) << 32)
             | (ForesightScore.loss10(y, l.cp3) << 64) | (ForesightScore.loss10(y, l.esn) << 96)
             | (ForesightScore.loss10(y, l.lin) << 128);
+    }
+
+    /// @dev A random wide-grid lane: a third near 1 (2^15 +- 2,048), the rest anywhere in [0, 65,535].
+    function _wideLane(uint256 r) internal pure returns (uint256) {
+        return r % 3 == 0 ? Q15 - 2048 + (r >> 8) % 4097 : (r >> 8) & 0xffff;
     }
 }
 
@@ -184,7 +206,8 @@ contract ScoreTest is ScoreFixtures {
         h.setParams(Params({ eta: 0, linEta: 0, gModel: g[0], gLin: g[2], gCp: g[1], gFrz: g[3], handA: 0, handB: 0 }));
         h.setEns(I.EnsParams(g[4], g[5], g[6], 207_126, 0));
         h.setTheta(3, _tw(t, 7, 6, 5, 4));
-        // Every lane anywhere on the D43 grid [0, 65,535] (a committed lane may exceed 1); the label y <= 2^15.
+        // Every lane anywhere on the D43 grid [0, 65,535] (a committed lane may exceed 1; it is scored as min(lane,
+        // 2^15), D44); the label y <= 2^15.
         Lanes memory l = Lanes({
             pub: r & 0xffff,
             cp1: (r >> 16) & 0xffff,
@@ -206,12 +229,14 @@ contract ScoreTest is ScoreFixtures {
                 assertEq(_th(tw, k), t[k], "kept outside MODEL");
                 continue;
             }
-            (int256 want, uint256 hk) = h.aci(t[k], g[k], y > q[k]);
+            // D44: the miss test on the scored value min(lane, 2^15); y <= 2^15, so it is the raw lane's test.
+            assertEq(y > _cap(q[k]), y > q[k]);
+            (int256 want, uint256 hk) = h.aci(t[k], g[k], y > _cap(q[k]));
             hits += hk;
             assertEq(_th(tw, k), want, string.concat("theta lane ", vm.toString(k)));
         }
         assertEq(b.clampHits, hits, "clamp hits");
-        assertEq(covered, y <= l.pub);
+        assertEq(covered, y <= _cap(l.pub));
         assertEq((tw >> FR.TH_N_SHIFT) & 0xffffff, 8);
         assertEq((tw >> FR.TH_COV_SHIFT) & 0xffffff, covered ? 7 : 6);
         assertEq((tw >> FR.TH_NHI_SHIFT) & 0xffff, strata != 0 ? 6 : 5);
@@ -288,9 +313,10 @@ contract ScoreTest is ScoreFixtures {
         assertEq(tw >> 248, 0xab, "bits 248..255 ride along");
     }
 
-    /// D43: committed lanes above 1 (up to 65,535) are scored as they are. A published lane at or above 1 covers a
-    /// locked label (y = 2^15); its loss is q - y (it over-forecasts); the ACI offsets of covering lanes move down; the
-    /// Hedge losses are the wide lanes. (On chain q*_FRZ stays <= 2^15; `labelV12` reads lane 240 as any uint16.)
+    /// D43, D44: committed lanes may sit above 1 (up to 65,535, lane 240 included), and each is scored as the store
+    /// value min(lane, 2^15). A published lane at or above 1 covers a locked label (y = 2^15) with loss 0 (D43 as first
+    /// written charged the over-forecast q - y); the ACI offsets of covering lanes move down as before; the Hedge
+    /// losses are those of the capped lanes, so only LIN (just under 1) is charged.
     function test_label_d43_wideLanes_coverTheLockedLabel() public {
         int256[7] memory t;
         h.setTheta(0, _tw(t, 0, 0, 0, 0));
@@ -300,18 +326,165 @@ contract ScoreTest is ScoreFixtures {
         uint256 before = h.hx(0);
         (uint256 add, bool covered, uint256 hxOut,) = h.label(0, _w2(l, 1, FR.STRATUM_HIGH_U), y, true);
         assertTrue(covered, "lane 192 >= 1 covers the locked label");
-        assertEq(add & ((uint256(1) << 56) - 1), 34_078 - Q15, "pub loss: q - y");
-        assertEq((add >> 56) & ((uint256(1) << 56) - 1), 34_406 - Q15, "CP1 loss");
-        assertEq((add >> 168) & ((uint256(1) << 56) - 1), 40_000 - Q15, "lane 240 is read as uint16 (any value)");
+        assertEq(add & ((uint256(1) << 56) - 1), 0, "pub loss: min(34,078, 2^15) = y, 0 (D44)");
+        assertEq((add >> 56) & ((uint256(1) << 56) - 1), 0, "CP1 loss 0 (D44)");
+        assertEq((add >> 112) & ((uint256(1) << 56) - 1), 0, "ESN at exactly 1: loss 0");
+        assertEq((add >> 168) & ((uint256(1) << 56) - 1), 0, "lane 240 at 40,000 is scored as 1: loss 0 (D44)");
         assertEq((add >> 224) & 0xff, 1, "covered bit");
         uint256 tw = h.theta(0);
         assertEq((tw >> FR.TH_COV_SHIFT) & 0xffffff, 1, "counted as covered");
         assertEq((tw >> FR.TH_COVHI_SHIFT) & 0xffff, 1, "and in the u >= 0.95 stratum");
         assertEq(_th(tw, FR.TH_ENS), -13, "ENS covered: -13");
+        (int256 cover,) = h.aci(0, G_CP1, false);
+        assertEq(_th(tw, FR.TH_CP1), cover, "CP1 covered: its offset moves down");
+        (cover,) = h.aci(0, G_FRZ, false);
+        assertEq(_th(tw, FR.TH_FRZ), cover, "FRZ covered");
         (int256 linMiss,) = h.aci(0, G_LIN, true);
         assertEq(_th(tw, FR.TH_LIN), linMiss, "LIN at 32,767 misses y = 32,768");
-        assertEq(hxOut, h.hedgeStep(before, _lossWord(y, l), BETA), "Hedge on the wide lanes");
-        assertEq(h.loss10(y, 0xffff), 0xffff - Q15, "loss10 at the top of the grid");
+        assertEq(_lossWord(y, l), uint256(9) << 128, "the Hedge losses: LIN's 9 (y - q) = 9, every other 0");
+        assertEq(hxOut, h.hedgeStep(before, _lossWord(y, l), BETA), "Hedge on the capped lanes");
+        assertTrue(hxOut != h.hedgeStep(before, _rawLossWord(y, l), BETA), "the raw lanes (D43 as written) differ");
+        assertEq(h.loss10(y, 0xffff), 0xffff - Q15, "loss10 itself is unchanged: the cap is labelV12's read");
+    }
+
+    /// D44 on the D43 locked-market fixture (Commit.t.sol): y = 2^15 on three markets, the CP lanes u + 0.05 = 34,406,
+    /// ENS 34,078, and ESN, LIN and FRZ at or above 1 too. Every lane is scored as min(lane, 2^15) = y: every loss is
+    /// 0 and every label is covered; the ACI steps are those of D43 (each offset moves by its own cover step, theta_ENS
+    /// by -13); the five Hedge losses are equal (all 0), so a non-uniform book is unchanged; pub and CP1 score as the
+    /// same value, so den = 0 and the e-process does not bet (lane T mod H, the shadow and eMin unchanged, although
+    /// that lane has lambda > 0). D43 as first written charged q - y on every lane, moved the book and bet.
+    function test_d44_lockedMarket_noLossAtOrAboveOne() public {
+        int256[7] memory t = [int256(-1000), 2000, -3000, 4000, 5000, -6000, 7000];
+        uint256[5] memory L0 = [uint256(1000), 40_000, 3000, 90_000, 500];
+        uint256 lw0;
+        for (uint256 i; i < 5; ++i) {
+            lw0 |= L0[i] << (32 * i);
+        }
+        uint256 book = h.hedgeStep(h.hedgeInit(), lw0, 50 * BETA); // a normalised, non-uniform book
+        Lanes memory l =
+            Lanes({ pub: 34_078, cp1: 34_406, cp2: 34_406, cp3: 34_406, esn: 0xffff, lin: Q15, frz: 40_000 });
+        uint256 y = Q15;
+        uint256 T = 101; // lane 5 at H = 8
+        for (uint256 i; i < 5; ++i) {
+            h.eprocess(0, 5, 30_000, 60_000); // a history: lambda > 0, so a bet would move ln E
+        }
+        (, uint256 lam,) = h.lane(0, 5);
+        assertGt(lam, 0, "lane 5 would bet");
+        uint256[4] memory w2s;
+        uint256[4] memory info;
+        for (uint256 m; m < 3; ++m) {
+            h.setTheta(m, _tw(t, 10, 9, 10, 9));
+            h.setHx(m, book);
+            w2s[m] = _w2(l, T - 8, FR.STRATUM_HIGH_U);
+            info[m] = 1 | (y << 16);
+        }
+        uint256[8] memory lanesBefore;
+        for (uint256 i; i < 8; ++i) {
+            lanesBefore[i] = h.laneWord(0, i);
+        }
+        uint256 shadow = h.shadow(0);
+        int16 eMin = h.board(0).eMinQ10;
+        h.score(T, w2s, info);
+
+        uint256 blk = h.blockWord(0, 0);
+        assertEq(blk & ((uint256(1) << 224) - 1), 0, "the four loss sums [pub, CP1, ESN, FRZ] are 0");
+        assertEq((blk >> 224) & 0xff, 3, "three labels covered");
+        assertEq((blk >> 232) & 0xff, 3, "three labels");
+        uint32[7] memory g = [G_ESN, G_CP1, G_LIN, G_FRZ, G_CP2, G_CP3, G_ENS];
+        for (uint256 m; m < 3; ++m) {
+            uint256 tw = h.theta(m);
+            for (uint256 k; k < 7; ++k) {
+                (int256 want,) = h.aci(t[k], g[k], false);
+                assertEq(_th(tw, k), want, "each offset moves by its cover step (ACI unchanged)");
+            }
+            assertEq(_th(tw, FR.TH_ENS), 7000 - 13, "theta_ENS: -13");
+            assertEq((tw >> FR.TH_COV_SHIFT) & 0xffffff, 10, "covered");
+            assertEq(h.hx(m), book, "equal (zero) Hedge losses: the book is unchanged");
+        }
+        for (uint256 i; i < 8; ++i) {
+            assertEq(h.laneWord(0, i), lanesBefore[i], "den = 0: no e-process lane moves");
+        }
+        assertEq(h.shadow(0), shadow, "nor the shadow");
+        assertEq(h.board(0).eMinQ10, eMin, "nor eMin");
+
+        // The witnesses: on the raw lanes (D43 as first written) the losses are q - y, the Hedge moves the book, and
+        // den = 3 * 9 * (34,406 - 34,078) > 0 is a bet.
+        assertEq(_rawLossWord(y, l) & 0xffffffff, 34_406 - Q15, "raw CP1 loss");
+        assertTrue(h.hedgeStep(book, _rawLossWord(y, l), BETA) != book, "the raw losses would move the book");
+        assertEq(3 * 9 * (l.cp1 - l.pub), 8856, "the raw den");
+    }
+
+    /// D44: for any lanes on the wide grid and labels y <= 2^15, on three markets in MODEL or BASELINE, `scoreV12`
+    /// scores the store value. The block sums [pub, CP1, ESN, FRZ] (ESN and FRZ in MODEL only) and the Hedge losses
+    /// [CP1, CP2, CP3, ESN, LIN] are loss10(y, min(lane, 2^15)) label by label, and the e-process bets num = sum
+    /// (L_CP1 - L_pub) over den = sum 9 |min(q_pub, 2^15) - min(q_CP1, 2^15)|: its lane words, shadow and eMin equal
+    /// a second harness stepped by `eprocessV12` with that reference bet (no bet when den = 0).
+    function testFuzz_d44_scoreIsTheStoreValueScore(uint256 seed) public {
+        ScoreHarness ref = new ScoreHarness();
+        bool model = seed % 4 != 0;
+        if (!model) {
+            h.setCore(FR.MODE_BASELINE, 0, 8, 0x7);
+            ref.setCore(FR.MODE_BASELINE, 0, 8, 0x7);
+        }
+        uint256 T = 96 + (seed >> 8) % 8;
+        uint256 j = T % 8;
+        for (uint256 i; i < 3; ++i) {
+            h.eprocess(0, j, 30_000, 60_000); // the same history on both: lambda > 0
+            ref.eprocess(0, j, 30_000, 60_000);
+        }
+        uint256[4] memory w2s;
+        uint256[4] memory info;
+        uint256[4] memory sums;
+        uint256[3] memory books;
+        Lanes[3] memory ls;
+        uint256[3] memory ys;
+        int256 num;
+        uint256 den;
+        for (uint256 m; m < 3; ++m) {
+            uint256 r = uint256(keccak256(abi.encode(seed, m)));
+            Lanes memory l = Lanes({
+                pub: _wideLane(r),
+                cp1: _wideLane(r >> 24),
+                cp2: _wideLane(r >> 48),
+                cp3: _wideLane(r >> 72),
+                esn: _wideLane(r >> 96),
+                lin: _wideLane(r >> 120),
+                frz: _wideLane(r >> 144)
+            });
+            uint256 y = (r >> 168) % (Q15 + 1);
+            if ((r >> 200) % 5 == 0) y = Q15; // locked labels are common
+            books[m] = h.hedgeStep(h.hedgeInit(), _lossWord((r >> 210) % (Q15 + 1), l), 64 * BETA);
+            h.setHx(m, books[m]);
+            w2s[m] = _w2(l, T - 8, 0);
+            info[m] = 1 | (y << 16);
+            ls[m] = l;
+            ys[m] = y;
+            sums[0] += _loss(y, l.pub);
+            sums[1] += _loss(y, l.cp1);
+            if (model) {
+                sums[2] += _loss(y, l.esn);
+                sums[3] += _loss(y, l.frz);
+            }
+            num += int256(_loss(y, l.cp1)) - int256(_loss(y, l.pub));
+            den += 9 * (_cap(l.pub) > _cap(l.cp1) ? _cap(l.pub) - _cap(l.cp1) : _cap(l.cp1) - _cap(l.pub));
+        }
+        h.score(T, w2s, info);
+
+        uint256 blk = h.blockWord(0, 0);
+        string[4] memory names = ["pub", "CP1", "ESN", "FRZ"];
+        for (uint256 k; k < 4; ++k) {
+            assertEq((blk >> (56 * k)) & ((uint256(1) << 56) - 1), sums[k], names[k]);
+        }
+        for (uint256 m; m < 3; ++m) {
+            uint256 want = model ? h.hedgeStep(books[m], _lossWord(ys[m], ls[m]), BETA) : books[m];
+            assertEq(h.hx(m), want, "the Hedge on min(lane, 2^15)");
+        }
+        int256 e = ref.eprocess(0, j, num, den);
+        for (uint256 i; i < 8; ++i) {
+            assertEq(h.laneWord(0, i), ref.laneWord(0, i), "the e-process bet num / den on the store value");
+        }
+        assertEq(h.shadow(0), ref.shadow(0), "shadow");
+        assertEq(h.board(0).eMinQ10, den == 0 ? int256(0) : e, "eMin (no bet when den = 0)");
     }
 
     /* ------------------------------------------------ block lanes ------------------------------------------------ */
@@ -608,10 +781,10 @@ contract ScoreGasTest is ScoreFixtures {
     }
 
     /// Per valid label, MODEL: losses, 7 ACI, counters, Hedge, theta and hx words loaded cold and stored.
-    /// Build plan P2's gate is 14,000; it is NOT met (about 17.1k, see the breakdown below): the two cold words cost a
-    /// fixed 10.1k and the cache refresh about 3.1k (four 10-step Horner exponentials, spec 3.4). The 14k came from the
-    /// arch's ~13k [A 3.2], which counted the Hedge increment without the theta word. This assertion is a regression
-    /// bound at the measured cost, not the plan's gate.
+    /// Build plan P2's gate is 14,000; it is NOT met (17,075 in phase C; 17,209 after D44's seven lane caps; see the
+    /// breakdown below): the two cold words cost a fixed 10.1k and the cache refresh about 3.1k (four 10-step Horner
+    /// exponentials, spec 3.4). The 14k came from the arch's ~13k [A 3.2], which counted the Hedge increment without
+    /// the theta word. This assertion is a regression bound at the measured cost, not the plan's gate.
     function test_gas_label_model() public {
         Lanes memory l =
             Lanes({ pub: 21_000, cp1: 23_000, cp2: 22_000, cp3: 25_000, esn: 18_000, lin: 20_500, frz: 24_000 });

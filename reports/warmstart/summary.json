@@ -346,7 +346,7 @@
     "clampHits": 0,
     "coverageBps": 9105,
     "coveredLabels": 14729,
-    "eMinQ24": 8699904,
+    "eMinQ24": 11239424,
     "firstCalibratedTick": 307,
     "holdUntil": 0,
     "integrityStrikes": 0,
@@ -357,17 +357,17 @@
         "covered": 4914,
         "hedgeLogWeightsQ24": [
           0,
-          -25255,
-          -147487,
-          -6089,
-          -53478
+          -3935,
+          -115581,
+          -376,
+          -52600
         ],
         "hedgeMixQ15": [
           32768,
-          32719,
-          32481,
-          32756,
-          32664
+          32760,
+          32543,
+          32767,
+          32665
         ],
         "marketId": "0xd0e50cdac92fe2172043f5e0c36532c6369d24947e40968f34a5e8819ca9ec5d",
         "n": 5392,
@@ -384,18 +384,18 @@
       "M1": {
         "covered": 4895,
         "hedgeLogWeightsQ24": [
-          -90035,
-          -119478,
-          -159918,
+          -98673,
+          -119461,
+          -156849,
           0,
-          -18214
+          -20247
         ],
         "hedgeMixQ15": [
-          32593,
-          32535,
-          32457,
+          32576,
+          32536,
+          32463,
           32768,
-          32732
+          32728
         ],
         "marketId": "0xb8fc70e82bc5bb53e773626fcc6a23f7eefa036918d7ef216ecfb1950a94a85e",
         "n": 5392,
@@ -413,17 +413,17 @@
         "covered": 4920,
         "hedgeLogWeightsQ24": [
           0,
-          -44822,
-          -173109,
-          -51961,
-          -101173
+          -45287,
+          -157112,
+          -52451,
+          -104544
         ],
         "hedgeMixQ15": [
           32768,
-          32681,
-          32432,
-          32667,
-          32571
+          32680,
+          32463,
+          32666,
+          32564
         ],
         "marketId": "0x37e7484d642d90f14451f1910ba4b7b8e4c3ccdd0ec28f8b2bdb35479e472ba7",
         "n": 5392,
@@ -557,7 +557,7 @@
     "windowCoverageQ24": 13139968,
     "windowCovered": 401,
     "windowLabels": 512,
-    "windowRatioPubOverCp1Q24": 15926076
+    "windowRatioPubOverCp1Q24": 15926177
   },
   "note": "What the warm start ended with (REPLAY of july-train in Foundry, not live). Reported for PREREG F1, never tuned on. Q24 values are x * 2^24; Q15 weights are x * 2^15. Tiers: 0 CLOSED, 1 CALIBRATED, 2 EARNED. Reasons: 0 OK, 1 INTEGRITY, 2 NO_EVIDENCE, 4 MISCALIBRATED, 5 EVIDENCE, 6 EVIDENCE_LOST. Theta order [ESN, CP1, LIN, FRZ, CP2, CP3, ENS]; Hedge order [CP1, CP2, CP3, ESN, LIN]. A tier change is listed at the tick whose hop B made it; the tier holds from that tick on.",
   "tape": "REPLAY of Ethereum mainnet july-train, blocks 22913695-22949536. NOT LIVE.",

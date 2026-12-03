@@ -92,10 +92,11 @@ library ForesightViews {
     /// FRZ, through the same commit math as hop A (`ForesightTick.commitWord` / `commitBaseline`), from the current
     /// state: x and the feature lanes of the last tick, the mirror's u, theta and the Hedge book. Right after hop A
     /// (before hop B) the first six equal that tick's `Committed` lanes. FRZ = F . z + theta_FRZ (the theta lane rounded
-    /// to Q15 as at commit), the value hop B scores at maturity. BASELINE and TRIGGER: ENS is the published lane (CP1 or
-    /// the hand rule), CP1 its own; the others are 0.
-    /// D43: the first six are committed lane values (Q15 in [0, 65,535] times 1e18 / 2^15), so any of them may exceed
-    /// 1e18 (up to 65,535 / 32,768 WAD); the q90 a publish sends for ENS is min(ENS, 1e18). FRZ stays in [0, 1e18].
+    /// to Q15 as at commit), the value hop B writes into lane 240 at maturity. BASELINE and TRIGGER: ENS is the
+    /// published lane (CP1 or the hand rule), CP1 its own; the others are 0.
+    /// D43, D44: all seven are lane values (Q15 in [0, 65,535] times 1e18 / 2^15; FRZ on the same wide grid since D44),
+    /// so any of them may exceed 1e18 (up to 65,535 / 32,768 WAD); the q90 a publish sends for ENS is min(ENS, 1e18),
+    /// and hop B scores each lane as min(lane, 1e18).
     function predictNow(uint8 i) external view returns (uint64[7] memory q) {
         Layout storage s = FRStorage.load();
         Core memory c = s.core;
@@ -113,7 +114,7 @@ library ForesightViews {
             int256 qL = ForesightBrain.predictLin(s.V, f);
             w2 = ForesightTick.commitWord(f, uT, qE, qL, tw, mk.hx);
             int256 qF = ForesightBrain.predict(s.F, x, f) + (Q.lane16(w2, 15) << 9);
-            q[6] = _wad(Q.q15Clamped(qF));
+            q[6] = _wad(Q.q15Wide(qF));
         }
         uint256[6] memory lanes = [FR.LANE_PUB, FR.LANE_CP1, FR.LANE_CP2, FR.LANE_CP3, FR.LANE_ESN, FR.LANE_LIN];
         for (uint256 k; k < 6; ++k) {

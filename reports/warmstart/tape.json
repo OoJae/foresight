@@ -1,10 +1,28 @@
 {
   "source": "tape/raw/july-train",
   "sourceSha256Verified": true,
+  "sourceTape": "july-train",
+  "sourceSha256": {
+    "logs": "bc49d509b1abf96b7393cb94f13453aca6641fd5053b0fe878faed5a6e734b44",
+    "truth": "140485631011cf71f641e65e3f668a92009fd96cceb95f01d81b59a9f2fb892d"
+  },
   "tape": "july-train",
   "window": "full",
   "ticksFrom": null,
   "ticksTo": null,
+  "openingRow": {
+    "sourceTick": 0,
+    "block": 22913694,
+    "t": 1752451200,
+    "sha256": "a3d4ac70e43d5b06c5a98a1186b8ce11f9f82a940eba4153f0d6b148cd78d4e3"
+  },
+  "lastRow": {
+    "sourceTick": 5400,
+    "block": 22949536,
+    "t": 1752883200,
+    "sha256": "4db8cb54d46c999fdcf54cbb2d35f23c4e3cbc67f5cbc75c7947d58ff4ca3ed6"
+  },
+  "continues": null,
   "fromTime": 1752451200,
   "toTime": 1752883200,
   "ticks": 5400,

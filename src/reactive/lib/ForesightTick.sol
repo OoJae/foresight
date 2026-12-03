@@ -337,8 +337,9 @@ library ForesightTick {
     /// @notice The commitment of one MODEL market (spec-v1.2 3.3, 3.5, 7.2), shared by hop A and `predictNow`: the
     /// feature lanes `fWord` (f1..f5, f9), CP1..CP3 = u + theta, ESN = qE + theta_ESN, LIN = qL + theta_LIN (each on
     /// the D43 lane grid, `Q.q15Wide`: [0, 65,535] in Q15, so a lane may exceed 2^15 = 1), theta_FRZ at commit (int16
-    /// Q15; q*_FRZ = F . z + theta_FRZ is evaluated at maturity), and q*_ENS = mixQ15(hx, ., theta_ENS) in the published
-    /// lane 192 (also on the wide grid; only the value sent to the store is cut to 1). Tick and strata are the caller's.
+    /// Q15; q*_FRZ = F . z + theta_FRZ is evaluated at maturity, on the same grid, D44), and q*_ENS = mixQ15(hx, .,
+    /// theta_ENS) in the published lane 192 (also on the wide grid). Only the value sent to the store is cut to 1, and
+    /// hop B scores that value, min(lane, 2^15) (D44). Tick and strata are the caller's.
     /// @param uT Utilization (Q24). @param qE, qL The raw ESN and LIN outputs (Q24). @param tw The theta word.
     /// @param hx The Hedge book (its cache is the one hop B(T - 1) wrote).
     function commitWord(uint256 fWord, uint256 uT, int256 qE, int256 qL, uint256 tw, uint256 hx)
@@ -433,9 +434,10 @@ library ForesightTick {
     /* ------------------------------------------------------------------------------------------------------------ */
 
     /// @dev Hop B's scoring: matures the commitments of tick T - H (y = max uHist over T-H+1..T; in MODEL FROZEN
-    /// predicts q*_FRZ = F . z + theta_FRZ on `w2 & FEAT_MASK`, into lane 240), scores them in slot order and keeps the
-    /// core's tier in step with the board (MODEL and BASELINE; TRIGGER's stays CLOSED). Returns ForesightScore's bits,
-    /// with the tier after scoring in bits 8..15, and in MODEL the valid labels for hop C.
+    /// predicts q*_FRZ = F . z + theta_FRZ on `w2 & FEAT_MASK`, into lane 240 by `Q.q15Wide`, D44), scores them in
+    /// slot order (every lane as min(lane, 2^15), D44) and keeps the core's tier in step with the board (MODEL and
+    /// BASELINE; TRIGGER's stays CLOSED). Returns ForesightScore's bits, with the tier after scoring in bits 8..15, and
+    /// in MODEL the valid labels for hop C.
     function _mature(Layout storage s, Core memory c, uint256 T) private returns (uint256 out, uint256 yPacked) {
         uint256 H = c.H;
         if (T < H) return (0, 0);
@@ -462,8 +464,8 @@ library ForesightTick {
                 y = Q.maxLaneU16(Q.rotr16(mk.uHist, (tc + 1) & 15), H);
                 if (y > FR.Q15) y = FR.Q15;
                 if (model) {
-                    // FROZEN: q*_F = F . z_{T-H} + theta_F(T - H), from the committed z. D43 lists the committed lanes
-                    // only: q*_FRZ (evaluated here, never mixed or published) stays clamped to [0, 1].
+                    // FROZEN: q*_F = F . z_{T-H} + theta_F(T - H), from the committed z, on the wide grid like every
+                    // other lane (D44: `Q.q15Wide`); hop B scores it as min(q*_FRZ, 2^15).
                     if (!fLoaded) {
                         F = s.F;
                         fLoaded = true;
@@ -471,7 +473,7 @@ library ForesightTick {
                     x[0] = slot[0];
                     x[1] = slot[1];
                     int256 qF = BrainCall.predict(F, x, w2 & FR.FEAT_MASK) + (Q.lane16(w2, 15) << 9);
-                    w2 = (w2 & ~(uint256(0xffff) << FR.LANE_FRZ)) | (Q.q15Clamped(qF) << FR.LANE_FRZ);
+                    w2 = (w2 & ~(uint256(0xffff) << FR.LANE_FRZ)) | (Q.q15Wide(qF) << FR.LANE_FRZ);
                     yPacked |= (y << (16 * m)) | (uint256(1) << (240 + m));
                 }
             }

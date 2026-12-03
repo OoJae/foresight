@@ -121,20 +121,22 @@ library Q {
         return uint24(v > type(uint24).max ? type(uint24).max : v);
     }
 
-    /// @notice A Q24 forecast clamped to [0, 1] and stored as Q15 (half to even). Since D43 only q*_FRZ (evaluated at
-    /// maturity, never mixed or published) uses it; every committed lane uses `q15Wide`.
+    /// @notice A Q24 forecast clamped to [0, 1] and stored as Q15 (half to even): spec D24's lane rule as first
+    /// written. No lane uses it since D43, D44 (every forecast lane, q*_FRZ at maturity included, is `q15Wide`; the
+    /// chain cuts to 1 only the value it publishes and scores, `storeWad` and min(lane, 2^15)). It stays as the
+    /// reference of the superseded clamp that the tests use as a witness.
     function q15Clamped(int256 qQ24) internal pure returns (uint256) {
         if (qQ24 <= 0) return 0;
         if (qQ24 >= int256(Q24)) return 1 << 15;
         return uint256(rshift(qQ24, 9));
     }
 
-    /// @notice D43 (spec-v1.2 2): a Q24 forecast on the committed lane grid, uint16 Q15 clamped to [0, 65,535], i.e.
+    /// @notice D43, D44 (spec-v1.2 2): a Q24 forecast on the lane grid, uint16 Q15 clamped to [0, 65,535], i.e.
     /// [0, 65,535 / 32,768] ~ [0, 2), rounded half to even before the upper clamp. Every committed forecast lane (CP1,
-    /// CP2, CP3, ESN, LIN; CP1 and the published lane in BASELINE and TRIGGER) and the mixed ENS lane 192 use it, so an
-    /// expert above 1 is not capped at 1 before the mix (the float design's semantics). Labels stay in [0, 2^15];
-    /// q*_FRZ at maturity stays `q15Clamped` (D43 lists the committed lanes only). Only the value that leaves the chain
-    /// is cut to 1: `storeWad`.
+    /// CP2, CP3, ESN, LIN; CP1 and the published lane in BASELINE and TRIGGER), the mixed ENS lane 192 and q*_FRZ at
+    /// maturity (D44) use it, so an expert above 1 is not capped at 1 before the mix (the float design's semantics).
+    /// Labels stay in [0, 2^15]. Only the value that leaves the chain is cut to 1 (`storeWad`), and hop B scores that
+    /// same value, min(lane, 2^15) (D44, `ForesightScore.labelV12`).
     function q15Wide(int256 qQ24) internal pure returns (uint256 v) {
         if (qQ24 <= 0) return 0;
         v = uint256(rshift(qQ24, 9));
@@ -142,7 +144,8 @@ library Q {
     }
 
     /// @notice D43: the WAD a committed Q15 lane leaves the chain as (the q90 sent to ForecastStore, and the value the
-    /// 2 pp materiality test compares): min(q15, 2^15) * 1e18 / 2^15, exact, in [0, 1e18].
+    /// 2 pp materiality test compares): min(q15, 2^15) * 1e18 / 2^15, exact, in [0, 1e18]. Hop B scores the same
+    /// min(q15, 2^15) (D44).
     function storeWad(uint256 q15) internal pure returns (uint256) {
         return (q15 > 32_768 ? 32_768 : q15) * 30_517_578_125_000;
     }

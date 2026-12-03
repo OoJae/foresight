@@ -107,8 +107,9 @@ library FR {
     /// x_T only there); the first event after the tick reads it from the ring and moves it to Market.x.
     uint16 internal constant X_IN_RING = 0x8000;
 
-    /* ---- ring word 2, the commitment (spec-v1.2 7.2). Lanes are uint16 Q15 forecasts (clamped to [0, 1]) unless
-       stated. In BASELINE and TRIGGER only lanes 192 and 208 (and the tick and strata) are written. */
+    /* ---- ring word 2, the commitment (spec-v1.2 7.2). Lanes are uint16 Q15 forecasts in [0, 65,535] (D43, D44:
+       `Q.q15Wide`, so a lane may exceed 2^15 = 1; the store receives and hop B scores min(lane, 2^15)) unless stated.
+       In BASELINE and TRIGGER only lanes 192 and 208 (and the tick and strata) are written. */
     /// @dev Bits 0..79: f1..f5 (int16 Q12).
     uint256 internal constant LANE_CP2 = 80; // q*_CP2
     uint256 internal constant LANE_CP3 = 96; // q*_CP3
@@ -118,7 +119,7 @@ library FR {
     uint256 internal constant LANE_PUB = 192; // q*_pub: ENS (MODEL); CP1 (BASELINE, TRIGGER)
     uint256 internal constant LANE_CP1 = 208; // q*_CP1
     uint256 internal constant LANE_LIN = 224; // q*_LIN
-    uint256 internal constant LANE_FRZ = 240; // theta_FRZ at commit (int16 Q15, as v1.1); q*_FRZ after maturity
+    uint256 internal constant LANE_FRZ = 240; // theta_FRZ at commit (int16 Q15, as v1.1); q*_FRZ after maturity (D44)
     /// @dev The brain's input: every brain call on a ring word uses `w2 & FEAT_MASK` (f1..f5 and f9 only).
     uint256 internal constant FEAT_MASK = ((uint256(1) << 80) - 1) | (uint256(0xffff) << 128);
 
@@ -410,11 +411,12 @@ struct Board {
 }
 
 /// @notice One scoreboard per data kind (spec 3.1: kinds are never pooled).
-/// @dev `blocks[b % 9]` = 4 x uint56 exact loss sums [pub, CP1, ESN, FRZ] (units of 2^-15 / 10, i.e. 10 rho in Q15)
-/// | uint8 covered | uint8 n | sentinel bit 255. `window` = the same sums over the last 8 completed blocks | uint16
-/// covered | uint16 n. `lanes[j / 2]` = two e-process lanes {int48 ln E (Q24), uint24 lambda (Q24), uint56 A (Q24)}.
-/// `shadow` = 16 x int16 floor(ln E_j * 2^10), the copy the gate reads. `InitState.board` (b-cov, spec-v1.2 5.2, 7.7)
-/// carries `b`, `window` and `blocks` only (lanes and shadow are never carried).
+/// @dev `blocks[b % 9]` = 4 x uint56 exact loss sums [pub, CP1, ESN, FRZ] (units of 2^-15 / 10, i.e. 10 rho in Q15;
+/// each on min(lane, 2^15), D44) | uint8 covered | uint8 n | sentinel bit 255. `window` = the same sums over the last
+/// 8 completed blocks | uint16 covered | uint16 n. `lanes[j / 2]` = two e-process lanes {int48 ln E (Q24), uint24
+/// lambda (Q24), uint56 A (Q24)}. `shadow` = 16 x int16 floor(ln E_j * 2^10), the copy the gate reads.
+/// `InitState.board` (b-cov, spec-v1.2 5.2, 7.7) carries `b`, `window` and `blocks` only (lanes and shadow are never
+/// carried).
 struct ScoreBoard {
     Board b;
     uint256 window;

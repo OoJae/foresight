@@ -2,6 +2,7 @@
 pragma solidity ^0.8.29;
 
 import { Vm } from "forge-std/Vm.sol";
+import { stdJson } from "forge-std/StdJson.sol";
 import { console2 } from "forge-std/console2.sol";
 
 import { IForesightReactive as I } from "../../src/reactive/IForesightReactive.sol";
@@ -35,8 +36,10 @@ import { LabStack } from "../e2e/helpers/LabStack.sol";
 /// as exported, so `initState(file)` then `exportState()` is a fixed point for FR-LAB and FR-BASE.
 ///
 /// Outputs (`WARMSTART_OUT`, default `reports/warmstart/`): the three InitState files; `hashes.json` (the tape's ids and
-/// hashes, the parameter hashes `ConfigLocked` will carry, the seed, and per instance `stateHash`, `modelHash`,
-/// `weightsHash`; the PREREG section 2 "Warm start" row); `summary.json` (what the warm start ended with: tier, reason
+/// hashes, the parameter hashes `ConfigLocked` carries, the seed, and per instance `stateHash`, `modelHash`,
+/// `weightsHash` and `configLocked`, the three hashes of the ConfigLocked event each instance emits when its file is
+/// installed in the lab order setKind(3, true) -> initState -> lockConfig; the PREREG section 2 "Configuration" and
+/// "Warm start" rows); `summary.json` (what the warm start ended with: tier, reason
 /// and gate evidence per instance, the coverage of the published predictor, every tier change, the 7 theta, the Hedge
 /// log-weights and cached weights per market). These numbers inform PREREG F1 and are reported, never tuned on.
 /// Everything written is a function of the tape and the bytecode (no time, no path), so two runs give identical files.
@@ -57,6 +60,7 @@ contract WarmStartJulyTrain is LabStack {
     bytes32 internal constant TOPIC_PUBLISH = keccak256("PublishRequested(uint64,uint8,uint32,uint8)");
     bytes32 internal constant TOPIC_POKED = keccak256("RRPoked(uint64)");
     bytes32 internal constant TOPIC_STATE_INITIALIZED = keccak256("StateInitialized(bytes32,bytes32,bytes32)");
+    bytes32 internal constant TOPIC_CONFIG_LOCKED = keccak256("ConfigLocked(bytes32,bytes32,bytes32)");
 
     uint256 internal constant N_FR = 3; // 0 FR-LAB, 1 FR-BASE, 2 FR-E
 
@@ -90,7 +94,8 @@ contract WarmStartJulyTrain is LabStack {
         tapeDir = vm.envOr("WARMSTART_TAPE", string(""));
         outDir = vm.envOr("WARMSTART_OUT", string("reports/warmstart/"));
         if (bytes(tapeDir).length == 0) return;
-        open_ = abi.decode(vm.parseBytes(vm.trim(vm.readFile(string.concat(tapeDir, "/chunks/open.hex")))), (OpenParams));
+        open_ =
+            abi.decode(vm.parseBytes(vm.trim(vm.readFile(string.concat(tapeDir, "/chunks/open.hex")))), (OpenParams));
         StackConfig memory c;
         c.tapeId = open_.tapeId;
         c.marketIds = open_.marketIds;
@@ -125,7 +130,9 @@ contract WarmStartJulyTrain is LabStack {
         // Integrity of the replay.
         uint256 nTicks = vm.parseJsonUint(vm.readFile(string.concat(tapeDir, "/chunks/index.json")), ".ticks");
         assertEq(driver.runningHash(), open_.tapeHash, "every log of the tape was replayed");
-        assertEq(driver.scheduleHash(), _expectedSchedule(), "every TapeTick truth and frame time of the tape was replayed");
+        assertEq(
+            driver.scheduleHash(), _expectedSchedule(), "every TapeTick truth and frame time of the tape was replayed"
+        );
         assertEq(ticksPlayed, nTicks, "every tick was played");
         ForesightReactive[N_FR] memory frs = _frs();
         for (uint256 k; k < N_FR; ++k) {
@@ -203,7 +210,8 @@ contract WarmStartJulyTrain is LabStack {
                 if (cov) ++nCovered[k];
                 if (kind != T.KIND_TAPE) ++nOtherKind[k];
             } else if (t0 == TOPIC_TIER_CHANGED) {
-                (uint8 from, uint8 to, uint8 reason,,,) = abi.decode(l.data, (uint8, uint8, uint8, uint64, uint64, int64));
+                (uint8 from, uint8 to, uint8 reason,,,) =
+                    abi.decode(l.data, (uint8, uint8, uint8, uint64, uint64, int64));
                 // Hop B of tick T emits it inside the step that played tick T: the instance's lastTick is T.
                 tcTick[k].push(_core(_frs()[k]).lastTick);
                 tcFrom[k].push(from);
@@ -275,34 +283,55 @@ contract WarmStartJulyTrain is LabStack {
         assertEq(keccak256(abi.encode(sts[0].f)), keccak256(abi.encode(sts[0].w)), "FR-LAB: F = W after freezeTwin");
         assertTrue(sts[0].hasBoard && sts[1].hasBoard && !sts[2].hasBoard);
 
-        _writeHashes(nTicks, sh, mh, sts);
-
-        // The files install: the lab order setKind(3, true) -> initState (spec-v1.2 5.2), StateInitialized carries the
-        // files' hashes, and (with a board) exportState right after is the file again.
+        // The files install in the lab order setKind(3, true) -> initState -> lockConfig (spec-v1.2 5.2, 7.9; the order
+        // `make reproduce` and LabStack use). StateInitialized carries the files' hashes; (with a board) exportState
+        // right after is the file again; ConfigLocked's three hashes, from the event's own encodings (spec-v1.2 7.8:
+        // keccak256(abi.encode(tierParams)), keccak256(abi.encode(modelParams, ensParams)), stateHash), go into
+        // hashes.json for PREREG section 2 (build plan F1).
+        bytes32[3][N_FR] memory locked;
         for (uint256 k; k < N_FR; ++k) {
             frs[k].setKind(T.KIND_TAPE_TEST, true);
             vm.recordLogs();
             frs[k].initState(sh[k], sts[k]);
+            if (sts[k].hasBoard) {
+                assertEq(keccak256(abi.encode(frs[k].exportState())), sh[k], "install is a fixed point");
+            }
+            frs[k].lockConfig();
             Vm.Log[] memory logs = vm.getRecordedLogs();
             bool seen;
+            bool seenLock;
             for (uint256 i; i < logs.length; ++i) {
-                if (logs[i].emitter == address(frs[k]) && logs[i].topics[0] == TOPIC_STATE_INITIALIZED) {
+                if (logs[i].emitter != address(frs[k]) || logs[i].topics.length != 1) continue;
+                if (logs[i].topics[0] == TOPIC_STATE_INITIALIZED) {
                     (bytes32 s1, bytes32 m1, bytes32 w1) = abi.decode(logs[i].data, (bytes32, bytes32, bytes32));
                     assertEq(s1, sh[k], "StateInitialized.stateHash = the file's");
                     assertEq(m1, mh[k], "StateInitialized.modelHash = the file's");
                     assertEq(w1, keccak256(abi.encode(sts[k].w)), "StateInitialized.weightsHash");
                     seen = true;
+                } else if (logs[i].topics[0] == TOPIC_CONFIG_LOCKED) {
+                    (locked[k][0], locked[k][1], locked[k][2]) = abi.decode(logs[i].data, (bytes32, bytes32, bytes32));
+                    seenLock = true;
                 }
             }
             assertTrue(seen, "StateInitialized");
-            if (sts[k].hasBoard) assertEq(keccak256(abi.encode(frs[k].exportState())), sh[k], "install is a fixed point");
+            assertTrue(seenLock, "ConfigLocked");
+            assertTrue(frs[k].configLocked());
+            assertEq(locked[k][0], FRConfig.tierParamsHash(FRConfig.PARAMS), "ConfigLocked.tierParamsHash = the file's");
+            assertEq(locked[k][1], FRConfig.modelParamsHash(FRConfig.PARAMS), "ConfigLocked.modelParamsHash");
+            assertEq(locked[k][2], sh[k], "ConfigLocked.stateHash = the file's stateHash");
         }
+
+        _writeHashes(nTicks, sh, mh, sts, locked);
         console2.log("wrote", string.concat(outDir, "{fr-lab,fr-base,fr-e}.initstate.json, hashes.json, summary.json"));
     }
 
-    function _writeHashes(uint256 nTicks, bytes32[N_FR] memory sh, bytes32[N_FR] memory mh, I.InitState[N_FR] memory sts)
-        internal
-    {
+    function _writeHashes(
+        uint256 nTicks,
+        bytes32[N_FR] memory sh,
+        bytes32[N_FR] memory mh,
+        I.InitState[N_FR] memory sts,
+        bytes32[3][N_FR] memory locked
+    ) internal {
         string memory root = "warmstart-hashes";
         vm.serializeString(
             root,
@@ -311,7 +340,10 @@ contract WarmStartJulyTrain is LabStack {
             "kind 1, from the persistence init with deploy/fr-params.json; FR-LAB froze its twin at the end. "
             "stateHash = keccak256(abi.encode(InitState)) = initState's expectedHash; modelHash = "
             "keccak256(abi.encode(w, f, v, theta, hedge, freezeBias)) (D30); weightsHash = keccak256(abi.encode(w)). "
-            "REPLAY in Foundry, not live."
+            "configLocked = the ConfigLocked event of each instance after setKind(3, true) -> initState(file) -> "
+            "lockConfig (spec-v1.2 7.8: keccak256(abi.encode(tierParams)), keccak256(abi.encode(modelParams, "
+            "ensParams)), stateHash), read from the event; tierParamsHash and modelParamsHash above are the same "
+            "encodings computed from the params file, and equal every instance's event. REPLAY in Foundry, not live."
         );
         vm.serializeString(root, "tape", open_.label);
         vm.serializeBytes32(root, "tapeId", open_.tapeId);
@@ -330,6 +362,10 @@ contract WarmStartJulyTrain is LabStack {
             vm.serializeBytes32(o, "modelHash", mh[k]);
             vm.serializeBool(o, "hasBoard", sts[k].hasBoard);
             vm.serializeBool(o, "freezeBias", sts[k].freezeBias);
+            string memory lk = string.concat(o, "-configLocked");
+            vm.serializeBytes32(lk, "tierParamsHash", locked[k][0]);
+            vm.serializeBytes32(lk, "modelParamsHash", locked[k][1]);
+            vm.serializeString(o, "configLocked", vm.serializeBytes32(lk, "stateHash", locked[k][2]));
             string memory obj = vm.serializeBytes32(o, "weightsHash", keccak256(abi.encode(sts[k].w)));
             json = vm.serializeString(root, _keys()[k], obj);
         }
@@ -483,5 +519,89 @@ contract WarmStartJulyTrain is LabStack {
     /// @dev The encoder's schedule hash of the replayed tape (encoded.meta.json).
     function _expectedSchedule() internal view returns (bytes32) {
         return vm.parseJsonBytes32(vm.readFile(string.concat(tapeDir, "/encoded.meta.json")), ".scheduleHash");
+    }
+}
+
+/// @notice The ConfigLocked hashes PREREG F1 fills (build plan F1; PREREG section 2 "Configuration" and "Warm start"),
+/// from the warm-start files `make warmstart` wrote, without the tape: a fresh lab stack (`LabStack`, slot 1 = arm E)
+/// installs each file in the lab order setKind(3, true) -> initState -> lockConfig (`StackConfig.kind`, `init*`, `lock`:
+/// the path `make reproduce` uses), and every StateInitialized and ConfigLocked hash, read from the events, equals
+/// `hashes.json`. `WARMSTART_DIR` names the directory (default reports/warmstart/; `make warmstart` passes its output).
+/// Skips until the files exist.
+contract WarmStartConfigLocked is LabStack {
+    using stdJson for string;
+
+    bytes32 internal constant TOPIC_STATE_INITIALIZED = keccak256("StateInitialized(bytes32,bytes32,bytes32)");
+    bytes32 internal constant TOPIC_CONFIG_LOCKED = keccak256("ConfigLocked(bytes32,bytes32,bytes32)");
+
+    string internal ws;
+    bool internal have;
+
+    function setUp() public {
+        ws = vm.envOr("WARMSTART_DIR", string("reports/warmstart/"));
+        have = vm.isFile(string.concat(ws, "hashes.json")) && vm.isFile(string.concat(ws, "fr-lab.initstate.json"))
+            && vm.isFile(string.concat(ws, "fr-base.initstate.json"))
+            && vm.isFile(string.concat(ws, "fr-e.initstate.json"));
+    }
+
+    function test_warmStart_configLocked_equalsHashesJson() public {
+        vm.skip(!have, "warm-start files absent: run make warmstart (build plan P4)");
+        StackConfig memory c = _handConfig(false, 0, false);
+        c.armE = true;
+        c.kind = T.KIND_TAPE_TEST;
+        c.initLab = string.concat(ws, "fr-lab.initstate.json");
+        c.initBase = string.concat(ws, "fr-base.initstate.json");
+        c.initE = string.concat(ws, "fr-e.initstate.json");
+        c.lock = true;
+        _deployStack(c);
+
+        Vm.Log[] memory logs = _recordedLogs();
+        string memory j = vm.readFile(string.concat(ws, "hashes.json"));
+        ForesightReactive[3] memory frs = [frLab, frBase, frE];
+        string[3] memory keys = ["frLab", "frBase", "frE"];
+        string[3] memory files = [c.initLab, c.initBase, c.initE];
+        for (uint256 k; k < 3; ++k) {
+            string memory p = string.concat(".", keys[k]);
+            (bytes32 h, bytes32 mh, I.InitState memory st) = FRConfig.loadInit(files[k]);
+            assertEq(h, j.readBytes32(string.concat(p, ".stateHash")), "the file's stateHash = hashes.json");
+            assertEq(mh, j.readBytes32(string.concat(p, ".modelHash")), "the file's modelHash = hashes.json");
+
+            (uint256 nSi, bytes32[3] memory si) = _event(logs, address(frs[k]), TOPIC_STATE_INITIALIZED);
+            assertEq(nSi, 1, "one StateInitialized");
+            assertEq(si[0], j.readBytes32(string.concat(p, ".stateHash")), "StateInitialized.stateHash");
+            assertEq(si[1], j.readBytes32(string.concat(p, ".modelHash")), "StateInitialized.modelHash");
+            assertEq(si[2], j.readBytes32(string.concat(p, ".weightsHash")), "StateInitialized.weightsHash");
+            assertEq(si[2], keccak256(abi.encode(st.w)));
+
+            (uint256 nCl, bytes32[3] memory cl) = _event(logs, address(frs[k]), TOPIC_CONFIG_LOCKED);
+            assertEq(nCl, 1, "one ConfigLocked");
+            assertEq(
+                cl[0], j.readBytes32(string.concat(p, ".configLocked.tierParamsHash")), "ConfigLocked.tierParamsHash"
+            );
+            assertEq(
+                cl[1], j.readBytes32(string.concat(p, ".configLocked.modelParamsHash")), "ConfigLocked.modelParamsHash"
+            );
+            assertEq(cl[2], j.readBytes32(string.concat(p, ".configLocked.stateHash")), "ConfigLocked.stateHash");
+            assertEq(cl[0], j.readBytes32(".tierParamsHash"), "the same TierParams on every instance");
+            assertEq(cl[1], j.readBytes32(".modelParamsHash"), "the same ModelParams and EnsParams on every instance");
+            assertEq(cl[2], h, "ConfigLocked.stateHash = the file's");
+
+            assertTrue(frs[k].configLocked());
+            assertEq(frs[k].core().kind, T.KIND_TAPE_TEST, "kind 3 (TAPE_TEST)");
+        }
+        assertEq(frLab.weightsHash(), j.readBytes32(".frLab.weightsHash"), "FR-LAB runs the warm-start W");
+    }
+
+    /// @dev How many logs of `topic0` `fr` emitted (one-topic events), and the data words of the last.
+    function _event(Vm.Log[] memory logs, address fr, bytes32 topic0)
+        internal
+        pure
+        returns (uint256 n, bytes32[3] memory w)
+    {
+        for (uint256 i; i < logs.length; ++i) {
+            if (logs[i].emitter != fr || logs[i].topics.length != 1 || logs[i].topics[0] != topic0) continue;
+            (w[0], w[1], w[2]) = abi.decode(logs[i].data, (bytes32, bytes32, bytes32));
+            ++n;
+        }
     }
 }

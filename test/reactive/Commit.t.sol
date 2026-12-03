@@ -6,7 +6,7 @@ import { Vm } from "forge-std/Vm.sol";
 import { IForesightReactive as I } from "../../src/reactive/IForesightReactive.sol";
 import { ForesightDefaults } from "../../src/reactive/ForesightDefaults.sol";
 import { ReferenceBrain } from "../../src/brain/ReferenceBrain.sol";
-import { FR } from "../../src/reactive/lib/FRStorage.sol";
+import { FR, Params } from "../../src/reactive/lib/FRStorage.sol";
 import { ForesightScore } from "../../src/reactive/lib/ForesightScore.sol";
 import { Q } from "../../src/reactive/lib/Q.sol";
 import { FRTestBase } from "./helpers/FRTestBase.sol";
@@ -14,7 +14,8 @@ import { FRTestBase } from "./helpers/FRTestBase.sol";
 /// @notice Hop A's commitment (spec-v1.2 3.3, 3.5, 7.2): ring word 2 lane by lane, the brain on `w2 & FEAT_MASK` only,
 /// the published lane equal to `mixQ15` of the hx that hop B(T - 1) left, and `predictNow` equal to `Committed`. D43:
 /// every committed lane and the mix live on the wide grid [0, 65,535] (Q15), and only the q90 sent to the store is cut
-/// to 1 (the locked-market case of D-9, and a fuzz of the store value).
+/// to 1 (the locked-market case of D-9, and a fuzz of the store value). D44: hop B scores that store value,
+/// min(lane, 1), and q*_FRZ at maturity is on the wide grid too.
 contract CommitTest is FRTestBase {
     uint8 internal constant H = 8;
     uint256 internal constant RL = H + 1;
@@ -259,6 +260,9 @@ contract CommitTest is FRTestBase {
     /// the negative theta_ENS sat just under the locked label and ENS missed. On the wide grid the CP lanes are
     /// u + 0.05 = 34,406 (> 2^15), the mix with theta_ENS = -0.01 is 34,078 >= 2^15: lane 192 covers y = 1; the store
     /// receives exactly 1e18 (and `lastQ90` holds it); `predictNow` returns the raw lane (> 1e18, documented).
+    /// D44: hop B scores min(lane, 1) = y, so over the first 64-label block the published and CP1 losses are 0 (D43 as
+    /// first written charged q - y), the e-process never bets (den = 0 at every tick: ln E stays 0 on every lane), and
+    /// the offsets still move by their cover steps (theta_ENS by -13 a label, theta_CP1 by CP1's).
     function test_d43_lockedMarket_publishedLaneCoversLockedLabel() public {
         _deploy(FR.MODE_MODEL, H, true);
         for (uint256 m; m < 3; ++m) {
@@ -322,6 +326,87 @@ contract CommitTest is FRTestBase {
             assertEq(v.coveredHighU, 1, "and in the u >= 0.95 stratum");
             assertEq(v.thetaQ24[FR.TH_ENS], MINUS_1PCT - 13, "ENS's ACI saw a cover (-13)");
         }
+
+        // D44: 21 more maturities (22 x 3 = 66 labels): the first block of 64 closes. CP1 stays above 1 (theta_CP1
+        // falls by 420 Q24 a label) and so does ENS, so every published and CP1 loss is 0 and no tick bets.
+        if (_learnDue(1 + H)) _hopC(1 + H);
+        for (uint256 i; i < 21; ++i) {
+            _tickSplit();
+        }
+        I.ScoreView memory sv = fr.scores();
+        assertEq(sv.blocksDone, 1, "one block closed");
+        assertEq(sv.windowLabels, 64);
+        assertEq(sv.windowCovered, 64, "every locked label covered");
+        assertEq(sv.lossPubWad, 0, "ENS (34,078 and up) scored as 1 = y: loss 0 (D43 as written: q - y)");
+        assertEq(sv.lossRefWad, 0, "CP1 (34,406 and down to ~34,388) scored as 1: loss 0");
+        for (uint256 j; j < 16; ++j) {
+            assertEq(sv.logEQ24[j], 0, "den = 0 at every tick: no bet");
+        }
+        (Params memory p,,,) = fr.config();
+        for (uint8 m; m < 3; ++m) {
+            I.SlotView memory v = fr.slotState(m);
+            assertEq(v.n, 22);
+            assertEq(v.covered, 22);
+            assertEq(v.thetaQ24[FR.TH_ENS], MINUS_1PCT - 13 * 22, "ENS: -13 per covered label (ACI unchanged)");
+            int256 tCp1 = PLUS_5PCT;
+            for (uint256 k; k < 22; ++k) {
+                (tCp1,) = ForesightScore.aci(tCp1, p.gCp, false, 0);
+            }
+            assertEq(v.thetaQ24[FR.TH_CP1], tCp1, "CP1: its cover step per label");
+            assertLt(tCp1, PLUS_5PCT, "theta_CP1 moved down");
+        }
+    }
+
+    int32 internal constant BIAS_1_5 = 25_165_824; // 1.5 in Q24
+
+    /// D44 (2): q*_FRZ at maturity is on the wide grid like every other lane. A frozen head F = bias 1.5 (every other
+    /// lane 0) gives q*_FRZ = 1.5 + theta_FRZ at every commitment. `predictNow` returns it raw (1.5e18 > 1e18 at the
+    /// install, theta_FRZ = 0); hop B writes it raw into lane 240 (49,152 > 2^15 for the commitment of T = 1; D43
+    /// wrote `q15Clamped`'s 32,768); and it is scored as min(FRZ, 1): over the first 64-label block the window's FRZ
+    /// loss equals the sum of loss10(y, min(lane 240, 2^15)) over the Scored labels, not the raw lanes' sum.
+    function test_d44_frzWide() public {
+        _deploy(FR.MODE_MODEL, H, true);
+        I.InitState memory st = _state(0, 0, 0, false);
+        delete st.f;
+        st.f[5] = uint256(uint32(BIAS_1_5)) << 64; // the bias lane (42) of the frozen head
+        fr.initState(keccak256(abi.encode(st)), st);
+        _tick(); // init, T = 0
+        _randomFlows(1, 3);
+        _tick(); // hop A of T = 1
+        for (uint8 m; m < 3; ++m) {
+            (,,,,,, uint64 qF) = fr.predictNow(m);
+            assertEq(qF, 49_152 * FR.WAD_PER_Q15, "predictNow: FRZ = 1.5, raw");
+            assertGt(qF, 1e18, "a view may exceed 1e18 (D44, documented)");
+        }
+        assertEq(Q.q15Clamped(int256(BIAS_1_5)), 1 << 15, "D43 cut it to 1 at maturity");
+        uint64 t = 1;
+        _hopB(t);
+        if (_learnDue(t)) _hopC(t);
+        uint256 n;
+        uint256 sumCap; // 10 rho on min(lane 240, 2^15), the first 64 labels
+        uint256 sumRaw; // the same on the raw lane
+        while (n < 64) {
+            _randomFlows(uint256(keccak256(abi.encode("frz", t))), 3);
+            _tick();
+            ++t;
+            (, Vm.Log[] memory logs) = _hopBLogs(t);
+            if (_learnDue(t)) _hopC(t);
+            for (uint256 i; i < logs.length && n < 64; ++i) {
+                if (logs[i].emitter != address(fr) || logs[i].topics[0] != SCORED) continue;
+                (, uint64 y, uint256 committed,) = abi.decode(logs[i].data, (uint8, uint64, uint256, bool));
+                uint256 q = (committed >> FR.LANE_FRZ) & 0xffff;
+                assertGt(q, 1 << 15, "lane 240 holds the raw q*_FRZ, above 1");
+                if (n < 3) assertEq(q, 49_152, "the commitment of T = 1: predictNow's value");
+                uint256 yq = y / FR.WAD_PER_Q15;
+                sumCap += ForesightScore.loss10(yq, q > 1 << 15 ? 1 << 15 : q);
+                sumRaw += ForesightScore.loss10(yq, q);
+                ++n;
+            }
+        }
+        I.ScoreView memory sv = fr.scores();
+        assertEq(sv.blocksDone, 1, "one block closed");
+        assertEq(sv.lossFrzWad, sumCap * FR.WAD_PER_Q15 / 10, "FRZ scored as min(FRZ, 1)");
+        assertGt(sumRaw, sumCap, "the raw lane would have been charged more");
     }
 
     /// D43: whatever the state (random offsets in [-0.2, 0.3], a random Hedge book, u in [0.9, 1] or locked at 1), the

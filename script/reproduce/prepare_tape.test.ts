@@ -1,12 +1,13 @@
-// prepare_tape.ts (build plan P4): the tick window (`--ticks A-B`, spec-v1.2 5.5), `--no-schedule` (the july-train warm
-// start, spec-v1.2 5.2) and the raw tape's sha256 check, on the synthetic fixture (never the KelpDAO tape).
+// prepare_tape.ts (build plan P4): the tick window (`--ticks A-B`, spec-v1.2 5.5), the adjacency check (`--continues`,
+// the Mini windows 0-249 and 249-370), `--no-schedule` (the july-train warm start, spec-v1.2 5.2) and the raw tape's
+// sha256 check, on the synthetic fixture (never the KelpDAO tape).
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { readJsonl, tapeIdOf, type RawLog, type TruthRow } from "../../tape/tapelib.ts";
-import { parseArgs, prepareTape } from "./prepare_tape.ts";
+import { checkAdjacent, parseArgs, prepareTape, rowRef } from "./prepare_tape.ts";
 
 const FIXTURE = "tape/fixtures/synthetic";
 const tmp = mkdtempSync(join(tmpdir(), "prepare-tape-"));
@@ -74,5 +75,58 @@ describe("prepare_tape --no-schedule and the sha256 check", () => {
     const t = readFileSync(join(raw, "truth.jsonl"), "utf8");
     writeFileSync(join(raw, "truth.jsonl"), t.replace(/"tsa":"(\d)/, (_m, d) => `"tsa":"${(Number(d) + 1) % 10}`));
     expect(() => prepareTape([raw, "--out", join(tmp, "bad")])).toThrow(/sha256/);
+  });
+});
+
+describe("prepare_tape --continues (the adjacency check of the Mini windows)", () => {
+  // The fixture's analogue of mini-state (KelpDAO ticks 0-249) and the Mini window (249-370): 0-40, then 40-last.
+  const truth = readJsonl<TruthRow>(join(FIXTURE, "truth.jsonl"));
+  const last = truth.length - 1;
+  const stateSummary = join(tmp, "state-tape.json");
+  const state = prep("state", "--ticks", "0-40", "--summary", stateSummary);
+
+  it("records the opening and last rows of every window", () => {
+    expect(state.s.openingRow).toEqual(rowRef(truth[0], 0));
+    expect(state.s.lastRow).toEqual(rowRef(truth[40], 40));
+    expect(state.s.continues).toBeNull();
+    expect(JSON.parse(readFileSync(stateSummary, "utf8"))).toEqual(state.s);
+  });
+
+  it("passes when the window opens on the previous window's last row, and records it", () => {
+    const mini = prep("mini", "--ticks", `40-${last}`, "--continues", stateSummary);
+    const c = mini.s.continues as Record<string, unknown>;
+    expect(c.tape).toBe("fixture-synthetic-t0-40");
+    expect(c.tapeId).toBe(state.s.tapeId);
+    expect(c.ticksTo).toBe(40);
+    expect(c.lastRow).toEqual(state.s.lastRow);
+    expect(mini.s.openingRow).toEqual(state.s.lastRow);
+    // The opening row of the window is, byte for byte, the last row the previous window wrote.
+    const prevRows = readJsonl<TruthRow>(join(state.out, "truth.jsonl"));
+    const rows = readJsonl<TruthRow>(join(mini.out, "truth.jsonl"));
+    expect(rows[0]).toEqual(prevRows[prevRows.length - 1]);
+  });
+
+  it("refuses a window that does not open on the previous window's last row", () => {
+    expect(() => prep("gap", "--ticks", `41-${last}`, "--continues", stateSummary)).toThrow(/source tick 41.*ends at 40/);
+    expect(() => prep("overlap", "--ticks", `39-${last}`, "--continues", stateSummary)).toThrow(/source tick 39/);
+  });
+
+  it("refuses a previous window whose last row differs, comes from another tape, or predates the check", () => {
+    const prev = JSON.parse(readFileSync(stateSummary, "utf8"));
+    const open = rowRef(truth[40], 40);
+    const src = { tape: prev.sourceTape, sha256: prev.sourceSha256 };
+    expect(checkAdjacent(prev, src, open).ticksTo).toBe(40);
+    const tampered = { ...prev, lastRow: { ...prev.lastRow, sha256: "00".repeat(32) } };
+    expect(() => checkAdjacent(tampered, src, open)).toThrow(/differs from the previous window's last row/);
+    expect(() => checkAdjacent(prev, { ...src, tape: "kelpdao" }, open)).toThrow(/source tape/);
+    expect(() => checkAdjacent(prev, { ...src, sha256: { logs: "x", truth: "y" } }, open)).toThrow(/source tape/);
+    const { lastRow: _drop, ...old } = prev;
+    expect(() => checkAdjacent(old, src, open)).toThrow(/no lastRow/);
+    // Nothing is written for a refused window.
+    expect(() => readFileSync(join(tmp, "gap", "manifest.json"))).toThrow();
+  });
+
+  it("--continues needs a path", () => {
+    expect(() => parseArgs([FIXTURE, "--out", "x", "--continues"])).toThrow(/--continues/);
   });
 });

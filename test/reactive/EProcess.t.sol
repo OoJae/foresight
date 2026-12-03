@@ -45,16 +45,21 @@ contract EProcessTest is ScoreFixtures {
     }
 
     /// Pinball loss is 9-Lipschitz in 10-rho-Q15 units, so |L_CP1 - L_pub| <= 9 |q_CP1 - q_pub| label by label, and
-    /// |num| <= den for any sum over markets: |d| <= 1 with no clipping.
+    /// |num| <= den for any sum over markets: |d| <= 1 with no clipping. `scoreV12` builds both from the store value
+    /// min(lane, 2^15) (D44); the bound holds there, and on the raw lanes too (it does not need q <= 1).
     function testFuzz_absD_atMostOne_byConstruction(uint256 seed) public pure {
         int256 num;
         uint256 den;
         for (uint256 k; k < 4; ++k) {
             uint256 r = uint256(keccak256(abi.encode(seed, k)));
-            // y <= 2^15; the lanes anywhere on the D43 grid [0, 65,535] (the Lipschitz bound does not need q <= 1).
+            // y <= 2^15; the lanes anywhere on the wide grid [0, 65,535], a third near 1.
             uint256 y = r % (Q15 + 1);
-            uint256 qc = (r >> 16) & 0xffff;
-            uint256 qp = (r >> 32) & 0xffff;
+            uint256 qcRaw = _wideLane(r >> 16);
+            uint256 qpRaw = _wideLane(r >> 40);
+            int256 nRaw = int256(ForesightScore.loss10(y, qcRaw)) - int256(ForesightScore.loss10(y, qpRaw));
+            assertLe(nRaw < 0 ? uint256(-nRaw) : uint256(nRaw), 9 * (qcRaw > qpRaw ? qcRaw - qpRaw : qpRaw - qcRaw));
+            uint256 qc = _cap(qcRaw);
+            uint256 qp = _cap(qpRaw);
             int256 n = int256(ForesightScore.loss10(y, qc)) - int256(ForesightScore.loss10(y, qp));
             uint256 dk = 9 * (qc > qp ? qc - qp : qp - qc);
             assertLe(n < 0 ? uint256(-n) : uint256(n), dk, "per label");
@@ -130,8 +135,9 @@ contract EProcessTest is ScoreFixtures {
     }
 
     /// Restored pin (v1.1's lane-invariant fuzz, on the v1.2 step): every lane stays a valid wealth process under
-    /// bets built as `scoreV12` builds them (1 to 4 labels a tick, lanes anywhere on the D43 grid): lambda in [0, 1/2],
-    /// A >= 1, and a step loses at most ln(1/2) (|d| <= 1, lambda <= 1/2), at most ln(0.55) when |d| <= 0.9.
+    /// bets built as `scoreV12` builds them (1 to 4 labels a tick, lanes anywhere on the wide grid, each scored as
+    /// min(lane, 2^15), D44): lambda in [0, 1/2], A >= 1, and a step loses at most ln(1/2) (|d| <= 1, lambda <= 1/2), at
+    /// most ln(0.55) when |d| <= 0.9.
     function testFuzz_lanesStayValidWealthProcesses(uint256 seed) public {
         for (uint256 t; t < 120; ++t) {
             uint256 r = uint256(keccak256(abi.encode(seed, t)));
@@ -141,9 +147,9 @@ contract EProcessTest is ScoreFixtures {
             for (uint256 k; k < n; ++k) {
                 uint256 rk = uint256(keccak256(abi.encode(r, k)));
                 uint256 y = rk % (Q15 + 1);
-                uint256 qc = (rk >> 16) & 0xffff;
-                uint256 qp = (rk >> 32) & 0xffff;
-                if (rk % 5 == 0) qp = qc + (rk >> 48) % 64 > 0xffff ? qc : qc + (rk >> 48) % 64; // near-ties
+                uint256 qc = _cap(_wideLane(rk >> 16));
+                uint256 qp = _cap(_wideLane(rk >> 40));
+                if (rk % 5 == 0) qp = _cap(qc + (rk >> 64) % 64); // near-ties
                 num += int256(ForesightScore.loss10(y, qc)) - int256(ForesightScore.loss10(y, qp));
                 den += 9 * (qc > qp ? qc - qp : qp - qc);
             }

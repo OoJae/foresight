@@ -275,7 +275,9 @@ contract GasTest is FRTestBase {
     /// J10): the steady-state max, the opening tick (a block close, the tier change and its publish in one reaction;
     /// permissive gate) and the gate-open ticks after it. Measured 2026-12-03 before D43: steady 435,142 and gate open
     /// 440,748 (asserted <= 456,000); the opening tick 457,495, 1,495 over 456,000. After D43 (same fixture, a different
-    /// trajectory: lanes may now exceed 1): steady 435,193, gate open 444,366, opening tick 461,273 (5,273 over). The
+    /// trajectory: lanes may now exceed 1): steady 435,193, gate open 444,366, opening tick 461,273 (5,273 over). After
+    /// D44 (the same fixture; the scored losses, hence the Hedge weights and the e-process bets, are the store value's,
+    /// so the trajectory moves again): steady 435,417, gate open 442,157, opening tick 459,031 (3,031 over). The
     /// opening tick is asserted only against the 760,000 that reach react() and reported (not tuned).
     function test_gas_oneHopTick_M2_H8_report() public {
         _deploy(FR.MODE_MODEL, H, false);

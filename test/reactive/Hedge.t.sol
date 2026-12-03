@@ -282,7 +282,8 @@ contract HedgeTest is ScoreFixtures {
 
     /// D43: the mix is clamped to the committed lane grid [0, 65,535], not to [0, 1]: experts at exactly 1 with a
     /// positive theta_ENS give more than 1; experts above 1 with a negative theta_ENS can stay at or above 1 (the locked
-    /// market of D-9), which the v1.2 clamp at 1 turned into a miss.
+    /// market of D-9), which the v1.2 clamp at 1 turned into a miss. The mix reads the raw lanes; only hop B's scoring
+    /// reads them as min(lane, 2^15) (D44).
     function test_mix_uniformIsTheAverage_andClamps() public view {
         uint256 u = h.hedgeInit();
         uint256[5] memory q = [uint256(10_000), 20_000, 30_000, 12_000, 14_000];
@@ -319,24 +320,30 @@ contract HedgeTest is ScoreFixtures {
 
     /* ------------------------------------------- the label path uses it ------------------------------------------- */
 
-    /// `labelV12` updates hx exactly as `hedgeStep` on the committed lanes [CP1, CP2, CP3, ESN, LIN].
+    /// `labelV12` updates hx exactly as `hedgeStep` on the losses of the committed lanes [CP1, CP2, CP3, ESN, LIN],
+    /// each scored as min(lane, 2^15) (D44: the store value).
     function testFuzz_labelUpdatesTheBookAsHedgeStep(uint256 seed, uint256 y) public {
         y = bound(y, 0, Q15);
         Lanes memory l;
         uint256 r = uint256(keccak256(abi.encode(seed)));
-        // Every lane anywhere on the D43 grid [0, 65,535]; y <= 2^15.
-        l.pub = r & 0xffff;
-        l.cp1 = (r >> 16) & 0xffff;
-        l.cp2 = (r >> 32) & 0xffff;
-        l.cp3 = (r >> 48) & 0xffff;
-        l.esn = (r >> 64) & 0xffff;
-        l.lin = (r >> 80) & 0xffff;
-        l.frz = (r >> 96) & 0xffff;
+        // Every lane on the wide grid [0, 65,535] (a third near 1); y <= 2^15.
+        l.pub = _wideLane(r);
+        l.cp1 = _wideLane(r >> 24);
+        l.cp2 = _wideLane(r >> 48);
+        l.cp3 = _wideLane(r >> 72);
+        l.esn = _wideLane(r >> 96);
+        l.lin = _wideLane(r >> 120);
+        l.frz = _wideLane(r >> 144);
         uint256 w = _book(seed);
         h.setHx(2, w);
         (,, uint256 got,) = h.label(2, _w2(l, 1, 0), y, true);
-        uint256[5] memory L =
-            [h.loss10(y, l.cp1), h.loss10(y, l.cp2), h.loss10(y, l.cp3), h.loss10(y, l.esn), h.loss10(y, l.lin)];
+        uint256[5] memory L = [
+            h.loss10(y, _cap(l.cp1)),
+            h.loss10(y, _cap(l.cp2)),
+            h.loss10(y, _cap(l.cp3)),
+            h.loss10(y, _cap(l.esn)),
+            h.loss10(y, _cap(l.lin))
+        ];
         assertEq(got, _refStep(w, L, BETA));
         assertEq(h.hx(2), got);
     }

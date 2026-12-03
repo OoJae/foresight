@@ -234,7 +234,8 @@ contract BaselineTest is FRTestBase {
 
     /// D43 in BASELINE (FR-BASE): a market locked at u = 1 with theta_CP1 = +0.05. The published lane 192 (= CP1, the
     /// hand rule off) is u + 0.05 = 34,406 on the wide grid, not cut to 2^15; the store receives exactly 1e18; at
-    /// maturity the locked label y = 1 counts as covered and its loss is the over-forecast q - y.
+    /// maturity the locked label y = 1 counts as covered, and its loss is 0: hop B scores the store value min(lane, 1)
+    /// = y (D44; D43 as first written charged the over-forecast q - y).
     function test_d43_baseline_lockedMarket_publishedLaneCoversLockedLabel() public {
         _baseline(true);
         I.InitState memory st;

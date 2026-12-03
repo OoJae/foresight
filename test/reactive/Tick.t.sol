@@ -37,19 +37,13 @@ contract TickTest is FRTestBase {
         }
     }
 
-    /// @dev The committed lane grid of D43, written out: Q24 -> Q15 half to even, clamped to [0, 65,535] (a lane may
-    /// exceed 2^15 = 1; only the published q90 is cut to 1).
+    /// @dev The lane grid of D43, D44, written out: Q24 -> Q15 half to even, clamped to [0, 65,535] (a lane may exceed
+    /// 2^15 = 1; only the published q90 is cut to 1, and hop B scores that min(lane, 1)). Every forecast lane uses it,
+    /// q*_FRZ at maturity included since D44.
     function _q15(int256 q) internal pure returns (uint256) {
         if (q <= 0) return 0;
         int256 v = ReferenceBrain.rshiftHalfEven(q, 9);
         return v > 0xffff ? 0xffff : uint256(v);
-    }
-
-    /// @dev q*_FRZ at maturity: Q24 -> Q15 half to even, clamped to [0, 2^15] (D43 lists the committed lanes only).
-    function _q15Frz(int256 q) internal pure returns (uint256) {
-        if (q <= 0) return 0;
-        if (q >= int256(1 << 24)) return 1 << 15;
-        return uint256(ReferenceBrain.rshiftHalfEven(q, 9));
     }
 
     /* ------------------------------------------------ init, commit ----------------------------------------------- */
@@ -195,9 +189,10 @@ contract TickTest is FRTestBase {
             (uint64 yWad, uint256 committed) = _scoredOf(logs, m);
             uint256[3] memory z = before.matured[m];
             uint256 fz = z[2] & FR.FEAT_MASK;
-            // FROZEN is evaluated at maturity from the committed z and theta_FRZ(commit), on the feature lanes.
+            // FROZEN is evaluated at maturity from the committed z and theta_FRZ(commit), on the feature lanes, on
+            // the wide grid (D44).
             int256 qf = ReferenceBrain.predict(before.F, [z[0], z[1]], fz) + (ReferenceBrain.lane16(z[2], 15) << 9);
-            assertEq((committed >> FR.LANE_FRZ) & 0xffff, _q15Frz(qf), "FROZEN at maturity");
+            assertEq((committed >> FR.LANE_FRZ) & 0xffff, _q15(qf), "FROZEN at maturity");
             int256 y = int256(uint256(yWad) / FR.WAD_PER_Q15) << 9;
             int256 q = ReferenceBrain.predict(W, [z[0], z[1]], fz);
             W = ReferenceBrain.update(W, [z[0], z[1]], fz, y, q, p.eta);
