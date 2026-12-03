@@ -1,0 +1,2546 @@
+{
+ "created_utc": "2026-12-03T06:21:37+00:00",
+ "lock": {
+  "declarations": [
+   {
+    "file": "research/v12/DECLARE.md",
+    "sha256": "1d75f63f0e38533528351f271dcb7a225fe4a7f7bc126c7ba16d1c679414c021",
+    "created_utc": "2026-12-03T00:45:04+00:00",
+    "note": "written and hashed before any v12 script ran on a tape or a cached forecast (unit tests on synthetic data only)"
+   },
+   {
+    "file": "research/v12/DECLARE-2.md",
+    "sha256": "9736e3127a2a8a1b494953a33b9dcf1046dd6dfc6f6d2ec832a9709f749f073f",
+    "created_utc": "2026-12-03T00:50:16+00:00",
+    "note": "POST HOC: written after the declared netmarg.py and gate_onsets.py outputs were seen; hashed before the changed netmarg.py ran"
+   },
+   {
+    "file": "research/v12/DECLARE-3.md",
+    "sha256": "42a6a9953adc8828233130dd044d45805420d3b6de805561fddcfb9170ad9f5d",
+    "created_utc": "2026-12-03T01:47:45+00:00",
+    "note": "declared before parity.py, vault_v12.py, w0_blind.py and the changed twin.py ran on seen data (synthetic unit tests only); twin cache provenance and the lockout denominator note address the phase A verifier"
+   },
+   {
+    "file": "research/v12/DECLARE-4.md",
+    "sha256": "a395488de8229d3578eaaeea5df9f4255293213874b34605fdc8ed7d0f7a1183",
+    "created_utc": "2026-12-03T01:52:22+00:00",
+    "note": "POST HOC: written after parity.py's declared output (and vault_v12.py, w0_blind.py) were seen; hashed before parity_posthoc.py ran"
+   },
+   {
+    "file": "research/v12/DECLARE-5.md",
+    "sha256": "8e5947ac494013f9152e8784f243e38ebc38b5df7d43b3a7c671fb4a1e4b3ebf",
+    "created_utc": "2026-12-03T03:59:37+00:00",
+    "note": "POST HOC design change (spec D43, made after D-9's declared miss in DECLARE-3's run and after DECLARE-4's A5); hashed before parity_d43.py and echain_excl.py touched seen data (synthetic unit tests only); D-9 tolerances unchanged"
+   },
+   {
+    "file": "research/v12/DECLARE-6.md",
+    "sha256": "b7a872a2c065a095449f0217d45404765faaae67e8248d3ce09094bcaaca3412",
+    "created_utc": "2026-12-03T06:21:33+00:00",
+    "note": "POST HOC (spec D44 chosen after DECLARE-5's numbers); the committed Solidity warm start at 612bb0c was read before writing (prediction (i) is a reproduction check, not blind); hashed before warmstart_predict.py loaded a tape or a cached forecast (synthetic unit tests only) and before any Solidity warm start under D44 exists"
+   }
+  ],
+  "scripts": {
+   "research/v12/warmstart_predict.py": "d6c081d2f50de40da169bb2ab4d9adc06a918b19375d5b248ad6c6998bbdd8af",
+   "research/v12/v12_common.py": "d2ecd84312d5b04f3eb81aa4ff541369817098086c1ccfeaaccedda9da3fdf32",
+   "research/v12/parity.py": "88bd313ef0c6f4d280d34f34766c228f4c19b58654d8874423f0ac6a66f7ed14",
+   "research/v12/parity_d43.py": "03560907c2a4be3374f3ce9a56586fd3d4da7130772c2000b506ed46b4bad637"
+  }
+ },
+ "study": "S0.1e (chain-semantics recomputation, spec D43+D44, seen data, descriptive; POST HOC)",
+ "check": "warm-start cross-check of the recomputation (DECLARE-6), july-train REPLAY, not a skill result",
+ "definitions": "DECLARE-6.md: a warm-start cross-check of the Python chain-semantics recomputation against the Solidity. It predicts\nwhat `make warmstart` (test/integration/WarmStart.t.sol) ends with for FR-LAB (MODEL) and FR-BASE (BASELINE) on\njuly-train, under (i) spec D43 as committed (the Hedge and the board score the raw lanes) and (ii) spec D44 (the\nHedge and the board score the store value min(lane, 2^15)). POST HOC (D44 was chosen after DECLARE-5's numbers were\nseen). A cross-check of the recomputation, not a skill result; nothing is tuned.\n\n    cd research && .venv/bin/python v12/warmstart_predict.py        # writes v12/results/warmstart_predict.json\n    cd research && .venv/bin/python v12/warmstart_predict.py --compare <summary.json> --mode d44\n        # compares a stored prediction with a warm-start summary (reads no tape)\n\nWhat is emulated (DECLARE-6 section 2):\n- the lanes: parity_d43.run_tape_q on july-train, cold from S0.1c's persistence init (theta 0, a uniform Hedge),\n  with the Q24 parameters of deploy/fr-params.json (checked), commit Q.q15Wide; mode (i) is parity_d43's \"d43\"\n  (hedge_cap None), mode (ii) its \"d43_hcap\" (hedge_cap 2^15). FR-BASE publishes CP1 (BASELINE's lane 192 is CP1:\n  the Aave hand rule is off with handA = 2.0), and its CP1 is the same function of u and y as FR-LAB's;\n- the chain's tick numbering: S0.1c row k is chain tick k + 1 (TapeTick 0 is the init tick and commits nothing), so\n  the label of row k matures and is scored at tick k + 1 + H;\n- the board (ForesightScore.scoreV12, closeBlockV12, windowStatsV12, eprocessV12, evaluateV12), in integers: per\n  scored tick, the labels in slot order (the tape's roles M1, M2, L), each adding 10 rho of the published lane and of\n  CP1 and the covered bit to the open block of 64 labels (a block closes mid-tick when it fills); at a block close the\n  window (the last 8 blocks) and its bits (loss floor on CP1, coverage in the open band and in the stay band); after\n  the tick's labels, the scaled-Delta e-process lane T mod H (num = sum (L_CP1 - L_pub), den = sum 9 |q_pub - q_CP1|;\n  no bet when den = 0), then the tier rule with hysteresis. Under (i) the losses and den use the lanes as committed\n  (up to 65,535); under (ii) every lane the board scores is read as min(lane, 2^15). Coverage (y <= lane) is the same\n  under both.\n\nWhat is left out (DECLARE-6 section 3): the fixed-point brain (ESN and LIN come from S0.1c's float reservoir, float\nfeatures and float NLMS with eta at its Q24 value), u and y as the chain rounds them (here rint of S0.1c's float u and\nper-tick peak; the chain divides the wei totals half to even into Q24 and then rounds to Q15), FRZ (scored into the\nblock's FRZ sum, which no tier quantity reads), and every integrity input (gaps, drift strikes, dropped labels, lost\nhops: none is modelled, so the integrity test always passes here).\n",
+ "params_check": {
+  "H": {
+   "params": 8,
+   "recomputation": 8,
+   "equal": true
+  },
+  "gammaCpQ24": {
+   "params": 4194,
+   "recomputation": 4194,
+   "equal": true
+  },
+  "gammaCp2Q24": {
+   "params": 8389,
+   "recomputation": 8389,
+   "equal": true
+  },
+  "gammaCp3Q24": {
+   "params": 16777,
+   "recomputation": 16777,
+   "equal": true
+  },
+  "gammaModelQ24": {
+   "params": 1049,
+   "recomputation": 1049,
+   "equal": true
+  },
+  "gammaLinQ24": {
+   "params": 1049,
+   "recomputation": 1049,
+   "equal": true
+  },
+  "gammaEnsQ24": {
+   "params": 131,
+   "recomputation": 131,
+   "equal": true
+  },
+  "betaQ24": {
+   "params": 207126,
+   "recomputation": 207126,
+   "equal": true
+  },
+  "alphaQ24": {
+   "params": 0,
+   "recomputation": 0,
+   "equal": true
+  },
+  "etaQ24": {
+   "params": 10486,
+   "recomputation": 10486,
+   "equal": true
+  },
+  "linEtaQ24": {
+   "params": 10486,
+   "recomputation": 10486,
+   "equal": true
+  },
+  "theta0_cp": {
+   "params": 0,
+   "recomputation": 0,
+   "equal": true
+  },
+  "handAQ24_off": {
+   "params": true,
+   "recomputation": true,
+   "equal": true
+  }
+ },
+ "tier_params": {
+  "eOpenQ24": 38630968,
+  "eCloseQ24": 27001888,
+  "dropMaxBps": 1000,
+  "holdTicks": 32,
+  "minLabelsPerH": 100,
+  "lossMinQ24": 8389,
+  "covOpenLoQ24": 14428406,
+  "covOpenHiQ24": 15770583,
+  "covCloseLoQ24": 13925089,
+  "covCloseHiQ24": 16273900,
+  "driftTolQ24": 168,
+  "maxTickGapSecs": 0
+ },
+ "ticks": 5400,
+ "slot_order": [
+  "M1",
+  "M2",
+  "L"
+ ],
+ "tick_map": "S0.1c row k = chain tick k + 1; the label of row k is scored at tick k + 1 + H",
+ "modes": {
+  "d43": "(i) spec D43 as committed: parity_d43 mode d43, the Hedge and the board score the raw lanes",
+  "d44": "(ii) spec D44: parity_d43 mode d43_hcap, the Hedge and the board score min(lane, 2^15)"
+ },
+ "stop_rules": {
+  "rows_are_chain_ticks_1_to_5400": true,
+  "d43_lanes_equal_parity_d43_train_d43": true,
+  "d44_lanes_equal_parity_d43_train_d43_hcap": true
+ },
+ "predictions": {
+  "d43": {
+   "frLab": {
+    "mode": "MODEL",
+    "board": {
+     "tier": 0,
+     "reason": 4,
+     "blocksDone": 252,
+     "scoredLabels": 16176,
+     "coveredLabels": 14729,
+     "coverageBps": 9105,
+     "windowCovered": 400,
+     "windowLabels": 512,
+     "windowCoverageQ24": 13107200,
+     "windowRatioPubOverCp1Q24": 15894988,
+     "eMinQ10": 487,
+     "eMinQ24": 7979008,
+     "firstCalibratedTick": 307,
+     "ticksCalibratedOrAbove": 3370,
+     "reachedCalibrated": true,
+     "reachedEarned": false,
+     "tierChangeTick": [
+      307,
+      563,
+      776,
+      1203,
+      1310,
+      1502,
+      1630,
+      2206,
+      2291,
+      2504,
+      2632,
+      2867,
+      3294,
+      3592,
+      3699,
+      4040,
+      4254,
+      4616,
+      4659,
+      4787,
+      4851,
+      5043,
+      5192,
+      5342
+     ],
+     "tierChangeFrom": [
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1
+     ],
+     "tierChangeTo": [
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0
+     ],
+     "tierChangeReason": [
+      0,
+      2,
+      0,
+      2,
+      0,
+      4,
+      0,
+      4,
+      0,
+      4,
+      0,
+      4,
+      0,
+      2,
+      0,
+      2,
+      0,
+      4,
+      0,
+      4,
+      0,
+      4,
+      0,
+      4
+     ],
+     "tierChanges": [
+      {
+       "tick": 307,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 18146706,
+       "coverageQ24": 15269888,
+       "eMinQ24": -6029312
+      },
+      {
+       "tick": 563,
+       "from": 1,
+       "to": 0,
+       "reason": 2,
+       "ratioQ24": 15258896,
+       "coverageQ24": 15433728,
+       "eMinQ24": -9158656
+      },
+      {
+       "tick": 776,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16549476,
+       "coverageQ24": 14974976,
+       "eMinQ24": -12386304
+      },
+      {
+       "tick": 1203,
+       "from": 1,
+       "to": 0,
+       "reason": 2,
+       "ratioQ24": 16541245,
+       "coverageQ24": 16154624,
+       "eMinQ24": -12402688
+      },
+      {
+       "tick": 1310,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 17431502,
+       "coverageQ24": 14909440,
+       "eMinQ24": -12468224
+      },
+      {
+       "tick": 1502,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 14311480,
+       "coverageQ24": 13631488,
+       "eMinQ24": -1589248
+      },
+      {
+       "tick": 1630,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 13898736,
+       "coverageQ24": 14909440,
+       "eMinQ24": 1507328
+      },
+      {
+       "tick": 2206,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 16152120,
+       "coverageQ24": 13893632,
+       "eMinQ24": -5373952
+      },
+      {
+       "tick": 2291,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16846442,
+       "coverageQ24": 14483456,
+       "eMinQ24": -8175616
+      },
+      {
+       "tick": 2504,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 15635965,
+       "coverageQ24": 13893632,
+       "eMinQ24": -6340608
+      },
+      {
+       "tick": 2632,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 17178546,
+       "coverageQ24": 14843904,
+       "eMinQ24": -10223616
+      },
+      {
+       "tick": 2867,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 15868005,
+       "coverageQ24": 16416768,
+       "eMinQ24": -3915776
+      },
+      {
+       "tick": 3294,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16713819,
+       "coverageQ24": 15630336,
+       "eMinQ24": 7651328
+      },
+      {
+       "tick": 3592,
+       "from": 1,
+       "to": 0,
+       "reason": 2,
+       "ratioQ24": 13188534,
+       "coverageQ24": 15663104,
+       "eMinQ24": 17350656
+      },
+      {
+       "tick": 3699,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 15852577,
+       "coverageQ24": 14516224,
+       "eMinQ24": 19759104
+      },
+      {
+       "tick": 4040,
+       "from": 1,
+       "to": 0,
+       "reason": 2,
+       "ratioQ24": 19413909,
+       "coverageQ24": 15794176,
+       "eMinQ24": 12877824
+      },
+      {
+       "tick": 4254,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 17326044,
+       "coverageQ24": 15499264,
+       "eMinQ24": 10649600
+      },
+      {
+       "tick": 4616,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 16602700,
+       "coverageQ24": 13631488,
+       "eMinQ24": 7831552
+      },
+      {
+       "tick": 4659,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16451445,
+       "coverageQ24": 14581760,
+       "eMinQ24": 6078464
+      },
+      {
+       "tick": 4787,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 14861426,
+       "coverageQ24": 16613376,
+       "eMinQ24": 10715136
+      },
+      {
+       "tick": 4851,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 15544511,
+       "coverageQ24": 15007744,
+       "eMinQ24": 12337152
+      },
+      {
+       "tick": 5043,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 16699405,
+       "coverageQ24": 16515072,
+       "eMinQ24": 15171584
+      },
+      {
+       "tick": 5192,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 17989662,
+       "coverageQ24": 15597568,
+       "eMinQ24": 9371648
+      },
+      {
+       "tick": 5342,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 17846034,
+       "coverageQ24": 13729792,
+       "eMinQ24": 4554752
+      }
+     ]
+    },
+    "markets": {
+     "M1": {
+      "marketId": "0xb8fc70e82bc5bb53e773626fcc6a23f7eefa036918d7ef216ecfb1950a94a85e",
+      "thetaQ24": [
+       25476,
+       181660,
+       23378,
+       null,
+       215897,
+       364121,
+       -4989
+      ],
+      "hedgeLogWeightsQ24": [
+       -93359,
+       -122798,
+       -163228,
+       0,
+       -24228
+      ],
+      "hedgeMixQ15": [
+       32586,
+       32529,
+       32451,
+       32768,
+       32721
+      ],
+      "n": 5392,
+      "covered": 4895
+     },
+     "M2": {
+      "marketId": "0x37e7484d642d90f14451f1910ba4b7b8e4c3ccdd0ec28f8b2bdb35479e472ba7",
+      "thetaQ24": [
+       16035,
+       139720,
+       18133,
+       null,
+       182341,
+       297013,
+       -8002
+      ],
+      "hedgeLogWeightsQ24": [
+       0,
+       -44813,
+       -173109,
+       -48982,
+       -99108
+      ],
+      "hedgeMixQ15": [
+       32768,
+       32681,
+       32432,
+       32672,
+       32575
+      ],
+      "n": 5392,
+      "covered": 4918
+     },
+     "L": {
+      "marketId": "0xd0e50cdac92fe2172043f5e0c36532c6369d24947e40968f34a5e8819ca9ec5d",
+      "thetaQ24": [
+       44358,
+       143914,
+       53799,
+       null,
+       157174,
+       313790,
+       -7740
+      ],
+      "hedgeLogWeightsQ24": [
+       -4976,
+       -30243,
+       -152452,
+       0,
+       -64592
+      ],
+      "hedgeMixQ15": [
+       32758,
+       32709,
+       32472,
+       32768,
+       32642
+      ],
+      "n": 5392,
+      "covered": 4916
+     }
+    }
+   },
+   "frBase": {
+    "mode": "BASELINE",
+    "board": {
+     "tier": 0,
+     "reason": 4,
+     "blocksDone": 252,
+     "scoredLabels": 16176,
+     "coveredLabels": 14449,
+     "coverageBps": 8932,
+     "windowCovered": 398,
+     "windowLabels": 512,
+     "windowCoverageQ24": 13041664,
+     "windowRatioPubOverCp1Q24": 16777216,
+     "eMinQ10": 0,
+     "eMinQ24": 0,
+     "firstCalibratedTick": 371,
+     "ticksCalibratedOrAbove": 3498,
+     "reachedCalibrated": true,
+     "reachedEarned": false,
+     "tierChangeTick": [
+      371,
+      563,
+      840,
+      1203,
+      1267,
+      1480,
+      1651,
+      2206,
+      2355,
+      2547,
+      2611,
+      2995,
+      3166,
+      3592,
+      3742,
+      4040,
+      4232,
+      4296,
+      4424,
+      4595,
+      4638,
+      4766,
+      4851,
+      5363
+     ],
+     "tierChangeFrom": [
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1
+     ],
+     "tierChangeTo": [
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0
+     ],
+     "tierChangeReason": [
+      0,
+      2,
+      0,
+      2,
+      0,
+      4,
+      0,
+      4,
+      0,
+      4,
+      0,
+      4,
+      0,
+      2,
+      0,
+      2,
+      0,
+      4,
+      0,
+      4,
+      0,
+      4,
+      0,
+      4
+     ],
+     "tierChanges": [
+      {
+       "tick": 371,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 14843904,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 563,
+       "from": 1,
+       "to": 0,
+       "reason": 2,
+       "ratioQ24": 16777216,
+       "coverageQ24": 15532032,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 840,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 14548992,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 1203,
+       "from": 1,
+       "to": 0,
+       "reason": 2,
+       "ratioQ24": 16777216,
+       "coverageQ24": 15597568,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 1267,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 14450688,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 1480,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 16777216,
+       "coverageQ24": 13828096,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 1651,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 14680064,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 2206,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 16777216,
+       "coverageQ24": 13729792,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 2355,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 15040512,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 2547,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 16777216,
+       "coverageQ24": 13860864,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 2611,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 14450688,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 2995,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 16777216,
+       "coverageQ24": 16777216,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 3166,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 15663104,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 3592,
+       "from": 1,
+       "to": 0,
+       "reason": 2,
+       "ratioQ24": 16777216,
+       "coverageQ24": 15204352,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 3742,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 14548992,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 4040,
+       "from": 1,
+       "to": 0,
+       "reason": 2,
+       "ratioQ24": 16777216,
+       "coverageQ24": 15663104,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 4232,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 14548992,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 4296,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 16777216,
+       "coverageQ24": 13893632,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 4424,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 14680064,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 4595,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 16777216,
+       "coverageQ24": 13828096,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 4638,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 14483456,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 4766,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 16777216,
+       "coverageQ24": 16482304,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 4851,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 15007744,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 5363,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 16777216,
+       "coverageQ24": 13500416,
+       "eMinQ24": 0
+      }
+     ]
+    },
+    "markets": {
+     "M1": {
+      "marketId": "0xb8fc70e82bc5bb53e773626fcc6a23f7eefa036918d7ef216ecfb1950a94a85e",
+      "thetaQ24": [
+       0,
+       181660,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "hedgeLogWeightsQ24": [
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "hedgeMixQ15": [
+       32768,
+       32768,
+       32768,
+       32768,
+       32768
+      ],
+      "n": 5392,
+      "covered": 4810
+     },
+     "M2": {
+      "marketId": "0x37e7484d642d90f14451f1910ba4b7b8e4c3ccdd0ec28f8b2bdb35479e472ba7",
+      "thetaQ24": [
+       0,
+       139720,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "hedgeLogWeightsQ24": [
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "hedgeMixQ15": [
+       32768,
+       32768,
+       32768,
+       32768,
+       32768
+      ],
+      "n": 5392,
+      "covered": 4820
+     },
+     "L": {
+      "marketId": "0xd0e50cdac92fe2172043f5e0c36532c6369d24947e40968f34a5e8819ca9ec5d",
+      "thetaQ24": [
+       0,
+       143914,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "hedgeLogWeightsQ24": [
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "hedgeMixQ15": [
+       32768,
+       32768,
+       32768,
+       32768,
+       32768
+      ],
+      "n": 5392,
+      "covered": 4819
+     }
+    }
+   },
+   "lanes_gt_one": {
+    "cp1": 460,
+    "cp2": 574,
+    "cp3": 531,
+    "esn": 442,
+    "lin": 430,
+    "halla": 447
+   }
+  },
+  "d44": {
+   "frLab": {
+    "mode": "MODEL",
+    "board": {
+     "tier": 0,
+     "reason": 4,
+     "blocksDone": 252,
+     "scoredLabels": 16176,
+     "coveredLabels": 14729,
+     "coverageBps": 9105,
+     "windowCovered": 400,
+     "windowLabels": 512,
+     "windowCoverageQ24": 13107200,
+     "windowRatioPubOverCp1Q24": 15894988,
+     "eMinQ10": 617,
+     "eMinQ24": 10108928,
+     "firstCalibratedTick": 307,
+     "ticksCalibratedOrAbove": 3370,
+     "reachedCalibrated": true,
+     "reachedEarned": false,
+     "tierChangeTick": [
+      307,
+      563,
+      776,
+      1203,
+      1310,
+      1502,
+      1630,
+      2206,
+      2291,
+      2504,
+      2632,
+      2867,
+      3294,
+      3592,
+      3699,
+      4040,
+      4254,
+      4616,
+      4659,
+      4787,
+      4851,
+      5043,
+      5192,
+      5342
+     ],
+     "tierChangeFrom": [
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1
+     ],
+     "tierChangeTo": [
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0
+     ],
+     "tierChangeReason": [
+      0,
+      2,
+      0,
+      2,
+      0,
+      4,
+      0,
+      4,
+      0,
+      4,
+      0,
+      4,
+      0,
+      2,
+      0,
+      2,
+      0,
+      4,
+      0,
+      4,
+      0,
+      4,
+      0,
+      4
+     ],
+     "tierChanges": [
+      {
+       "tick": 307,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 18146706,
+       "coverageQ24": 15269888,
+       "eMinQ24": -6029312
+      },
+      {
+       "tick": 563,
+       "from": 1,
+       "to": 0,
+       "reason": 2,
+       "ratioQ24": 15258896,
+       "coverageQ24": 15433728,
+       "eMinQ24": -9158656
+      },
+      {
+       "tick": 776,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16549476,
+       "coverageQ24": 14974976,
+       "eMinQ24": -12386304
+      },
+      {
+       "tick": 1203,
+       "from": 1,
+       "to": 0,
+       "reason": 2,
+       "ratioQ24": 16541245,
+       "coverageQ24": 16154624,
+       "eMinQ24": -12402688
+      },
+      {
+       "tick": 1310,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 17407351,
+       "coverageQ24": 14909440,
+       "eMinQ24": -12468224
+      },
+      {
+       "tick": 1502,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 14311480,
+       "coverageQ24": 13631488,
+       "eMinQ24": 32768
+      },
+      {
+       "tick": 1630,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 13898678,
+       "coverageQ24": 14909440,
+       "eMinQ24": 1507328
+      },
+      {
+       "tick": 2206,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 16152120,
+       "coverageQ24": 13893632,
+       "eMinQ24": -5373952
+      },
+      {
+       "tick": 2291,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16854195,
+       "coverageQ24": 14483456,
+       "eMinQ24": -8175616
+      },
+      {
+       "tick": 2504,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 15721950,
+       "coverageQ24": 13893632,
+       "eMinQ24": -5308416
+      },
+      {
+       "tick": 2632,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16404193,
+       "coverageQ24": 14843904,
+       "eMinQ24": -7880704
+      },
+      {
+       "tick": 2867,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 15924881,
+       "coverageQ24": 16416768,
+       "eMinQ24": -1359872
+      },
+      {
+       "tick": 3294,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16713978,
+       "coverageQ24": 15630336,
+       "eMinQ24": 10633216
+      },
+      {
+       "tick": 3592,
+       "from": 1,
+       "to": 0,
+       "reason": 2,
+       "ratioQ24": 13190344,
+       "coverageQ24": 15663104,
+       "eMinQ24": 20480000
+      },
+      {
+       "tick": 3699,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 15852981,
+       "coverageQ24": 14516224,
+       "eMinQ24": 22986752
+      },
+      {
+       "tick": 4040,
+       "from": 1,
+       "to": 0,
+       "reason": 2,
+       "ratioQ24": 19411756,
+       "coverageQ24": 15794176,
+       "eMinQ24": 17399808
+      },
+      {
+       "tick": 4254,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 17363644,
+       "coverageQ24": 15499264,
+       "eMinQ24": 14827520
+      },
+      {
+       "tick": 4616,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 16751841,
+       "coverageQ24": 13631488,
+       "eMinQ24": 11354112
+      },
+      {
+       "tick": 4659,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16599508,
+       "coverageQ24": 14581760,
+       "eMinQ24": 9666560
+      },
+      {
+       "tick": 4787,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 14862996,
+       "coverageQ24": 16613376,
+       "eMinQ24": 14139392
+      },
+      {
+       "tick": 4851,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 15529378,
+       "coverageQ24": 15007744,
+       "eMinQ24": 12845056
+      },
+      {
+       "tick": 5043,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 16701655,
+       "coverageQ24": 16515072,
+       "eMinQ24": 16171008
+      },
+      {
+       "tick": 5192,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 17989662,
+       "coverageQ24": 15597568,
+       "eMinQ24": 11255808
+      },
+      {
+       "tick": 5342,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 17845168,
+       "coverageQ24": 13729792,
+       "eMinQ24": 7028736
+      }
+     ]
+    },
+    "markets": {
+     "M1": {
+      "marketId": "0xb8fc70e82bc5bb53e773626fcc6a23f7eefa036918d7ef216ecfb1950a94a85e",
+      "thetaQ24": [
+       25476,
+       181660,
+       23378,
+       null,
+       215897,
+       364121,
+       -4989
+      ],
+      "hedgeLogWeightsQ24": [
+       -101249,
+       -122029,
+       -159420,
+       0,
+       -25923
+      ],
+      "hedgeMixQ15": [
+       32571,
+       32531,
+       32458,
+       32768,
+       32717
+      ],
+      "n": 5392,
+      "covered": 4895
+     },
+     "M2": {
+      "marketId": "0x37e7484d642d90f14451f1910ba4b7b8e4c3ccdd0ec28f8b2bdb35479e472ba7",
+      "thetaQ24": [
+       16035,
+       139720,
+       18133,
+       null,
+       182341,
+       297013,
+       -8002
+      ],
+      "hedgeLogWeightsQ24": [
+       0,
+       -45280,
+       -157119,
+       -50398,
+       -102296
+      ],
+      "hedgeMixQ15": [
+       32768,
+       32680,
+       32463,
+       32670,
+       32569
+      ],
+      "n": 5392,
+      "covered": 4918
+     },
+     "L": {
+      "marketId": "0xd0e50cdac92fe2172043f5e0c36532c6369d24947e40968f34a5e8819ca9ec5d",
+      "thetaQ24": [
+       44358,
+       143914,
+       53799,
+       null,
+       157174,
+       313790,
+       -7740
+      ],
+      "hedgeLogWeightsQ24": [
+       -9038,
+       -12985,
+       -124610,
+       0,
+       -68341
+      ],
+      "hedgeMixQ15": [
+       32750,
+       32743,
+       32526,
+       32768,
+       32635
+      ],
+      "n": 5392,
+      "covered": 4916
+     }
+    }
+   },
+   "frBase": {
+    "mode": "BASELINE",
+    "board": {
+     "tier": 0,
+     "reason": 4,
+     "blocksDone": 252,
+     "scoredLabels": 16176,
+     "coveredLabels": 14449,
+     "coverageBps": 8932,
+     "windowCovered": 398,
+     "windowLabels": 512,
+     "windowCoverageQ24": 13041664,
+     "windowRatioPubOverCp1Q24": 16777216,
+     "eMinQ10": 0,
+     "eMinQ24": 0,
+     "firstCalibratedTick": 371,
+     "ticksCalibratedOrAbove": 3498,
+     "reachedCalibrated": true,
+     "reachedEarned": false,
+     "tierChangeTick": [
+      371,
+      563,
+      840,
+      1203,
+      1267,
+      1480,
+      1651,
+      2206,
+      2355,
+      2547,
+      2611,
+      2995,
+      3166,
+      3592,
+      3742,
+      4040,
+      4232,
+      4296,
+      4424,
+      4595,
+      4638,
+      4766,
+      4851,
+      5363
+     ],
+     "tierChangeFrom": [
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1
+     ],
+     "tierChangeTo": [
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0
+     ],
+     "tierChangeReason": [
+      0,
+      2,
+      0,
+      2,
+      0,
+      4,
+      0,
+      4,
+      0,
+      4,
+      0,
+      4,
+      0,
+      2,
+      0,
+      2,
+      0,
+      4,
+      0,
+      4,
+      0,
+      4,
+      0,
+      4
+     ],
+     "tierChanges": [
+      {
+       "tick": 371,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 14843904,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 563,
+       "from": 1,
+       "to": 0,
+       "reason": 2,
+       "ratioQ24": 16777216,
+       "coverageQ24": 15532032,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 840,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 14548992,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 1203,
+       "from": 1,
+       "to": 0,
+       "reason": 2,
+       "ratioQ24": 16777216,
+       "coverageQ24": 15597568,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 1267,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 14450688,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 1480,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 16777216,
+       "coverageQ24": 13828096,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 1651,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 14680064,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 2206,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 16777216,
+       "coverageQ24": 13729792,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 2355,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 15040512,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 2547,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 16777216,
+       "coverageQ24": 13860864,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 2611,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 14450688,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 2995,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 16777216,
+       "coverageQ24": 16777216,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 3166,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 15663104,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 3592,
+       "from": 1,
+       "to": 0,
+       "reason": 2,
+       "ratioQ24": 16777216,
+       "coverageQ24": 15204352,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 3742,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 14548992,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 4040,
+       "from": 1,
+       "to": 0,
+       "reason": 2,
+       "ratioQ24": 16777216,
+       "coverageQ24": 15663104,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 4232,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 14548992,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 4296,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 16777216,
+       "coverageQ24": 13893632,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 4424,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 14680064,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 4595,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 16777216,
+       "coverageQ24": 13828096,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 4638,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 14483456,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 4766,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 16777216,
+       "coverageQ24": 16482304,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 4851,
+       "from": 0,
+       "to": 1,
+       "reason": 0,
+       "ratioQ24": 16777216,
+       "coverageQ24": 15007744,
+       "eMinQ24": 0
+      },
+      {
+       "tick": 5363,
+       "from": 1,
+       "to": 0,
+       "reason": 4,
+       "ratioQ24": 16777216,
+       "coverageQ24": 13500416,
+       "eMinQ24": 0
+      }
+     ]
+    },
+    "markets": {
+     "M1": {
+      "marketId": "0xb8fc70e82bc5bb53e773626fcc6a23f7eefa036918d7ef216ecfb1950a94a85e",
+      "thetaQ24": [
+       0,
+       181660,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "hedgeLogWeightsQ24": [
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "hedgeMixQ15": [
+       32768,
+       32768,
+       32768,
+       32768,
+       32768
+      ],
+      "n": 5392,
+      "covered": 4810
+     },
+     "M2": {
+      "marketId": "0x37e7484d642d90f14451f1910ba4b7b8e4c3ccdd0ec28f8b2bdb35479e472ba7",
+      "thetaQ24": [
+       0,
+       139720,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "hedgeLogWeightsQ24": [
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "hedgeMixQ15": [
+       32768,
+       32768,
+       32768,
+       32768,
+       32768
+      ],
+      "n": 5392,
+      "covered": 4820
+     },
+     "L": {
+      "marketId": "0xd0e50cdac92fe2172043f5e0c36532c6369d24947e40968f34a5e8819ca9ec5d",
+      "thetaQ24": [
+       0,
+       143914,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "hedgeLogWeightsQ24": [
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "hedgeMixQ15": [
+       32768,
+       32768,
+       32768,
+       32768,
+       32768
+      ],
+      "n": 5392,
+      "covered": 4819
+     }
+    }
+   },
+   "lanes_gt_one": {
+    "cp1": 460,
+    "cp2": 574,
+    "cp3": 531,
+    "esn": 442,
+    "lin": 430,
+    "halla": 447
+   }
+  }
+ },
+ "d43_vs_d44_lanes": {
+  "cp1": 0,
+  "cp2": 0,
+  "cp3": 0,
+  "esn": 0,
+  "lin": 0,
+  "halla": 179
+ },
+ "check_i_against_solidity": {
+  "ref": "git show 612bb0c:reports/warmstart/summary.json",
+  "result": {
+   "frLab": {
+    "tier_changes_equal": false,
+    "n_changes": {
+     "python": 24,
+     "solidity": 24
+    },
+    "first_disagreement": {
+     "index": 4,
+     "python": [
+      1310,
+      0,
+      1,
+      0
+     ],
+     "solidity": [
+      1288,
+      0,
+      1,
+      0
+     ]
+    },
+    "fields": {
+     "tier": {
+      "python": 0,
+      "solidity": 0,
+      "equal": true
+     },
+     "reason": {
+      "python": 4,
+      "solidity": 4,
+      "equal": true
+     },
+     "windowCovered": {
+      "python": 400,
+      "solidity": 401,
+      "equal": false
+     },
+     "windowLabels": {
+      "python": 512,
+      "solidity": 512,
+      "equal": true
+     },
+     "eMinQ24": {
+      "python": 7979008,
+      "solidity": 8699904,
+      "equal": false
+     },
+     "blocksDone": {
+      "python": 252,
+      "solidity": 252,
+      "equal": true
+     },
+     "scoredLabels": {
+      "python": 16176,
+      "solidity": 16176,
+      "equal": true
+     },
+     "coveredLabels": {
+      "python": 14729,
+      "solidity": 14729,
+      "equal": true
+     },
+     "firstCalibratedTick": {
+      "python": 307,
+      "solidity": 307,
+      "equal": true
+     },
+     "ticksCalibratedOrAbove": {
+      "python": 3370,
+      "solidity": 3392,
+      "equal": false
+     },
+     "windowCoverageQ24": {
+      "python": 13107200,
+      "solidity": 13139968,
+      "equal": false
+     },
+     "windowRatioPubOverCp1Q24": {
+      "python": 15894988,
+      "solidity": 15926076,
+      "equal": false
+     }
+    },
+    "agree": false,
+    "markets": {
+     "M1": {
+      "theta_esn": {
+       "python": 25476,
+       "solidity": 27574,
+       "equal": false
+      },
+      "theta_cp1": {
+       "python": 181660,
+       "solidity": 181660,
+       "equal": true
+      },
+      "theta_lin": {
+       "python": 23378,
+       "solidity": 21280,
+       "equal": false
+      },
+      "theta_frz": {
+       "python": null,
+       "solidity": 27574,
+       "equal": false
+      },
+      "theta_cp2": {
+       "python": 215897,
+       "solidity": 215897,
+       "equal": true
+      },
+      "theta_cp3": {
+       "python": 364121,
+       "solidity": 364121,
+       "equal": true
+      },
+      "theta_ens": {
+       "python": -4989,
+       "solidity": -4989,
+       "equal": true
+      },
+      "hedgeLogWeightsQ24": {
+       "python": [
+        -93359,
+        -122798,
+        -163228,
+        0,
+        -24228
+       ],
+       "solidity": [
+        -90035,
+        -119478,
+        -159918,
+        0,
+        -18214
+       ],
+       "equal": false
+      },
+      "hedgeMixQ15": {
+       "python": [
+        32586,
+        32529,
+        32451,
+        32768,
+        32721
+       ],
+       "solidity": [
+        32593,
+        32535,
+        32457,
+        32768,
+        32732
+       ],
+       "equal": false
+      },
+      "n": {
+       "python": 5392,
+       "solidity": 5392,
+       "equal": true
+      },
+      "covered": {
+       "python": 4895,
+       "solidity": 4895,
+       "equal": true
+      }
+     },
+     "M2": {
+      "theta_esn": {
+       "python": 16035,
+       "solidity": 13937,
+       "equal": false
+      },
+      "theta_cp1": {
+       "python": 139720,
+       "solidity": 139720,
+       "equal": true
+      },
+      "theta_lin": {
+       "python": 18133,
+       "solidity": 17084,
+       "equal": false
+      },
+      "theta_frz": {
+       "python": null,
+       "solidity": 13937,
+       "equal": false
+      },
+      "theta_cp2": {
+       "python": 182341,
+       "solidity": 182341,
+       "equal": true
+      },
+      "theta_cp3": {
+       "python": 297013,
+       "solidity": 297013,
+       "equal": true
+      },
+      "theta_ens": {
+       "python": -8002,
+       "solidity": -8264,
+       "equal": false
+      },
+      "hedgeLogWeightsQ24": {
+       "python": [
+        0,
+        -44813,
+        -173109,
+        -48982,
+        -99108
+       ],
+       "solidity": [
+        0,
+        -44822,
+        -173109,
+        -51961,
+        -101173
+       ],
+       "equal": false
+      },
+      "hedgeMixQ15": {
+       "python": [
+        32768,
+        32681,
+        32432,
+        32672,
+        32575
+       ],
+       "solidity": [
+        32768,
+        32681,
+        32432,
+        32667,
+        32571
+       ],
+       "equal": false
+      },
+      "n": {
+       "python": 5392,
+       "solidity": 5392,
+       "equal": true
+      },
+      "covered": {
+       "python": 4918,
+       "solidity": 4920,
+       "equal": false
+      }
+     },
+     "L": {
+      "theta_esn": {
+       "python": 44358,
+       "solidity": 48554,
+       "equal": false
+      },
+      "theta_cp1": {
+       "python": 143914,
+       "solidity": 143914,
+       "equal": true
+      },
+      "theta_lin": {
+       "python": 53799,
+       "solidity": 51701,
+       "equal": false
+      },
+      "theta_frz": {
+       "python": null,
+       "solidity": 48554,
+       "equal": false
+      },
+      "theta_cp2": {
+       "python": 157174,
+       "solidity": 157174,
+       "equal": true
+      },
+      "theta_cp3": {
+       "python": 313790,
+       "solidity": 313790,
+       "equal": true
+      },
+      "theta_ens": {
+       "python": -7740,
+       "solidity": -7478,
+       "equal": false
+      },
+      "hedgeLogWeightsQ24": {
+       "python": [
+        -4976,
+        -30243,
+        -152452,
+        0,
+        -64592
+       ],
+       "solidity": [
+        0,
+        -25255,
+        -147487,
+        -6089,
+        -53478
+       ],
+       "equal": false
+      },
+      "hedgeMixQ15": {
+       "python": [
+        32758,
+        32709,
+        32472,
+        32768,
+        32642
+       ],
+       "solidity": [
+        32768,
+        32719,
+        32481,
+        32756,
+        32664
+       ],
+       "equal": false
+      },
+      "n": {
+       "python": 5392,
+       "solidity": 5392,
+       "equal": true
+      },
+      "covered": {
+       "python": 4916,
+       "solidity": 4914,
+       "equal": false
+      }
+     }
+    }
+   },
+   "frBase": {
+    "tier_changes_equal": true,
+    "n_changes": {
+     "python": 24,
+     "solidity": 24
+    },
+    "first_disagreement": null,
+    "fields": {
+     "tier": {
+      "python": 0,
+      "solidity": 0,
+      "equal": true
+     },
+     "reason": {
+      "python": 4,
+      "solidity": 4,
+      "equal": true
+     },
+     "windowCovered": {
+      "python": 398,
+      "solidity": 398,
+      "equal": true
+     },
+     "windowLabels": {
+      "python": 512,
+      "solidity": 512,
+      "equal": true
+     },
+     "eMinQ24": {
+      "python": 0,
+      "solidity": 0,
+      "equal": true
+     },
+     "blocksDone": {
+      "python": 252,
+      "solidity": 252,
+      "equal": true
+     },
+     "scoredLabels": {
+      "python": 16176,
+      "solidity": 16176,
+      "equal": true
+     },
+     "coveredLabels": {
+      "python": 14449,
+      "solidity": 14449,
+      "equal": true
+     },
+     "firstCalibratedTick": {
+      "python": 371,
+      "solidity": 371,
+      "equal": true
+     },
+     "ticksCalibratedOrAbove": {
+      "python": 3498,
+      "solidity": 3498,
+      "equal": true
+     },
+     "windowCoverageQ24": {
+      "python": 13041664,
+      "solidity": 13041664,
+      "equal": true
+     },
+     "windowRatioPubOverCp1Q24": {
+      "python": 16777216,
+      "solidity": 16777216,
+      "equal": true
+     }
+    },
+    "agree": true,
+    "markets": {
+     "M1": {
+      "theta_esn": {
+       "python": 0,
+       "solidity": 0,
+       "equal": true
+      },
+      "theta_cp1": {
+       "python": 181660,
+       "solidity": 181660,
+       "equal": true
+      },
+      "theta_lin": {
+       "python": 0,
+       "solidity": 0,
+       "equal": true
+      },
+      "theta_frz": {
+       "python": 0,
+       "solidity": 0,
+       "equal": true
+      },
+      "theta_cp2": {
+       "python": 0,
+       "solidity": 0,
+       "equal": true
+      },
+      "theta_cp3": {
+       "python": 0,
+       "solidity": 0,
+       "equal": true
+      },
+      "theta_ens": {
+       "python": 0,
+       "solidity": 0,
+       "equal": true
+      },
+      "hedgeLogWeightsQ24": {
+       "python": [
+        0,
+        0,
+        0,
+        0,
+        0
+       ],
+       "solidity": [
+        0,
+        0,
+        0,
+        0,
+        0
+       ],
+       "equal": true
+      },
+      "hedgeMixQ15": {
+       "python": [
+        32768,
+        32768,
+        32768,
+        32768,
+        32768
+       ],
+       "solidity": [
+        32768,
+        32768,
+        32768,
+        32768,
+        32768
+       ],
+       "equal": true
+      },
+      "n": {
+       "python": 5392,
+       "solidity": 5392,
+       "equal": true
+      },
+      "covered": {
+       "python": 4810,
+       "solidity": 4810,
+       "equal": true
+      }
+     },
+     "M2": {
+      "theta_esn": {
+       "python": 0,
+       "solidity": 0,
+       "equal": true
+      },
+      "theta_cp1": {
+       "python": 139720,
+       "solidity": 139720,
+       "equal": true
+      },
+      "theta_lin": {
+       "python": 0,
+       "solidity": 0,
+       "equal": true
+      },
+      "theta_frz": {
+       "python": 0,
+       "solidity": 0,
+       "equal": true
+      },
+      "theta_cp2": {
+       "python": 0,
+       "solidity": 0,
+       "equal": true
+      },
+      "theta_cp3": {
+       "python": 0,
+       "solidity": 0,
+       "equal": true
+      },
+      "theta_ens": {
+       "python": 0,
+       "solidity": 0,
+       "equal": true
+      },
+      "hedgeLogWeightsQ24": {
+       "python": [
+        0,
+        0,
+        0,
+        0,
+        0
+       ],
+       "solidity": [
+        0,
+        0,
+        0,
+        0,
+        0
+       ],
+       "equal": true
+      },
+      "hedgeMixQ15": {
+       "python": [
+        32768,
+        32768,
+        32768,
+        32768,
+        32768
+       ],
+       "solidity": [
+        32768,
+        32768,
+        32768,
+        32768,
+        32768
+       ],
+       "equal": true
+      },
+      "n": {
+       "python": 5392,
+       "solidity": 5392,
+       "equal": true
+      },
+      "covered": {
+       "python": 4820,
+       "solidity": 4820,
+       "equal": true
+      }
+     },
+     "L": {
+      "theta_esn": {
+       "python": 0,
+       "solidity": 0,
+       "equal": true
+      },
+      "theta_cp1": {
+       "python": 143914,
+       "solidity": 143914,
+       "equal": true
+      },
+      "theta_lin": {
+       "python": 0,
+       "solidity": 0,
+       "equal": true
+      },
+      "theta_frz": {
+       "python": 0,
+       "solidity": 0,
+       "equal": true
+      },
+      "theta_cp2": {
+       "python": 0,
+       "solidity": 0,
+       "equal": true
+      },
+      "theta_cp3": {
+       "python": 0,
+       "solidity": 0,
+       "equal": true
+      },
+      "theta_ens": {
+       "python": 0,
+       "solidity": 0,
+       "equal": true
+      },
+      "hedgeLogWeightsQ24": {
+       "python": [
+        0,
+        0,
+        0,
+        0,
+        0
+       ],
+       "solidity": [
+        0,
+        0,
+        0,
+        0,
+        0
+       ],
+       "equal": true
+      },
+      "hedgeMixQ15": {
+       "python": [
+        32768,
+        32768,
+        32768,
+        32768,
+        32768
+       ],
+       "solidity": [
+        32768,
+        32768,
+        32768,
+        32768,
+        32768
+       ],
+       "equal": true
+      },
+      "n": {
+       "python": 5392,
+       "solidity": 5392,
+       "equal": true
+      },
+      "covered": {
+       "python": 4819,
+       "solidity": 4819,
+       "equal": true
+      }
+     }
+    }
+   }
+  }
+ }
+}
