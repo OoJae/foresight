@@ -1,5 +1,10 @@
 # Foresight: implementation spec (final, v1.1, 2026-12-02)
 
+> **Banner, 2026-12-03: superseded in part by [`docs/spec-v1.2.md`](spec-v1.2.md).** Spec v1.2 changes this spec only
+> where it says so; every section it does not name stands, and where the two differ, v1.2 wins. Its §11 binds the
+> wording of every claim. The text below this banner is unchanged (sha256 of the file before the banner:
+> `cec3f22d7c12eabaa4cfae02242f7c62e98079323df2cf8055fdff02ec056b48`).
+
 **Track:** Reactive Meets AI.
 
 **Core networks:**

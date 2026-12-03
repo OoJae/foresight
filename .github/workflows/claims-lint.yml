@@ -1,0 +1,24 @@
+# Claims lint (spec v1.2 §11, build plan P7·R1): the judge-facing text may not say what the evidence does not show.
+# Runs the lint's unit tests, then the lint over README.md, docs/video.md, docs/gate.md, docs/upstream-d9-note.md,
+# docs/design/v1.2-pitch.md and app/**. No submodules, keys or RPC are needed.
+name: claims-lint
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  claims-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - name: Lint unit tests
+        run: npx vitest run ops/claims_lint.test.ts
+      - name: Claims lint over the judge-facing text
+        # R12 (the FR-level twin, spec §10) is open: add --r12-closed only once P3's traces pass.
+        run: npx tsx ops/claims_lint.ts

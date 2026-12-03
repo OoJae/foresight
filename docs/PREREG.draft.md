@@ -1,5 +1,10 @@
 # Foresight pre-registration: DRAFT (from spike S0.1)
 
+> **Banner, 2026-12-03: superseded by [`docs/PREREG.v1.2.draft.md`](PREREG.v1.2.draft.md)** (to be frozen as
+> `docs/PREREG.v1.2.md`), which settles DECIDE-1…6. This draft was never frozen or committed on chain; its numbers
+> are S0.1 (v1) numbers. The text below this banner is unchanged (sha256 of the file before the banner:
+> `12ec03519e770c0aa83981671b4173b10d543568f3f50c8b059723c3642a075d`).
+
 **Status:** draft, 2026-12-02. This draft becomes `PREREG.md` when its sha256 is committed through `PreRegistry`
 (`Committed(kind = PREREG, hash, uri)`), before the official KelpDAO run and before the FR-MAIN weights go live.
 Anything still marked **DECIDE** (1–6) must be settled first. Numbers come from
