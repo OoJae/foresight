@@ -1,0 +1,34 @@
+{
+  "firstSourceTick": 0,
+  "lastSourceTick": 249,
+  "modelHash": "0x8cef44d6f9dffb4e3faee74224d25e91157c3259f22eec049e09c64f7eff01cf",
+  "note": "make mini-state (spec-v1.2 5.5): the warm start installed under kind 3 (setKind(3, true) -> initState -> lockConfig), then ticks 0-249 of the source tape replayed in Foundry (REPLAY, not live), then FR-LAB's exportState() at the end of the last tick, with tsa, tba and the Aave u set to 0 (spec-v1.2 7.7). stateHash = keccak256(abi.encode(InitState)); modelHash = keccak256(abi.encode(w, f, v, theta, hedge, freezeBias)). Tiers: 0 CLOSED, 1 CALIBRATED, 2 EARNED; tier changes are listed at the source tick whose hop B made them.",
+  "reason": 4,
+  "sourceTape": "kelpdao",
+  "stateHash": "0xdb813f7ed5d71cfd40de4d243c090c090d0fab2be36a7c6d25282319018d28d6",
+  "tape": "REPLAY of Ethereum mainnet kelpdao-t0-249, blocks 24906625-24908278. NOT LIVE.",
+  "tapeHash": "0xe13056741ecdea97e4926e9414e8843b0e54af0bcccfe87db9a28844076fc7e0",
+  "tapeId": "0xe26895086191b1ee147d7a189d7e208abc6b22aa4f69dab591f47135f7974839",
+  "tapeScheduleHash": "0x8603343c0c27c5d963891d8917659a892897e5f5fe416409486b2f5f6d1812d6",
+  "ticks": 249,
+  "tier": 0,
+  "tierChangeFrom": [
+    0,
+    1
+  ],
+  "tierChangeReason": [
+    0,
+    4
+  ],
+  "tierChangeSourceTick": [
+    78,
+    227
+  ],
+  "tierChangeTo": [
+    1,
+    0
+  ],
+  "warmStart": "reports/warmstart/",
+  "warmStartStateHash": "0xcb9141ae63eed4796ff8d8e362d1c11b5c1abffdffed81b038c2908ba55815ec",
+  "weightsHash": "0xd7b7160ae09377384e2601b3646b9a4480ecc303a95ad2de4c7077dc66026693"
+}

@@ -1,0 +1,7 @@
+{
+  "note": "J6 scan (build plan P4, make mini): every run of vault B where TRIM need > 0 and Foresight's plan differs from the bot's, with explain on that run's snapshot. REPLAY in Foundry, not live; DEMO, no claims. KelpDAO ticks 250-370 (17:34 UTC to 20:15 UTC) from FR-LAB's state at the end of tick 249 (reports/mini-state/initstate.json). No such run in this window: the honest no-difference row.",
+  "sourceTape": "kelpdao",
+  "runsB": 4,
+  "count": 0,
+  "runs": []
+}

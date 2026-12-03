@@ -1,0 +1,44 @@
+{
+  "source": "tape/raw/kelpdao",
+  "sourceSha256Verified": true,
+  "sourceTape": "kelpdao",
+  "sourceSha256": {
+    "logs": "a2ab0261fc40104f6eefecbf27ab7d50f0ff7405ae53483f4744a124877391e6",
+    "truth": "9cc35e46eacf76910786e867686025b50de59397641df3047a5867dbcc5d41ab"
+  },
+  "tape": "kelpdao-t0-249",
+  "window": "t0-249",
+  "ticksFrom": 0,
+  "ticksTo": 249,
+  "openingRow": {
+    "sourceTick": 0,
+    "block": 24906624,
+    "t": 1776513742,
+    "sha256": "e8f33f3f57cf5befe20c230f172654505323530d0cca8aba29b5c43c759b082b"
+  },
+  "lastRow": {
+    "sourceTick": 249,
+    "block": 24908278,
+    "t": 1776533662,
+    "sha256": "6dc08e43eed5b501a34b4e9cee6a4d5614a43426971095e38f8cf59cde190670"
+  },
+  "continues": null,
+  "fromTime": 1776513742,
+  "toTime": 1776533662,
+  "ticks": 249,
+  "frames": 323,
+  "logs": 469,
+  "chunks": 3,
+  "tapeId": "0xe26895086191b1ee147d7a189d7e208abc6b22aa4f69dab591f47135f7974839",
+  "tapeHash": "0xe13056741ecdea97e4926e9414e8843b0e54af0bcccfe87db9a28844076fc7e0",
+  "scheduleHash": "0x8603343c0c27c5d963891d8917659a892897e5f5fe416409486b2f5f6d1812d6",
+  "mirrorMismatches": 0,
+  "depositorRule": "pro-rata lender redemptions: each mainnet Morpho Withdraw on the three tape markets, scaled by vaultAssets / supply(t0), merged up to minRequest (stand-in for the pre-registered most-exposed-vault schedule)",
+  "vaultAssets": "50000000000000000000",
+  "supplyAtT0": "69433360482983396014927",
+  "probeScaleWad": "720114936857390",
+  "minRequest": "50000000000000000",
+  "mainnetWithdrawals": 40,
+  "probeRequests": 26,
+  "probeTotal": "5307665826318939357"
+}

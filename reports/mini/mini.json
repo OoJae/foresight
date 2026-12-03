@@ -1,0 +1,171 @@
+{
+  "note": "make mini: the Foundry rehearsal of the Mini (O4), REPLAY in Foundry, not live; DEMO (kind 2), no claims (spec-v1.2 5.5, 11). KelpDAO ticks 250-370 (17:34 UTC to 20:15 UTC) from FR-LAB's state at the end of tick 249 (reports/mini-state/initstate.json), installed setKind(2, true) -> initState -> lockConfig. Arms A (team Equalize, RR-A) and B (ForesightStrategy, RR-B owned by FR-LAB); the RRs run the team's shipped watchMarkets: [] (spec D34). lREACT is an estimate at spec-v1.2 9.3's fees, not a measurement. frLabTraceHash chains FR-LAB's decoded events (topics and data; AckReceived's landedAtMs and latencyBlocks left out): fr-lab-trace.jsonl lists them.",
+  "sourceTape": "kelpdao",
+  "tape": "REPLAY of Ethereum mainnet kelpdao-t249-370, blocks 24908279-24909081. NOT LIVE.",
+  "tapeId": "0xcbefd25ea93ac8e4ecf94091387b5101ea3838dd0f76a1a42d883c09e55a6fe8",
+  "tapeHash": "0x70daa6781c3081aa61051e26b32092d78ef832e5ab35873df3909fe5aec911d5",
+  "hashMatches": true,
+  "tapeScheduleHash": "0x679c399325dced23f450b0dec4484dd47fc4e5b2b9b86f365f3e40b8db6ca07f",
+  "probeScheduleHash": "0x614c04e5bafcfc5b3ef323696709ad5f63fefa0b0bd7108aa23e7f240b72f1e6",
+  "openingSourceTick": 249,
+  "lastSourceTick": 370,
+  "ticks": 121,
+  "itemsPlayed": 800,
+  "reactiveCycles": 461,
+  "stateFile": "reports/mini-state/initstate.json",
+  "stateHash": "0xdb813f7ed5d71cfd40de4d243c090c090d0fab2be36a7c6d25282319018d28d6",
+  "modelHash": "0x8cef44d6f9dffb4e3faee74224d25e91157c3259f22eec049e09c64f7eff01cf",
+  "kind": 2,
+  "watchClones": false,
+  "topology": "deploy/mini.json (arms = 5): vaults A and B, RR-A (RR-AC on vault A alone) and RR-B; no C2, no D, no RR-D, no FR-BASE",
+  "frLabTraceHash": "0xa0246e73d6fd893e6f8cf1283cc9d27affe2e0e6cfee3f84dfb1e1bb81e4fa78",
+  "frLabWeightsHash": "0x6869bcaf53a34d43aac8719f6cf86c96459e2429a8624583580a40a9a1c7be32",
+  "frLabTier": 1,
+  "frLabReason": 0,
+  "gate": {
+    "sourceTicks": [
+      347,
+      358,
+      367
+    ],
+    "tierAfter": [
+      1,
+      1,
+      1
+    ],
+    "note": "FR-LAB tier after each source tick (0 CLOSED, 1 CALIBRATED, 2 EARNED; 255 = not in the window)"
+  },
+  "tierChanges": [
+    {
+      "sourceTick": 342,
+      "from": 0,
+      "to": 1,
+      "reason": 0
+    }
+  ],
+  "events": {
+    "Committed": 121,
+    "Scored": 339,
+    "EnsembleStep": 113,
+    "TrainStep": 113,
+    "TierChanged": 1,
+    "PublishRequested": 12,
+    "AckReceived": 12,
+    "RRPoked": 1,
+    "RRPokeSkipped": 1,
+    "PublishTimedOut": 0,
+    "LearnLost": 0,
+    "ReactFailed": 0
+  },
+  "lREACT": {
+    "frLab": {
+      "reactions": 487,
+      "lREACT": 13.5220,
+      "byClass": {
+        "hopA": 122,
+        "hopB": 121,
+        "hopC": 113,
+        "morpho": 81,
+        "accrueInterest": 0,
+        "aave": 34,
+        "acks": 12,
+        "cron": 0,
+        "other": 4
+      },
+      "surcharges": {
+        "publishes": 12,
+        "gateOpenPublishes": 8,
+        "pokes": 1
+      }
+    },
+    "rrA": {
+      "reactions": 27,
+      "lREACT": 0.3124,
+      "byClass": {
+        "flowSend": 2,
+        "flowMark": 1,
+        "flowDust": 12,
+        "ack": 3,
+        "ackAfterTimeout": 0,
+        "ackLate": 0,
+        "ackSend": 0,
+        "ackIgnored": 0,
+        "cronIdle": 7,
+        "cronDirty": 1,
+        "cronInFlight": 0,
+        "cronSend": 1,
+        "cronTimeout": 0,
+        "other": 0
+      }
+    },
+    "rrB": {
+      "reactions": 28,
+      "lREACT": 0.3245,
+      "byClass": {
+        "flowSend": 2,
+        "flowMark": 1,
+        "flowDust": 12,
+        "ack": 4,
+        "ackAfterTimeout": 0,
+        "ackLate": 0,
+        "ackSend": 0,
+        "ackIgnored": 0,
+        "cronIdle": 7,
+        "cronDirty": 1,
+        "cronInFlight": 0,
+        "cronSend": 1,
+        "cronTimeout": 0,
+        "other": 0
+      }
+    },
+    "totalLREACT": 14.1589,
+    "rrClassMismatch": 0,
+    "feeRule": "spec-v1.2 9.3: 100 gwei x (gas + 100k) per reaction; FR gas from spec-v1.2 9.1, phase F column (b74985d): hop A 277,357, hop B 207,411 (with a publish 236,560, +29,149; with a gate-open publish 241,758, +34,347), hop C 175,765, Morpho event 71,491 (AccrueInterest 42,822), Aave 27,882, ack 27,367 (with a poke 92,746, +65,379, RR-B's part of the poke included); the surcharges once per PublishRequested (by its FLAG_GATE_OPEN) and per RRPoked; any other FR reaction at an assumed 50,000 (not measured). Each team RR reaction classed by what it did, at test/e2e/RRGas.t.sol's measured gas (phase F): flow that sends 46,048, marks dirty 13,288, dust 5,522; ack 20,928, after a timeout 26,228 (a late ack, not measured, as 26,228), repeated 10,002, an ack that resends (not measured) 78,901; Cron1000 idle 17,268, dirty within the gap 17,769, request in flight 19,996, sends 51,334, timeout and resend 78,901. An estimate, not a measurement of this window."
+  },
+  "armA": {
+    "requests": 18,
+    "served": 15,
+    "firstTryFailures": 3,
+    "stuckSeconds": 1617,
+    "exitTimeMaxSeconds": 0,
+    "idleBps": 0,
+    "withdrawableBps": 2937,
+    "runsExecuted": 2,
+    "runsNoOp": 1,
+    "runsCooldown": 0,
+    "runsFailed": 0
+  },
+  "armB": {
+    "requests": 18,
+    "served": 15,
+    "firstTryFailures": 3,
+    "stuckSeconds": 1617,
+    "exitTimeMaxSeconds": 0,
+    "idleBps": 0,
+    "withdrawableBps": 2937,
+    "runsExecuted": 2,
+    "runsNoOp": 2,
+    "runsCooldown": 0,
+    "runsFailed": 0
+  },
+  "runsB": 4,
+  "scanRuns": 0,
+  "loops": [
+    {
+      "tick": 110,
+      "sourceTick": 359,
+      "epoch": 10,
+      "trigger": 1,
+      "tierChanged": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "setForecast": "0xd07c5bcd3a3a3f7c67631a891184e42420b4c5684073dbdbe141b7dd50701540",
+      "forecastAck": "0x738076b86a7ad148920a57be20f642d99556c4da555981e185b4785e5aec828c",
+      "ackStatus": 0,
+      "rrPoked": "0xe7f6f93d7d5357049625f245add1383d27192d3753d05201defa30de0c036a0e",
+      "requestId": 503316480000004,
+      "rebalanceProcessed": "0x54c3c0ada7e3bb4f5d077bc9177f5dc109a51cefa450d1f77f0d42adb990637c",
+      "runStatus": "NoOp",
+      "movedWei": "0",
+      "chain": "0xefa8e1d9cb80182183d5e4ea2805f9ea6860dee36e848c69225345d46073efb7"
+    }
+  ]
+}
