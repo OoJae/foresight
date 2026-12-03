@@ -4,8 +4,11 @@
 #                         reports/warmstart/{fr-lab,fr-base,fr-e}.initstate.json, hashes.json, summary.json, tape.json
 #   make warmstart-check  runs it again into reports/tmp/warmstart-rerun/ and compares every file byte for byte
 #   make reproduce        v1.2 runs 1 and 2 from the warm start (after F1 on KelpDAO; else the synthetic fixture)
-#   make mini-state       after F1: KelpDAO ticks 0-249, state at the end of tick 249 (not runnable yet)
-#   make mini, make demo  after F1: KelpDAO ticks 250-370 from that state, --ticks 249-370 (not runnable yet)
+#   make mini-state       after F1: KelpDAO ticks 0-249 from the warm start, FR-LAB's state at the end of tick 249
+#   make mini, make demo  after F1: KelpDAO ticks 250-370 from that state (--ticks 249-370), the Mini's rehearsal
+#                         (reports/mini/) and the zero-wallet demo (reports/demo/demo.json)
+#   make mini-state-fixture, mini-fixture, demo-fixture   the same three on the synthetic fixture, under reports/tmp/
+#   make twin-check       the TypeScript twin of the warm start against reports/warmstart (build plan P3)
 #   make test             every Solidity suite (default profile), then the TypeScript suites
 #   make phase1           build + every test suite (Solidity, TypeScript, research) + sizes, logs in reports/tmp/
 #
@@ -37,6 +40,17 @@ MINI_TICKS       ?= 249-370
 MINI_STATE_TAPE  ?= reports/tmp/mini-state-kelpdao
 MINI_TAPE        ?= reports/tmp/mini-kelpdao
 MINI_STATE_OUT   ?= reports/mini-state/
+MINI_OUT         ?= reports/mini/
+DEMO_OUT         ?= reports/demo/demo.json
+# 250 ticks of three-hop ticks on the lab stack: above the default 2^32 test gas (see REPRODUCE_GAS).
+MINI_GAS         ?= 1000000000000
+MINI_PATH        := test/integration/MiniRehearsal.t.sol
+# The same pipeline on the synthetic fixture (tape/fixtures/synthetic, ticks 0-90): mini-state plays ticks 0-45, the
+# window ticks 46-90 from that state (--ticks 45-90 --continues), every output under $(FIXTURE_OUT).
+FIXTURE_RAW         ?= tape/fixtures/synthetic
+FIXTURE_STATE_TICKS ?= 0-45
+FIXTURE_TICKS       ?= 45-90
+FIXTURE_OUT         ?= reports/tmp/fixture-window/
 
 # make warmstart (build plan P4): the raw july-train tape, where its prepared copy goes, and where the outputs go.
 WARMSTART_RAW    ?= tape/raw/july-train
@@ -46,11 +60,12 @@ WARMSTART_OUT    ?= reports/warmstart/
 WARMSTART_GAS    ?= 100000000000000
 WARMSTART_FILES  := fr-lab.initstate.json fr-base.initstate.json fr-e.initstate.json hashes.json summary.json tape.json
 
-.PHONY: help build test test-sol test-e2e test-ts test-research warmstart warmstart-check reproduce reproduce-fixture \
-        mini-state mini demo sizes gas verify-team-bytecode phase1 clean-reports
+.PHONY: help build test test-sol test-e2e test-ts test-research warmstart warmstart-check twin-check reproduce \
+        reproduce-fixture mini-state mini demo mini-state-fixture mini-fixture demo-fixture sizes gas \
+        verify-team-bytecode phase1 clean-reports
 
 help:
-	@sed -n '2,13p' Makefile
+	@sed -n '2,15p' Makefile
 
 build:
 	forge build
@@ -95,21 +110,73 @@ warmstart-check:
 	@for f in $(WARMSTART_FILES); do cmp "$(WARMSTART_OUT)$$f" "reports/tmp/warmstart-rerun/$$f"; done
 	@echo "warmstart-check: the rerun wrote identical files ($(WARMSTART_FILES))"
 
-# After F1 (PREREG; build plan P4, section 0): no v1.2 run touches the KelpDAO tape before the PREREG is frozen. The
-# three targets are not written yet (test/integration/MiniRehearsal.t.sol and Demo.t.sol); each names its window.
-mini-state:
-	@echo "make mini-state: after F1 (it replays the KelpDAO tape, which waits for the PREREG freeze; build plan P4)."
-	@echo "  window: KelpDAO ticks $(MINI_STATE_TICKS) from the warm start under kind 3; exports FR-LAB's state at the end of tick 249"
-	@echo "  tape:   npx tsx script/reproduce/prepare_tape.ts $(RAW_KELPDAO) --out $(MINI_STATE_TAPE) --ticks $(MINI_STATE_TICKS) --summary $(MINI_STATE_OUT)tape.json"
-	@echo "  writes: $(MINI_STATE_OUT)initstate.json (state at the end of tick 249), $(MINI_STATE_OUT)tape.json"
-	@exit 1
+# The TypeScript twin of the warm start (build plan P3, spec-v1.2 10): july-train prepared as make warmstart prepares it,
+# then every hash and summary.json field of reports/warmstart checked (twin/warmStart.ts --check).
+twin-check:
+	npx tsx script/reproduce/prepare_tape.ts tape/raw/july-train --out reports/tmp/p3-july-train --no-schedule > /dev/null
+	npx tsx twin/warmStart.ts --check
 
-mini demo:
-	@echo "make $@: after F1 (it replays the KelpDAO tape, which waits for the PREREG freeze; build plan P4)."
-	@echo "  window: KelpDAO ticks 250-370 from $(MINI_STATE_OUT)initstate.json (state at the end of tick 249) under kind DEMO"
-	@echo "  tape:   npx tsx script/reproduce/prepare_tape.ts $(RAW_KELPDAO) --out $(MINI_TAPE) --ticks $(MINI_TICKS) --continues $(MINI_STATE_OUT)tape.json"
-	@echo "          (row 249 is the opening snapshot; the adjacency check refuses a window that does not open on mini-state's last row)"
-	@exit 1
+# The Mini windows (spec-v1.2 5.5, D34, D35; build plan P4): test/integration/MiniRehearsal.t.sol (MiniStateTest,
+# MiniRehearsalTest) and Demo.t.sol (DemoTest).
+#   mini-state  the warm start under kind 3 (setKind(3, true) -> initState -> lockConfig), KelpDAO ticks 0-249, FR-LAB's
+#               exportState() at the end of tick 249: $(MINI_STATE_OUT){initstate.json, summary.json}, and the window's
+#               tape summary $(MINI_STATE_OUT)tape.json.
+#   mini        that state under kind DEMO, ticks 250-370 (--ticks 249-370: row 249 is the opening snapshot;
+#               --continues refuses a window that does not open on mini-state's last row), arms A and B, the RRs on
+#               watchMarkets: [] (D34): $(MINI_OUT){mini.json, scan.json (J6), fr-lab-trace.jsonl}.
+#   demo        the same window from the committed state: the event hash chain, every explainVault diff and the hero
+#               series to stdout and $(DEMO_OUT). No key, no RPC, no tokens.
+# mini and demo write the window's summary to $(MINI_OUT)tape.json (deploy/mini.json tapeIdFrom; every Mini.s.sol
+# preflight reads it). After F1 only (PREREG; build plan P4, section 0): each refuses while $(PREREG_SHA) is absent,
+# before anything is prepared, and the tests refuse the KelpDAO tape without it too. The *-fixture targets run the same
+# pipeline on the synthetic fixture now.
+mini-state: build
+	@test -f "$(PREREG_SHA)" || { echo "make mini-state: KelpDAO runs only after F1 ($(PREREG_SHA) absent; build plan P4). make mini-state-fixture runs the synthetic fixture."; exit 1; }
+	npx tsx script/reproduce/prepare_tape.ts "$(RAW_KELPDAO)" --out "$(MINI_STATE_TAPE)" --ticks $(MINI_STATE_TICKS) \
+		--summary "$(MINI_STATE_OUT)tape.json" > /dev/null
+	@echo "tape: $(RAW_KELPDAO) (ticks $(MINI_STATE_TICKS)) -> $(MINI_STATE_TAPE)"
+	MINI_TAPE="$(MINI_STATE_TAPE)" MINI_OUT="$(MINI_STATE_OUT)" forge test --match-path $(MINI_PATH) \
+		--match-contract '^MiniStateTest$$' --gas-limit $(MINI_GAS) -vv
+
+mini: build
+	@test -f "$(PREREG_SHA)" || { echo "make mini: KelpDAO runs only after F1 ($(PREREG_SHA) absent; build plan P4). make mini-fixture runs the synthetic fixture."; exit 1; }
+	npx tsx script/reproduce/prepare_tape.ts "$(RAW_KELPDAO)" --out "$(MINI_TAPE)" --ticks $(MINI_TICKS) \
+		--continues "$(MINI_STATE_OUT)tape.json" --summary "$(MINI_OUT)tape.json" > /dev/null
+	@echo "tape: $(RAW_KELPDAO) (ticks $(MINI_TICKS), continues $(MINI_STATE_OUT)tape.json) -> $(MINI_TAPE)"
+	MINI_TAPE="$(MINI_TAPE)" MINI_STATE="$(MINI_STATE_OUT)initstate.json" MINI_OUT="$(MINI_OUT)" forge test \
+		--match-path $(MINI_PATH) --match-contract '^MiniRehearsalTest$$' --gas-limit $(MINI_GAS) -vv
+
+demo: build
+	@test -f "$(PREREG_SHA)" || { echo "make demo: KelpDAO runs only after F1 ($(PREREG_SHA) absent; build plan P4). make demo-fixture runs the synthetic fixture."; exit 1; }
+	npx tsx script/reproduce/prepare_tape.ts "$(RAW_KELPDAO)" --out "$(MINI_TAPE)" --ticks $(MINI_TICKS) \
+		--continues "$(MINI_STATE_OUT)tape.json" --summary "$(MINI_OUT)tape.json" > /dev/null
+	@echo "tape: $(RAW_KELPDAO) (ticks $(MINI_TICKS), continues $(MINI_STATE_OUT)tape.json) -> $(MINI_TAPE)"
+	MINI_TAPE="$(MINI_TAPE)" MINI_STATE="$(MINI_STATE_OUT)initstate.json" DEMO_OUT="$(DEMO_OUT)" forge test \
+		--match-path test/integration/Demo.t.sol --match-contract '^DemoTest$$' --gas-limit $(MINI_GAS) -vv
+
+# The synthetic fixture through the same pipeline (no F1 needed: never the KelpDAO tape). demo-fixture also draws the
+# hero chart from its demo.json with the app's own validator and drawing (npm --prefix app run hero-svg; the app's
+# dependencies must be installed: npm --prefix app ci).
+mini-state-fixture: build
+	npx tsx script/reproduce/prepare_tape.ts "$(FIXTURE_RAW)" --out "$(FIXTURE_OUT)mini-state-tape" \
+		--ticks $(FIXTURE_STATE_TICKS) --summary "$(FIXTURE_OUT)mini-state/tape.json" > /dev/null
+	MINI_TAPE="$(FIXTURE_OUT)mini-state-tape" MINI_OUT="$(FIXTURE_OUT)mini-state/" forge test --match-path $(MINI_PATH) \
+		--match-contract '^MiniStateTest$$' --gas-limit $(MINI_GAS) -vv
+
+mini-fixture: mini-state-fixture
+	npx tsx script/reproduce/prepare_tape.ts "$(FIXTURE_RAW)" --out "$(FIXTURE_OUT)mini-tape" --ticks $(FIXTURE_TICKS) \
+		--continues "$(FIXTURE_OUT)mini-state/tape.json" --summary "$(FIXTURE_OUT)mini/tape.json" > /dev/null
+	MINI_TAPE="$(FIXTURE_OUT)mini-tape" MINI_STATE="$(FIXTURE_OUT)mini-state/initstate.json" MINI_OUT="$(FIXTURE_OUT)mini/" \
+		forge test --match-path $(MINI_PATH) --match-contract '^MiniRehearsalTest$$' --gas-limit $(MINI_GAS) -vv
+
+demo-fixture: mini-state-fixture
+	npx tsx script/reproduce/prepare_tape.ts "$(FIXTURE_RAW)" --out "$(FIXTURE_OUT)mini-tape" --ticks $(FIXTURE_TICKS) \
+		--continues "$(FIXTURE_OUT)mini-state/tape.json" --summary "$(FIXTURE_OUT)mini/tape.json" > /dev/null
+	MINI_TAPE="$(FIXTURE_OUT)mini-tape" MINI_STATE="$(FIXTURE_OUT)mini-state/initstate.json" \
+		DEMO_OUT="$(FIXTURE_OUT)demo/demo.json" forge test --match-path test/integration/Demo.t.sol \
+		--match-contract '^DemoTest$$' --gas-limit $(MINI_GAS) -vv
+	npm --prefix app run hero-svg -- --demo "$(CURDIR)/$(FIXTURE_OUT)demo/demo.json" \
+		--out "$(CURDIR)/$(FIXTURE_OUT)demo/hero.svg"
 
 # The experiment, v1.2 (build plan P4): runs 1 and 2 (REPRODUCE_RUN), every FR from the warm start (reports/warmstart/)
 # under kind 3, locked. With the real KelpDAO tape present it is prepared (window, depositor schedule, encoder, chunks)
@@ -127,14 +194,14 @@ reproduce: build
 	@echo "tape: $(RAW_KELPDAO) (window $(REPRODUCE_WINDOW)) -> $(REPRODUCE_DIR)"
 	REPRODUCE_TAPE="$(REPRODUCE_DIR)" forge test --match-path test/integration/Reproduce.t.sol $(REPRODUCE_MATCH) \
 		--gas-limit $(REPRODUCE_GAS) -vv
-	@echo "results: reports/reproduce.json (run 1), reports/reproduce-run2.json (run 2)"
+	@echo "results: reports/reproduce.json (run 1), reports/reproduce-run2.json (run 2); FR events: reports/reproduce/events.jsonl, events-run2.jsonl"
 endif
 
 # The synthetic fixture only (never the KelpDAO tape). Results in reports/tmp/, so reports/reproduce.json is never
 # overwritten by a fixture run.
 reproduce-fixture: build
 	forge test --match-path test/integration/Reproduce.t.sol $(REPRODUCE_MATCH) -vv
-	@echo "results: reports/tmp/reproduce-fixture.json (run 1), reports/tmp/reproduce-fixture-run2.json (run 2)"
+	@echo "results: reports/tmp/reproduce-fixture.json (run 1), reports/tmp/reproduce-fixture-run2.json (run 2); FR events: reports/tmp/reproduce-fixture-events.jsonl, reproduce-fixture-events-run2.jsonl"
 
 sizes:
 	forge build --sizes

@@ -39,10 +39,21 @@ import { LabStack } from "../e2e/helpers/LabStack.sol";
 /// weightsHash, and the installed warm start (ConfigLocked's three hashes per FR). Run 1 writes reports/reproduce.json
 /// (`REPRODUCE_OUT`), run 2 reports/reproduce-run2.json (`REPRODUCE_OUT_RUN2`); the fixture writes under reports/tmp/.
 /// Run 2's A is reported on its own; E is compared only with run 2's A (build plan P4), so run 2 prints no verdict.
+///
+/// Every run also writes its FR events, one decoded JSON row each, for P6's analyses (build plan P4, D38's venue
+/// numbers): reports/reproduce/events.jsonl (run 1) and events-run2.jsonl (run 2) on a tape (`REPRODUCE_EVENTS`,
+/// `REPRODUCE_EVENTS_RUN2`), reports/tmp/reproduce-fixture-events{,-run2}.jsonl on the fixture. Rows: `Committed`,
+/// `Scored`, `EnsembleStep`, `TierChanged`, `TrainStep`, `PublishRequested`, `AckReceived`, `RRPoked`, `RRPokeSkipped`
+/// and `PublishTimedOut` of FR-LAB, FR-BASE and FR-E, in stream order, each with `run`, `fr`, `cycle` (the reactive
+/// cycle that emitted it) and `tick` (the event's own tick where it carries one, else the instance's last tick at the end
+/// of that cycle); words and hashes as 0x-prefixed hex, lanes raw (wide, spec-v1.2 7.8: a decoder caps them at 2^15).
 abstract contract ReproduceBase is LabStack {
     /* ---- topics (spec-v1.2 7.8: match v1.2 events by topic0) ---- */
     bytes32 internal constant TOPIC_SCORED = keccak256("Scored(uint64,uint8,uint8,uint64,uint256,bool)");
     bytes32 internal constant TOPIC_TIER_CHANGED = keccak256("TierChanged(uint8,uint8,uint8,uint64,uint64,int64)");
+    bytes32 internal constant TOPIC_COMMITTED = keccak256("Committed(uint64,uint256[])");
+    bytes32 internal constant TOPIC_ENSEMBLE_STEP = keccak256("EnsembleStep(uint64,uint256[])");
+    bytes32 internal constant TOPIC_TRAIN_STEP = keccak256("TrainStep(uint64,uint8,bytes32)");
     bytes32 internal constant TOPIC_STATE_INITIALIZED = keccak256("StateInitialized(bytes32,bytes32,bytes32)");
     bytes32 internal constant TOPIC_CONFIG_LOCKED = keccak256("ConfigLocked(bytes32,bytes32,bytes32)");
 
@@ -56,6 +67,9 @@ abstract contract ReproduceBase is LabStack {
     /// @dev Where the results go (see the contract notes); a plain `forge test` never overwrites `make reproduce`.
     string internal out;
     string internal warm;
+    /// @dev The decoded FR events of this run, one JSON row each (see the contract notes).
+    string internal eventsPath;
+    uint256 internal eventRows;
     uint256 internal maxItems;
     OpenParams internal open_;
     uint256 internal items;
@@ -112,6 +126,19 @@ abstract contract ReproduceBase is LabStack {
                 "REPRODUCE_OUT_RUN2",
                 tape ? string("reports/reproduce-run2.json") : string("reports/tmp/reproduce-fixture-run2.json")
             );
+        eventsPath = _run() == 1
+            ? vm.envOr(
+                "REPRODUCE_EVENTS",
+                tape ? string("reports/reproduce/events.jsonl") : string("reports/tmp/reproduce-fixture-events.jsonl")
+            )
+            : vm.envOr(
+                "REPRODUCE_EVENTS_RUN2",
+                tape
+                    ? string("reports/reproduce/events-run2.jsonl")
+                    : string("reports/tmp/reproduce-fixture-events-run2.jsonl")
+            );
+        vm.createDir(_dirOf(eventsPath), true);
+        if (vm.exists(eventsPath)) vm.removeFile(eventsPath);
         if (tape) {
             open_ = abi.decode(
                 vm.parseBytes(vm.trim(vm.readFile(string.concat(tapeDir, "/chunks/open.hex")))), (OpenParams)
@@ -330,6 +357,7 @@ abstract contract ReproduceBase is LabStack {
             }
             uint256 k = _frIndex(e);
             if (k == N_FR) continue;
+            _eventRow(k, l);
             if (t0 == I.PublishRequested.selector) {
                 ++publishes[k];
             } else if (t0 == I.AckReceived.selector) {
@@ -356,6 +384,136 @@ abstract contract ReproduceBase is LabStack {
                 tcReason[k].push(reason);
             }
         }
+    }
+
+    /// @dev One decoded JSON row of `eventsPath` for FR `k`'s log `l`, if it is one of the rows the contract notes list.
+    function _eventRow(uint256 k, Vm.Log storage l) internal {
+        bytes32 t0 = l.topics[0];
+        string memory body;
+        bool own = l.topics.length > 1; // the tick (or epoch) is topic 1
+        uint256 tick = own ? uint256(l.topics[1]) : _frs()[k].core().lastTick;
+        if (t0 == TOPIC_COMMITTED || t0 == TOPIC_ENSEMBLE_STEP) {
+            body = string.concat(
+                t0 == TOPIC_COMMITTED ? '"Committed","committed":' : '"EnsembleStep","hx":',
+                _words(abi.decode(l.data, (uint256[])))
+            );
+        } else if (t0 == TOPIC_SCORED) {
+            (uint8 kind, uint64 y, uint256 w2, bool cov) = abi.decode(l.data, (uint8, uint64, uint256, bool));
+            body = string.concat(
+                '"Scored","slot":',
+                vm.toString(uint256(l.topics[2])),
+                ',"kind":',
+                vm.toString(kind),
+                ',"y":',
+                vm.toString(y),
+                ',"committed":"',
+                vm.toString(bytes32(w2)),
+                '","covered":',
+                cov ? "true" : "false"
+            );
+        } else if (t0 == TOPIC_TIER_CHANGED) {
+            (uint8 from, uint8 to, uint8 reason, uint64 ratio, uint64 coverage, int64 eMin) =
+                abi.decode(l.data, (uint8, uint8, uint8, uint64, uint64, int64));
+            body = string.concat(
+                '"TierChanged","from":',
+                vm.toString(from),
+                ',"to":',
+                vm.toString(to),
+                ',"reason":',
+                vm.toString(reason),
+                ',"ratio":"',
+                vm.toString(ratio),
+                '","coverage":"',
+                vm.toString(coverage),
+                '","eMin":"',
+                vm.toString(eMin),
+                '"'
+            );
+        } else if (t0 == TOPIC_TRAIN_STEP) {
+            (uint8 labels, bytes32 wh) = abi.decode(l.data, (uint8, bytes32));
+            body = string.concat('"TrainStep","labels":', vm.toString(labels), ',"weightsHash":"', vm.toString(wh), '"');
+        } else {
+            body = _publishRow(t0, l);
+            if (bytes(body).length == 0) return;
+            tick = _frs()[k].core().lastTick; // topic 1 of these is the epoch
+        }
+        vm.writeLine(
+            eventsPath,
+            string.concat(
+                '{"run":',
+                vm.toString(_run()),
+                ',"fr":"',
+                k == 0 ? "frLab" : k == 1 ? "frBase" : "frE",
+                '","cycle":',
+                vm.toString(steps),
+                ',"tick":',
+                vm.toString(tick),
+                ',"event":',
+                body,
+                "}"
+            )
+        );
+        ++eventRows;
+    }
+
+    /// @dev The publish path's rows (topic 1 = the publish epoch), or "" for any other event.
+    function _publishRow(bytes32 t0, Vm.Log storage l) internal view returns (string memory) {
+        string memory ep = string.concat(',"epoch":', vm.toString(uint256(l.topics[1])));
+        if (t0 == I.PublishRequested.selector) {
+            (uint8 flags, uint32 ttl, uint8 trigger) = abi.decode(l.data, (uint8, uint32, uint8));
+            return string.concat(
+                '"PublishRequested"',
+                ep,
+                ',"flags":',
+                vm.toString(flags),
+                ',"ttl":',
+                vm.toString(ttl),
+                ',"trigger":',
+                vm.toString(trigger)
+            );
+        }
+        if (t0 == I.AckReceived.selector) {
+            (uint8 st, uint64 landed, uint64 latency) = abi.decode(l.data, (uint8, uint64, uint64));
+            return string.concat(
+                '"AckReceived"',
+                ep,
+                ',"status":',
+                vm.toString(st),
+                ',"landedAtMs":',
+                vm.toString(landed),
+                ',"latencyBlocks":',
+                vm.toString(latency)
+            );
+        }
+        if (t0 == I.RRPoked.selector) return string.concat('"RRPoked"', ep);
+        if (t0 == I.RRPokeSkipped.selector) {
+            return string.concat('"RRPokeSkipped"', ep, ',"reason":', vm.toString(uint256(bytes32(l.data))));
+        }
+        if (t0 == I.PublishTimedOut.selector) {
+            return string.concat('"PublishTimedOut"', ep, ',"timeouts":', vm.toString(uint256(bytes32(l.data))));
+        }
+        return "";
+    }
+
+    function _words(uint256[] memory w) internal pure returns (string memory s) {
+        s = "[";
+        for (uint256 i; i < w.length; ++i) {
+            s = string.concat(s, i == 0 ? '"' : ',"', vm.toString(bytes32(w[i])), '"');
+        }
+        s = string.concat(s, "]");
+    }
+
+    function _dirOf(string memory path) internal pure returns (string memory) {
+        bytes memory a = bytes(path);
+        uint256 cut;
+        for (uint256 i; i < a.length; ++i) {
+            if (a[i] == "/") cut = i + 1;
+        }
+        bytes memory d = new bytes(cut);
+        for (uint256 i; i < cut; ++i) {
+            d[i] = a[i];
+        }
+        return string(d);
     }
 
     /// @dev Scored v1.2 (tick, slot | kind, y, committed, covered), spec-v1.2 7.8: the published (192), CP1 (208), LIN
@@ -615,6 +773,8 @@ abstract contract ReproduceBase is LabStack {
         vm.serializeBytes32(root, "probeScheduleHash", probe.scheduleHash());
         vm.serializeString(root, "tapeDir", bytes(tapeDir).length == 0 ? "tape/fixtures/synthetic" : tapeDir);
         vm.serializeString(root, "warmStart", warm);
+        vm.serializeString(root, "eventsFile", eventsPath);
+        vm.serializeUint(root, "eventRows", eventRows);
         if (_run() == 1) {
             (bool bWins, uint8 rival,,,,) = meter.verdict();
             vm.serializeBool(root, "verdictBWins", bWins);
@@ -631,6 +791,7 @@ abstract contract ReproduceBase is LabStack {
         string memory json = vm.serializeString(root, "arms", arms);
         vm.writeJson(json, out);
         console2.log("wrote", out);
+        console2.log("wrote", eventsPath, eventRows);
     }
 
     function _armJson(ExperimentMeter.Report memory x, string memory name, uint8 a) internal returns (string memory) {
