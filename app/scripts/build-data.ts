@@ -206,6 +206,18 @@ export function loadContent(contentDir: string, repoUrl: string | null): Record<
 
 const RESULTS_HEADING = /^##\s+(What we found\b.*)$/;
 
+/**
+ * The label of a result row that is not float twin: the fixed-point row, whose study cell carries spec §11's canonical
+ * "chain-semantics recomputation" labels (a Python recomputation of the chain's arithmetic). It shows this study label
+ * instead of the heading's Twin.
+ */
+export const RECOMPUTATION_LABEL = "S0.1e, chain-semantics recomputation";
+
+/** A row's label: RECOMPUTATION_LABEL for a row that names the chain-semantics recomputation, else the heading's. */
+export function rowLabel(cells: string[], label: string): string {
+  return cells.some((c) => /chain-semantics recomputation/i.test(c)) ? RECOMPUTATION_LABEL : label;
+}
+
 /** Splits one Markdown table row into its cells (`\|` is a literal pipe inside a cell). */
 export function tableCells(row: string): string[] {
   const t = row.trim().replace(/^\|/, "").replace(/\|$/, "");
@@ -238,7 +250,7 @@ export interface ReadmeResultsParts {
 /**
  * The README's "What we found (…)" section, from its heading to the next heading (or the top-section end): the text
  * around its first table and the table's cells, with a Label column in front (every row carries the label named in the
- * heading's parentheses).
+ * heading's parentheses, except the fixed-point row, which carries its study label: `rowLabel`).
  */
 export function extractReadmeResults(readme: string): ReadmeResultsParts | null {
   const lines = readme.split(/\r?\n/);
@@ -261,7 +273,10 @@ export function extractReadmeResults(readme: string): ReadmeResultsParts | null 
   while (tEnd < body.length && /^\s*\|/.test(body[tEnd])) tEnd++;
   if (tEnd - tStart < 3) return null;
   const header = ["Label", ...tableCells(body[tStart])];
-  const rows = body.slice(tStart + 2, tEnd).map((r) => [label, ...tableCells(r)]);
+  const rows = body.slice(tStart + 2, tEnd).map((r) => {
+    const cells = tableCells(r);
+    return [rowLabel(cells, label), ...cells];
+  });
   return {
     heading,
     label,

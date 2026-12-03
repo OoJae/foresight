@@ -180,17 +180,21 @@ sequenceDiagram
 
 CLOSED → CALIBRATED publishes with `FLAG_GATE_OPEN` (material: poke). A downgrade (integrity strike, inferior ratio,
 miscalibration) re-sends the last q90 with `FLAG_WIND_DOWN` for the rest of its TTL ("no snap-back"); the strategy
-works TRIM-only until `validUntil`, then returns the bot plan. `test_windDown_afterAnIntegrityStrike_…` runs this end
-to end.
+works TRIM-only until `validUntil`, then returns the bot plan. A downgrade to CLOSED sends that wind-down with the gate
+already closed, so it is not material and never pokes; EARNED → CALIBRATED keeps the gate open, so its wind-down is
+material and may poke (spec v1.2 §4.1: a closed gate never pokes). `test_windDown_afterAnIntegrityStrike_…` runs this
+end to end; `test/reactive/ClosedGatePoke.t.sol` checks every closed-gate path.
 
 ## 5. State machines
 
 **Publish (per FR).** `pub = {epoch, inFlight, sentAt, timeouts, pending, lastPubTick, lastPubTs, lastTtl,
 backoffUntil}`. At most one publish in flight. Triggers: |Δq90| ≥ 2 pp (gate open, or BASELINE); heartbeat at TTL/2
 (gate open); status every 30 ticks (CLOSED); tier change; wind-down; resend after a timeout (20 Lasna blocks, 40 on
-mainnet). Material = Δ, tier or wind-down; only a Stored or Clamped ack of a material publish pokes. A resend keeps
-what the lost publish was: a material one stays material, and a wind-down is resent as a wind-down with the last q90s
-for the rest of their TTL (`P_WIND_SENT`). The consecutive-timeout count saturates at 255 (the backoff is capped at
+mainnet). Material = Δ, tier or wind-down, sent while the gate is open (tier ≥ CALIBRATED; FR-E's TRIGGER mode at any
+tier); only a Stored or Clamped ack of a material publish pokes, and only if the gate is still open when the ack
+arrives (otherwise nothing is attempted: no `RRPoked`, no `RRPokeSkipped`). A resend keeps what the lost publish was,
+except that its materiality is decided again at the resend: a publish resent after the gate closed is not material.
+A wind-down is resent as a wind-down with the last q90s for the rest of their TTL (`P_WIND_SENT`). The consecutive-timeout count saturates at 255 (the backoff is capped at
 2^3 ticks), so an outage of any length never stops the ticks; an ack of the epoch in flight resets it, and the owner's
 `resetPublish()` clears it and the backoff at once.
 
@@ -248,7 +252,7 @@ unit-level coverage is in the package documents.
 
 | Failure | Detection | Effect | Recovery | End-to-end test |
 |---|---|---|---|---|
-| Lost setForecast callback | sentAt + 20 blocks | Resend under a new epoch; materiality kept | Automatic | `test_lostCallback_timesOutAndResendsUnderANewEpoch` |
+| Lost setForecast callback | sentAt + 20 blocks | Resend under a new epoch; material again only if the gate is open at the resend | Automatic | `test_lostCallback_timesOutAndResendsUnderANewEpoch` |
 | Lost callback delivered late | store epoch ≥ e | `ForecastAck(Stale)` → `LateAck`, no poke | None needed | `test_lostCallback_lateDelivery_isAckedStale_andNeverPokes` |
 | Repeated timeouts | 3 in a row | `PublishStalled`, backoff 2^k ticks (k ≤ 3); Base TTL returns the bot plan; the count saturates at 255, so ticks keep training and scoring through any outage | Automatic on the next ack; `resetPublish()` (owner) clears count and backoff | `test_threeTimeouts_stall_andBaseExpiryReturnsTheBotPlan`, `test_timeoutCounter_saturatesAt255_andTicksKeepCommitting` |
 | Wind-down publish lost | sentAt + 20 blocks | Resent as a wind-down: same last q90s, rest of their TTL, gate closed | Automatic | `test_windDownResend_keepsWindDownAndTheLastQ90` |

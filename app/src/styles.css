@@ -389,6 +389,11 @@ th.num {
 .chip[data-label="twin"] {
   --chip-key: var(--label-twin);
 }
+/* A study label in place of the five (the README's fixed-point row): it may wrap. */
+.chip[data-label="study"] {
+  white-space: normal;
+  border-style: dashed;
+}
 .pill {
   display: inline-block;
   font-size: var(--step--1);

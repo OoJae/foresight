@@ -50,7 +50,7 @@ export function Layout({ page, data, children }: { page: PageKey; data: SiteData
           </span>
           <span>
             Every result carries one of five labels: Live (mainnet shadow), On-chain replay, On-chain test, Foundry,
-            Twin.
+            Twin; the fixed-point row, a Python recomputation of the chain's arithmetic, carries its study label.
           </span>
         </div>
       </footer>

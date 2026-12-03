@@ -3,9 +3,9 @@ placeholders are filled from the committed data, and `site:` links point at the 
 
 <!-- @section intro -->
 Foresight watches the supply runs that the Reactive team's unmodified Morpho Vault V2 allocator never reacts to, and
-can poke the team's own scheduler; this part needs no AI. On chain, five learners train or adapt inside `react()`
-and an on-chain Hedge combines them into one forecast, which will be scored against a tuned rule, in public, on
-Reactive mainnet.
+can poke the team's own scheduler; this part needs no AI. In the v1.2 design, five learners train or adapt inside
+`react()` and an on-chain Hedge combines them into one forecast, which will be scored against a tuned rule, in
+public, on Reactive mainnet.
 
 <!-- @section found -->
 What we found, in our simulations (Twin: S0.1c, S0.1d): reacting alone did not reduce depositors' stuck time; a
@@ -49,7 +49,8 @@ mainnet to Base), a shadow that steers no vault. **On-chain replay**: the KelpDA
 Base Sepolia through the team's allocator in its shipped config (the Mini, a short testnet replay; no claims are drawn
 from it). **On-chain test**: a testnet check of one mechanism with no tape (here S0.2's transport); it says nothing
 about protection. **Foundry**: our bytecode run locally against the real Reactive system contract, Morpho and Vault
-V2. **Twin**: the offline research simulation (float, on data every study had seen).
+V2. **Twin**: the offline research simulation (float, except the fixed-point row, a Python recomputation of the chain's
+arithmetic labelled by its study; on data every study had seen).
 
 <!-- @section status-live-pending -->
 Not deployed yet. The mainnet instance keeps a forward record nobody can tune on; its first verdict comes seven days
@@ -85,8 +86,9 @@ same state: a fuzz property through the team's real code.
 Done. Every number carries its study (S0.1c, S0.1d, S0.1e); the table below.
 
 <!-- @section results-intro -->
-The table below is the result table of the repository's README, copied in when this site was built. Every row is
-from the offline research twin and names its study.
+The table below is the result table of the repository's README, copied in when this site was built. Every row names
+its study. Every row is from the offline research twin (float) except the fixed-point row, a Python recomputation of
+the chain's arithmetic, which shows its study label instead of the Twin label.
 
 <!-- @section results-missing -->
 The README's result table was not found when this site was built. Read it in the repository's `README.md`.

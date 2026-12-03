@@ -226,6 +226,17 @@ describe("whole pages", () => {
     expect(t).toContain("Does the ensemble?");
   });
 
+  it("shows the fixed-point row's study label, not the Twin chip, and says why in the labels' text", () => {
+    const out = html(<HomePage data={real} />);
+    const row = /<tr>(?:(?!<\/tr>).)*fixed-point arithmetic reproduce(?:(?!<\/tr>).)*<\/tr>/s.exec(out)?.[0] ?? "";
+    expect(row).toContain('data-label="study"');
+    expect(row).not.toContain('data-label="twin"');
+    expect(text(row)).toContain("S0.1e, chain-semantics recomputation");
+    const t = text(out);
+    expect(t).toContain("except the fixed-point row, a Python recomputation of the chain's arithmetic labelled by its study");
+    expect(t).toContain("In the v1.2 design, five learners train or adapt inside");
+  });
+
   it("the pre-registration page shows the draft status, every DECLARE hash and the warm-start label", () => {
     const t = text(html(<PreregPage data={real} />));
     expect(t).toContain("Status: draft");

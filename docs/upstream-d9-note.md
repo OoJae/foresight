@@ -24,9 +24,9 @@ executed run makes the vault's adapter emit them (review finding B2). The conseq
 own `Deposit`/`Withdraw` or the heartbeat. Market watching, when turned on, adds `Borrow`/`Repay`/`Liquidate`, which a
 pure supply run does not emit.
 
-The case we studied is 2026-04-18 (KelpDAO): curator vaults pulled 25,133 ETH out of two big Morpho WETH markets on
-Ethereum with no liquidations, and Aave's WETH market and four Morpho WETH markets passed 99% utilization within 27
-minutes (19:45:23 to 20:11:59 UTC).
+The case we studied is 2026-04-18 (KelpDAO): curator vaults pulled 25,133 ETH out of Morpho WETH markets on Ethereum
+with no liquidations, and Aave's WETH market and four Morpho WETH markets passed 99% utilization within 27 minutes
+(19:45:23 to 20:11:59 UTC).
 
 ## 2. The guard: watch `Supply`/`Withdraw`, ignore your own adapter
 

@@ -257,8 +257,14 @@ min(maxTtl = 900, 8 × the measured tick), measured in seconds on the Reactive c
 - **Status:** every 30 ticks while CLOSED, and on the first tick.
 - **Tier change, and windDown on a downgrade.** A downgrade to CLOSED re-sends the last q90 with WIND_DOWN for the rest
   of its TTL ("no snap-back").
-- **Resend** after a timeout. It keeps what the lost publish was: material stays material, and a windDown is resent as
-  a windDown with the last q90s for the rest of their TTL (`P_WIND_SENT` marks a windDown in flight).
+- **Resend** after a timeout. A windDown is resent as a windDown with the last q90s for the rest of their TTL
+  (`P_WIND_SENT` marks a windDown in flight); a delta publish is resent with its trigger, and its materiality is
+  decided again at the resend.
+
+**Materiality** (spec v1.2 §4.1, phase E). A publish is material (`P_MATERIAL`: its ack may poke) only if a ≥ 2 pp,
+tier or windDown trigger sends it **and** the gate is open at the send (tier ≥ CALIBRATED), or the instance is TRIGGER
+(FR-E, no gate). So a downgrade to CLOSED publishes its windDown as not material, and so is a material publish resent
+after the gate closed; a downgrade from EARNED to CALIBRATED publishes its windDown with the gate open, material.
 
 The flags are the kind in bits 3–4, GATE_OPEN (tier ≥ CALIBRATED), PREPOSITION (EARNED), WIND_DOWN and KEEPER. At most
 one publish is in flight; triggers that find one wait in `pending`.
@@ -278,8 +284,9 @@ one publish is in flight; triggers that find one wait in `pending`.
 - the owner's `resetPublish()` gives up the publish in flight as a timeout would, without counting, and clears
   `timeouts` and the backoff (`PublishReset`).
 
-**RR poke** (spec 5.4). A Stored or Clamped ack of a material publish (a ≥ 2 pp change, a tier change or windDown) runs
-three steps:
+**RR poke** (spec 5.4). A Stored or Clamped ack of a material publish runs the poke only if the gate is still open when
+the ack arrives (tier ≥ CALIBRATED, or TRIGGER); a material publish whose gate closed before its ack pokes nothing and
+emits neither `RRPoked` nor `RRPokeSkipped`, so a closed gate never pokes. The poke runs three steps:
 1. Read `rr.paused()` and `rr.vaultInfo(chainId, vault)`. The reads are gas-capped staticcalls that copy only the
    needed words: VaultParams words 0–5, then VaultState words 6–13.
 2. Call `rr.poke` only if inFlight == 0, failures == 0, attempts == 0 and block ≥ sentAt + (minGap << failures).
@@ -474,8 +481,11 @@ reductions came from:
 
 ## 13. Tests
 
+From the repository root:
+
 ```bash
-cd "/Users/oluwademilade/Desktop/reactive " && FOUNDRY_PROFILE=reactive forge build && FOUNDRY_PROFILE=reactive forge test
+FOUNDRY_PROFILE=reactive forge build
+FOUNDRY_PROFILE=reactive forge test
 ```
 
 | Suite | What it checks |
@@ -485,7 +495,7 @@ cd "/Users/oluwademilade/Desktop/reactive " && FOUNDRY_PROFILE=reactive forge bu
 | Tick | init; commits; maturity at H; peak labels; test-then-train bit-exact with ReferenceBrain; FROZEN at maturity; gap; reset; drift; split ≡ one hop; lost hop B; BASELINE |
 | Score | exact losses; ACI and clamps; ln1p against a 60-digit reference; e-lanes (fuzz); tiers and hysteresis; SKILL; loss floor |
 | Publish | payload decoded from the system contract's CallbackRequest; 30-tick status; acks; timeout, resend, stall and 2^k backoff; BASELINE flags; keeper; hop C; tier publish and windDown |
-| Poke | against a real team ReallocationReactive owned by FR: poke on a material Stored or Clamped ack, never on Stale or Malformed; skips for in flight, min gap, failures, retries exhausted, paused, not owner, not set; a hostile RR; `rrCall`; RebalanceProcessed |
+| Poke | against a real team ReallocationReactive owned by FR: poke on a material Stored or Clamped ack, never on Stale or Malformed; never with the gate closed: a downgrade's windDown, an ack that arrives after the gate closed, a material publish resent after it closed (`ClosedGatePoke.t.sol`; EARNED → CALIBRATED and TRIGGER still poke); skips for in flight, min gap, failures, retries exhausted, paused, not owner, not set; a hostile RR; `rrCall`; RebalanceProcessed |
 | Fuzz | react never reverts and no handler fails (one hop and split); epochs grow; \|w\| ≤ 8 under η = 1 and extreme flows |
 | Gas, Sizes, Pack, Admin | section 10; EIP-170; storage codecs; owner-only, validation, initState, freezeTwin, kinds, pause/resume, views |
 

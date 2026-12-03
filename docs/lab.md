@@ -384,11 +384,14 @@ the null-vault mode (§5.8) and `--chunks 250` sets the Foundry chunk size:
 npx tsx tape/encode_frames.ts tape/raw/kelpdao --out reports/tmp/kelpdao-tape --pace 1
 ```
 
-Replay at 1× with `tape/driver.ts --rpc $BASE_SEPOLIA_RPC --driver <TapeDriver> --tape
-reports/tmp/kelpdao-tape/encoded.hex --speed 1 --open --close --rebase-after 60`, and after any interruption run the
-same command again: it continues from the chain's `nextSeq`/`nextTickNo`. The driver signs only with a key in its
-environment today, which the runbook does not use (keys only through `--account deployer`), so on a live chain this
-step waits for a keystore option in the driver ([`docs/operations.md`](operations.md) section 0.4, O4).
+Replay at 1× with `DRIVER` exported as the TapeDriver's address (`jq -r .driver` of the stack's base deployment file):
+`npx tsx tape/driver.ts --rpc $BASE_SEPOLIA_RPC --driver $DRIVER --tape reports/tmp/kelpdao-tape/encoded.hex --speed 1
+--open --close --rebase-after 60 --account deployer`, and after any interruption run the same command again: it
+continues from the chain's `nextSeq`/`nextTickNo`. `--account deployer` signs with the foundry keystore
+(`~/.foundry/keystores/deployer`; the password is asked on the terminal, hidden, and the key is decrypted in the
+process and never written or logged); the driver refuses `TAPE_DRIVER_PK` in the environment and any key on the
+command line. `--from` sends through an anvil node's unlocked account instead. The Mini's commands, with the probe's
+schedule and seal, are in [`docs/operations.md`](operations.md) section 0.4, O4.
 
 Deployment wiring for one stack, in order:
 
@@ -420,7 +423,7 @@ For RR-AC: configure it, then call `rr.transferOwnership(<lock address computed 
 | `RevivableLock.t.sol` | team RR on the real Omni system contract: metered debt, no reactions in debt, `revive()` by anyone, reactions resume; no other power |
 | `PreRegistryAndToken.t.sol` | append-only commitments, pinned event, future-block seeds and the 256-block reveal window; token allowlist |
 | `LabGas.t.sol` | `test_gas_*` ceilings for the table in §9 |
-| `tape/*.test.ts` | the fixture regenerates bit-for-bit; encoding, hash, truth layout, merge order, drops, scaling; `driver.ts` on anvil: open, stop after 400 items, resume, close with a matching hash |
+| `tape/*.test.ts` | the fixture regenerates bit-for-bit; encoding, hash, truth layout, merge order, drops, scaling; `driver.ts` on anvil: open, stop after 400 items, hand the TapeDriver to a keystore-decrypted account, resume and close signing with it, with a matching hash; the keystore reader (scrypt and pbkdf2, wrong password, tampered ciphertext, the hidden prompt) and the refusal of a key in the environment or on the command line |
 
 ## 12. Decisions
 

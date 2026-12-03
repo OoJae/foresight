@@ -1,0 +1,29 @@
+# The site under app/ (spec v1.2 D36): its tests and its static build. The app's tests import the repository's own
+# ops/ code, so the root dependencies are installed first. No keys, RPC or submodules are needed: the build reads only
+# committed files, and the tests render pages without a browser.
+name: app
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            app/package-lock.json
+      - name: Root dependencies
+        run: npm ci
+      - name: App dependencies
+        run: npm --prefix app ci
+      - name: App tests
+        run: npm --prefix app test
+      - name: App build
+        run: npm --prefix app run build

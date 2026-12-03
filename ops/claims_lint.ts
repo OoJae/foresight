@@ -26,14 +26,27 @@
 //      not protect depositors" pass), or the sentence asks "whether" within three words before it and does not
 //      answer it ("whether it would beat the tuned rule, and it did" fails). "Not only", "not just", "no wonder",
 //      "without exception/fail/doubt", "never fails/stops to" and "cannot deny" are not negations, and a negation
-//      under "it would be wrong to say", "it is false that" and the like is a double negation, which affirms. A stem
-//      in a sentence that ends in "?" passes only when the answer that follows starts with "No" ("Does the network
-//      alone do better than a well-tuned conformal rule? No" passes; "Did it not outperform the tuned rule? It did."
-//      fails). The exact quoted phrases never get these exemptions. Spec-given exceptions:
+//      under "it would be wrong to say", "it is false that", "nobody can say", "no one can say", "impossible that",
+//      "hard to argue that" and the like is a double negation, which affirms. A stem in a sentence that ends in "?"
+//      passes only when the answer that follows is "No" closed by the end of the text or paragraph, a table border or
+//      ",", ".", ":", ";", "!" (and the clause after that mark does not answer yes: "No, it does." fails), or "No"
+//      followed by a negated clause ("No it does not"): "Does the network alone do better than a well-tuned
+//      conformal rule? No" passes; "Did it not outperform the tuned rule? It did.", "... ? No doubt it does." and
+//      "... ? No question." fail. The exact quoted phrases never get these exemptions. Item 1 also counts "superior
+//      to", "outpaces", "edges out", "comes out ahead of" and "wins over" the rule. Item 3 also counts "depositors are
+//      (better) protected / safer", "shields depositors", "keeps depositors' funds safe" and "protects depositors /
+//      users" in any sentence that names Foresight, a forecast, a prediction, the trigger, a poke, the network, the
+//      ensemble, a learner or model, the Hedge, the ESN or the AI, or whose subject is "it" (the clause's first word,
+//      or within three words before the verb) or "this"/"that" just before the verb: in this repo's docs "it" is
+//      Foresight. Spec-given exceptions:
 //        - a match whose text holds the upper-case tier name CALIBRATED or EARNED is exempt;
 //        - "probation" passes only in a sentence that gives the measured weight (item 2);
 //        - the older-configuration numbers of item 14 pass only with an older-configuration label (S0.1, S0.1b, v1,
-//          v1.1, v2 or [S01]) in their block, their table's header row or (outside tables) a heading above them.
+//          v1.1, v2 or [S01]) in their block, their table's header row or (outside tables) a heading above them. Their
+//          forms rounded to two decimals (0.87, 0.70, 1.13, 1.25, 1.29) count too, in prose only (not in code files
+//          or fenced code, where 1.25 is a CSS size or a fixture) and only as bare ratios, which is what item 14's
+//          numbers are: a sign before it ("+0.70 pp") or a unit after it ("1.25 h", "0.87%", "1.13x") is another
+//          quantity.
 //      Always on as well: a fuzz-run count of 32,768 ("32,768 runs", "32,768 fuzz runs"), which spec section 11
 //      "Liquidity per run" says to quote nowhere until its run is recorded.
 //   2. R12. "bit-exact twin" (also "bit-identical FR twin", "bit-for-bit twin", "a twin that is bit-exact" and the
@@ -70,10 +83,13 @@
 // no `-->`, `// claims-lint:off` in Markdown, a marker indented four spaces, which renders as code), an unterminated or
 // stray marker, and any off block above the README's top-end line are findings. In Markdown, `<!--` hides text only
 // where Markdown hides it: at the start of a line up to the first line holding `-->`, or mid-line when `-->` closes it
-// in the same paragraph; never inside inline code or a fenced block, and never across a fence line.
+// in the same paragraph; never inside inline code or a fenced block, never across a fence line, and never when the
+// `<` is backslash-escaped (`\<!--` renders as the text "<!--").
 //
 // Known limits: a stem with a comma or a parenthesis between its subject and its verb, a synonym not listed below, and
-// a claim spread over two sentences are not caught; the reviewer reads for those.
+// a claim spread over two sentences are not caught; item 3's sentence-scoped forms read "it" as Foresight only as a
+// subject (a pronoun elsewhere in the sentence, or "they", is not read); an item-14 number rounded to one decimal
+// (1.3, 0.9) or written with a unit is not caught; the reviewer reads for those.
 //
 // Usage:
 //   npx tsx ops/claims_lint.ts [--root DIR] [--r12-closed] [--numbers FILE] [FILE ...]
@@ -146,7 +162,12 @@ export interface LintOptions {
 // Rules (spec v1.2 section 11; the test checks this list against the spec's quoted phrases)
 // ---------------------------------------------------------------------------------------------------------------
 
-type When = "always" | "r12-open" | "unlabelled" | "no-measured-weight";
+/**
+ * When a match counts: always; while R12 is open; without an older-configuration label; without the measured weight
+ * in its sentence; or only in a sentence that names what forecasts or has "it" as its subject (item 3's
+ * sentence-scoped forms).
+ */
+type When = "always" | "r12-open" | "unlabelled" | "no-measured-weight" | "names-forecaster";
 /**
  * must-not: a quoted phrase of "Must not be said"; never: a phrase the "May be said" table quotes after "Never";
  * stem: another form of one of those (phrase = the spec phrase it extends).
@@ -171,6 +192,8 @@ export interface PhraseRule {
   name?: string;
   /** A message other than the item's. */
   note?: string;
+  /** Prose only: not in code files or fenced code (item 14's rounded numbers, which code uses for other things). */
+  prose?: boolean;
 }
 
 /**
@@ -231,7 +254,7 @@ function stem(
   src: string,
   when: When = "always",
   negatable = true,
-  extra: Pick<PhraseRule, "name" | "note"> = {},
+  extra: Pick<PhraseRule, "name" | "note" | "prose"> = {},
 ): PhraseRule {
   return { item, phrase, re: stemRe(src), when, origin: "stem", negatable, ...extra };
 }
@@ -248,6 +271,15 @@ const RULE_QUAL = String.raw`(?:(?:well~?tuned|tuned|conformal|simple|best|singl
 const RULE_NOUN = String.raw`(?:(?:the|a|an|any|our|their|every|each|both|all)~)?${RULE_QUAL}(?:rules?|baselines?|benchmarks?|CP(?:[1-3g]|\*)?)`;
 /** What forecasts: the subjects of items 1, 3 and 10. */
 const FORECASTER = String.raw`(?:forecast\w*|predict(?:ion|ions|or|ors)|trigger\w*|pok(?:e|es|ed|ing)|ensemble|network|AI|Foresight|learners?|models?|Hedge|ESN)`;
+/**
+ * An item-14 ratio rounded to two decimals (`shown` is its regex source, such as 0\.87), as a bare ratio: no digit, sign
+ * or decimal point before it, no further digit after it, and no unit after it ("+0.70 pp", "1.25 h", "0.87%" and
+ * "1.13x" are other quantities).
+ */
+function rounded14(shown: string): string {
+  const unit = String.raw`[%‰×]|(?:pp|bps?|percent|per\s?cent|percentage|x|ETH|eth|REACT|lREACT|wei|gwei|gas|h|hrs?|hours?|mins?|minutes?|s|secs?|seconds?|ms|days?|ticks?|blocks?|rem|em|px)(?![\p{L}])`;
+  return String.raw`(?<![\d.,])(?<![+−±-]\s?)${shown}(?![\d]|[.,]\d)(?!\s?(?:${unit}))`;
+}
 
 export const RULES: PhraseRule[] = [
   // 1. The network or the ensemble beats a tuned rule.
@@ -276,7 +308,7 @@ export const RULES: PhraseRule[] = [
   stem(
     1,
     "beats the rule",
-    String.raw`(?:surpass(?:es|ed|ing)?|outd(?:o|oes|id|one|oing)|defeat(?:s|ed|ing)?|dominat(?:e|es|ed|ing)|tops|topped|improv(?:e|es|ed|ing)~(?:up)?on|wins?~against|won~against|winning~against),?~(?:${GAP_WORD}~){0,4}?${RULE_NOUN}`,
+    String.raw`(?:surpass(?:es|ed|ing)?|outd(?:o|oes|id|one|oing)|outpac\w*|defeat(?:s|ed|ing)?|dominat(?:e|es|ed|ing)|tops|topped|improv(?:e|es|ed|ing)~(?:up)?on|superior~to|edg(?:e|es|ed|ing)~out|(?:comes?|came|coming)~out~ahead~of|(?:wins?|won|winning)~(?:against|over)),?~(?:${GAP_WORD}~){0,4}?${RULE_NOUN}`,
   ),
   stem(
     1,
@@ -342,6 +374,22 @@ export const RULES: PhraseRule[] = [
     3,
     "protects depositors",
     String.raw`depositors?~(?:(?:are|were|is|was|get|gets|got|stay|stays|stayed|remain|remains|remained|have~been|has~been|will~be|would~be)~)?(?:(?:better|more|well|fully)~)?(?<v>protected|safer?)~by~(?:(?:the|our|a|an|its)~)?(?:[\p{L}-]+~){0,2}?${FORECASTER}`,
+  ),
+  // Item 3 in other words, counted only in a sentence that names what forecasts or whose subject is "it" ("With
+  // Foresight, depositors are better protected", "It shields depositors", "the forecast keeps depositors' funds
+  // safe"). After the stems above, so an exempt match of theirs ("No forecast protects depositors …") covers these.
+  stem(3, "protects depositors", String.raw`depositors?~(?<v>are|were|is|was)~(?:(?:better|more)~)?(?:protected|safer)`, "names-forecaster"),
+  stem(
+    3,
+    "protects depositors",
+    String.raw`(?<v>shield(?:s|ed|ing)?|protect(?:s|ed|ing)?)~(?:(?:the|our|its|their|all|vault|lab|every)~){0,2}(?:depositors?|users?)`,
+    "names-forecaster",
+  ),
+  stem(
+    3,
+    "protects depositors",
+    String.raw`(?<v>keep(?:s|ing)?|kept)~(?:(?:the|our|its|their|all|vault|lab|every)~){0,2}(?:depositors?|users?)['’]?~(?:funds?|money|assets|deposits|exits?)~(?:safe|safer|whole|protected)`,
+    "names-forecaster",
   ),
   // 5. FR-level twin wording before spec section 10 passes (R12).
   stem(5, "Bit-exact twin", String.raw`bit~?(?:exact|identical|for~?bit)~(?:[\w.]+~){0,2}twins?`, "r12-open", false),
@@ -449,6 +497,16 @@ export const RULES: PhraseRule[] = [
   stem(14, "4–13% worse", String.raw`4~(?:to|and)~13~?(?:%|percent|per~cent)~worse`, "unlabelled", false),
   stem(14, "about 30%", String.raw`about~30~?(?:%|percent|per~cent)`, "unlabelled", false),
   stem(14, "702 episodes, 402 clusters", String.raw`702~episodes~?[,;]?~(?:and~)?402~clusters`, "unlabelled", false),
+  // The same ratios rounded to two decimals, as bare ratios in prose (ROUNDED_14).
+  ...(
+    [
+      ["0.870", "0\\.87"],
+      ["0.704", "0\\.70"],
+      ["1.131", "1\\.13"],
+      ["1.254", "1\\.25"],
+      ["1.286", "1\\.29"],
+    ] as const
+  ).map(([phrase, shown]) => stem(14, phrase, rounded14(shown), "unlabelled", false, { prose: true })),
   // "May be said": the phrases quoted after "Never".
   never("the RR ignores Supply/Withdraw"),
   never("the AI sees supply runs"),
@@ -535,7 +593,21 @@ const AFFIRMING =
  * it did not …", "it is not true that it does not …"): the sentence affirms.
  */
 const DOUBLE_NEGATION =
-  /\b(?:wrong|false|untrue|incorrect|mistaken|misleading|unfair|a\s+mistake|an\s+error|not\s+(?:true|right|correct|accurate|fair|the\s+case))\s+(?:to\s+(?:say|claim|suggest|think|argue|state|write|conclude|believe)|that)\b/iu;
+  /\b(?:(?:wrong|false|untrue|incorrect|mistaken|misleading|unfair|a\s+mistake|an\s+error|not\s+(?:true|right|correct|accurate|fair|the\s+case))\s+(?:to\s+(?:say|claim|suggest|think|argue|state|write|conclude|believe)|that)\b|(?:nobody|no\s+one)\s+(?:can|could)\s+say\b(?!\s+(?:whether|if)\b)|impossible\s+that\b|hard\s+to\s+argue\s+that\b)/iu;
+/**
+ * An answer "No" that closes: the end of the text or of the paragraph (group 1), or a mark (group 2): ",", ".", ":",
+ * ";", "!", a table border or a closing bracket. "No doubt", "No question" and "Nope" are not answers.
+ */
+const ANSWER_NO = /^no[*_]*[ \t]*(?:(\r?\n[ \t>]*\r?\n|\s*$)|([,.:;!|)\]]))/iu;
+/** "No it does not", "No, it doesn't": "No" and a negated clause about the subject. */
+const ANSWER_NO_NEGATED =
+  /^no[*_]*,?[ \t]+(?:it|they|this|that|the\s+[\p{L}-]+)\s+(?:does|do|did|is|are|was|were|has|have|had|can|could|would|will)(?:\s+not\b|n['’]t\b|\s+never\b)/iu;
+/**
+ * The clause after "No," / "No." that answers yes after all ("No, it does.", "No. It did, by far.", "No, the ensemble
+ * does."): a subject and an auxiliary, not negated, closing the clause or followed by a claim word.
+ */
+const ANSWER_YES_AFTER =
+  /^[\s*_]*(?:it|they|this|that|we|the\s+[\p{L}-]+)\s+(?:did|does|do|has|have|had|was|were|is|are|can|could|would|will)(?!\s*(?:not\b|n['’]t|never\b))(?:\s*(?:[.,;:!|)]|$)|\s+(?:so|indeed|too|beat\w*|outperform\w*|surpass\w*|better|protect\w*|anticipat\w*)\b)/iu;
 /** A later clause that answers a "whether" with yes ("whether it would beat the tuned rule, and it did"). */
 const AFFIRMED_AFTER =
   /(?:,|;|\band\b|\bbut\b|\bwhich\b)\s*(?:it|they|this|that|the\s+[\p{L}-]+|we\s+(?:found|saw|showed)\s+(?:that\s+)?it)\s+(?:did|does|do|has|have|had|was|were|is|are|can|could|would|will)\b(?!\s*(?:not\b|n['’]t|never\b))/iu;
@@ -605,12 +677,25 @@ export function maskInlineCode(line: string): string {
   return line.replace(/(?<!`)(`+)(?!`)(.*?[^`])\1(?!`)/g, (m) => "\u0001".repeat(m.length));
 }
 
+/**
+ * A `<!--` that opens a Markdown comment: not backslash-escaped (an odd run of backslashes before it, as in `\<!--`,
+ * makes it the text "<!--").
+ */
+const COMMENT_OPEN = String.raw`(?<=(?:^|[^\\])(?:\\\\)*)<!--`;
+
+/** The index of the first unescaped `<!--` in `s` at or after `from`, or -1. */
+function commentOpenAt(s: string, from = 0): number {
+  const re = new RegExp(COMMENT_OPEN, "g");
+  re.lastIndex = from;
+  return re.exec(s)?.index ?? -1;
+}
+
 /** One line with its closed `<!-- … -->` comments blanked, except inside inline code (which shows them as text). */
 function stripInlineComments(line: string, by: string): string {
   const masked = maskInlineCode(line);
   let out = "";
   let last = 0;
-  for (const m of masked.matchAll(/<!--.*?-->/g)) {
+  for (const m of masked.matchAll(new RegExp(`${COMMENT_OPEN}.*?-->`, "g"))) {
     out += line.slice(last, m.index) + by;
     last = (m.index ?? 0) + m[0].length;
   }
@@ -644,12 +729,12 @@ function blankMultilineComments(text: string): string {
   for (let i = 0; i < n; i++) {
     if (fenced[i]) continue;
     const vis = stripInlineComments(maskInlineCode(lines[i]), "");
-    const openVis = vis.indexOf("<!--");
+    const openVis = commentOpenAt(vis);
     if (openVis < 0) continue;
     // The same `<!--` in the line as written (closed comments before it were removed from `vis`).
     const before = vis.slice(0, openVis);
     let open = -1;
-    for (let k = lines[i].indexOf("<!--"); k >= 0; k = lines[i].indexOf("<!--", k + 1)) {
+    for (let k = commentOpenAt(lines[i]); k >= 0; k = commentOpenAt(lines[i], k + 1)) {
       if (stripInlineComments(maskInlineCode(lines[i].slice(0, k)), "") === before) {
         open = k;
         break;
@@ -917,9 +1002,38 @@ function sentenceAt(text: string, start: number, end: number): string {
   return text.slice(b, e < 0 ? text.length : end + e + 1);
 }
 
+/**
+ * The sentence around a match inside one table cell: back to the previous sentence end (".", "!" or "?", closing
+ * quotes, brackets or emphasis allowed before the space), table cell border or blank line, forward to the next.
+ */
+function cellSentenceAt(text: string, start: number, end: number): [number, number] {
+  const stop = /[.!?]["'”’)\]*_]*(?:\s|$)|\||\n[ \t>]*\n/g;
+  let b = 0;
+  for (const m of text.slice(0, start).matchAll(stop)) b = (m.index ?? 0) + m[0].length;
+  const e = text.slice(end).search(stop);
+  return [b, e < 0 ? text.length : end + e + 1];
+}
+
 /** "probation" is allowed only next to the measured weight (spec section 11 item 2). */
 function givesMeasuredWeight(sentence: string): boolean {
   return /weight/i.test(sentence) && /(?<![\w.])0\.\d+/.test(sentence);
+}
+
+/** What forecasts, named anywhere in a sentence (item 3's sentence-scoped forms). */
+const NAMES_FORECASTER =
+  /(?<![\p{L}\p{N}])(?:Foresight|forecast\w*|predict\w*|trigger\w*|pok(?:e|es|ed|ing)|network|ensemble|learners?|models?|Hedge|ESN|AI)(?![\p{L}\p{N}])/iu;
+
+/**
+ * Item 3's sentence-scoped forms count only in a sentence that names what forecasts (NAMES_FORECASTER), or whose
+ * subject is "it" (the first word of the clause holding the verb, or within three words before the verb) or "this" /
+ * "that" just before the verb: in this repo's judge-facing docs that pronoun is Foresight.
+ */
+export function namesForecaster(text: string, start: number, end: number, verb = start): boolean {
+  const [b, e] = cellSentenceAt(text, start, end);
+  if (NAMES_FORECASTER.test(text.slice(b, e))) return true;
+  const before = text.slice(b, Math.max(b, verb)).replace(/[*_>\x60~\\\s"“”‘’]+/g, " ");
+  const clause = (before.split(/[;:()]\s*/).pop() ?? before).replace(/^[\s\-+#\d.)]+/, "");
+  return /^it\b/i.test(clause) || /\bit\s+(?:[\p{L}'’-]+\s+){0,2}$/iu.test(before) || /\b(?:this|that)\s+$/i.test(before);
 }
 
 /** The sentence up to `start`: back to the previous ". ", "! ", "? " or blank line, emphasis and wraps as spaces. */
@@ -938,15 +1052,21 @@ function sentenceAfter(text: string, end: number): { rest: string; mark: string;
 }
 
 /**
- * A stem inside a sentence that ends in "?": true if the answer that follows starts with "No" (the README's "Does the
- * network alone do better than a well-tuned conformal rule? No"), false otherwise ("Did it not outperform the tuned
- * rule? It did."); null if the sentence is not a question.
+ * A stem inside a sentence that ends in "?": true if the answer that follows is "No" closed by the end of the text or
+ * paragraph or by a mark (ANSWER_NO), unless the clause after the mark answers yes (ANSWER_YES_AFTER), or "No" and a
+ * negated clause (ANSWER_NO_NEGATED): the README's "Does the network alone do better than a well-tuned conformal
+ * rule? No". False otherwise ("Did it not outperform the tuned rule? It did.", "… ? No doubt it does.", "… ? No
+ * question.", "… ? No, it does."); null if the sentence is not a question.
  */
 export function questionAnsweredNo(text: string, end: number): boolean | null {
   const after = sentenceAfter(text, end);
   if (after.mark !== "?") return null;
   const answer = text.slice(after.next).replace(/^[\s|*_>#:"'“”‘’()\[\]–—-]+/u, "");
-  return /^no(?![\p{L}\p{N}])/iu.test(answer);
+  if (ANSWER_NO_NEGATED.test(answer)) return true;
+  const no = ANSWER_NO.exec(answer);
+  if (!no) return false;
+  if (no[1] !== undefined) return true; // "No" ends the text or the paragraph
+  return !ANSWER_YES_AFTER.test(answer.slice(no[0].length));
 }
 
 /**
@@ -1229,21 +1349,31 @@ export function lintText(text: string, file: string, opts: LintOptions = {}): Fi
     }
   }
 
-  // Exact phrases first; a later match that overlaps a reported one is the same finding.
+  // Exact phrases first; a later match that overlaps a reported one is the same finding. A sentence-scoped match that
+  // overlaps an exempt match of the same item is that exempt claim ("No forecast protects depositors").
   const taken: [number, number][] = [];
+  const exempt: [number, number, number][] = [];
   const ordered = [...RULES.filter((r) => r.origin !== "stem"), ...RULES.filter((r) => r.origin === "stem")];
   for (const r of ordered) {
     if (r.when === "r12-open" && !r12Open) continue;
+    if (r.prose && kind === "code") continue;
     r.re.lastIndex = 0;
     for (const m of s.visible.matchAll(r.re)) {
       const start = m.index ?? 0;
       const end = start + m[0].length;
       const line = lineAt(s, start);
       if (TIER_EXEMPT.test(m[0])) continue;
+      if (r.prose && s.inCode[line]) continue;
       if (taken.some(([a, b]) => start < b && a < end)) continue;
+      if (r.when === "names-forecaster" && exempt.some(([a, b, item]) => item === r.item && start < b && a < end)) continue;
       const groups = (m as RegExpMatchArray & { indices?: { groups?: Record<string, [number, number] | undefined> } })
         .indices?.groups;
-      if (r.negatable && exemptAt(s.visible, start, end, groups?.v?.[0] ?? start, groups?.s?.[0])) continue;
+      const verb = groups?.v?.[0] ?? start;
+      if (r.negatable && exemptAt(s.visible, start, end, verb, groups?.s?.[0])) {
+        exempt.push([start, end, r.item]);
+        continue;
+      }
+      if (r.when === "names-forecaster" && !namesForecaster(s.visible, start, end, verb)) continue;
       if (r.when === "unlabelled" && labelledAt(s, line, OLD_LABEL)) continue;
       if (r.when === "no-measured-weight" && givesMeasuredWeight(sentenceAt(s.visible, start, end))) continue;
       taken.push([start, end]);

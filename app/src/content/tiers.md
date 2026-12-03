@@ -18,8 +18,9 @@ clock tick. The gate stays closed for a fixed hold after a strike, and a closed 
 
 <!-- @section calibrated-ok -->
 **Open (CALIBRATED).** The recent coverage of the published forecast sits in its band, so a material change may be
-published and, once stored, may poke the team's scheduler if it is idle and past its minimum gap. This is a revocable
-license to act, not evidence of skill: every forecaster with a conformal correction passes it.
+published and, once stored, may poke the team's scheduler if the gate is still open then and the scheduler is idle
+and past its minimum gap. This is a revocable license to act, not evidence of skill: every forecaster with a conformal
+correction passes it.
 
 <!-- @section calibrated-evidence_lost -->
 **Open (CALIBRATED), after leaving the second tier.** The e-process against the tuned rule fell below its closing

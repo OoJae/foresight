@@ -99,14 +99,15 @@ make test
 KelpDAO crunch window replayed on Lasna → Base Sepolia through the team's allocator in its shipped config ("the
 Mini", a short testnet replay; no claims are drawn from it). **On-chain test**: a testnet check of one mechanism with
 no tape (here S0.2's transport); it says nothing about protection. **Foundry**: our bytecode run locally against the
-real Reactive system contract, Morpho and Vault V2. **Twin**: the offline research simulation (float, on data every
-study had seen).
+real Reactive system contract, Morpho and Vault V2. **Twin**: the offline research simulation (float, except the
+fixed-point row, a Python recomputation of the chain's arithmetic labelled by its study; on data every study had
+seen).
 
 | Label | What | Status, 2026-12-03 | Check it |
 |---|---|---|---|
 | Live | The mainnet instance: a forward record nobody can tune on | Not deployed yet | — |
 | On-chain replay | The Mini: KelpDAO, 2026-04-18 17:35–20:16 UTC, vault A (the team's bot) against vault B (Foresight) | Base Sepolia side deployed; run pending | [`reports/deployments/mini-base.json`](reports/deployments/mini-base.json), [Addresses](#addresses) |
-| On-chain test | S0.2: a reactive contract, inside its own `react()`, pokes the team's unmodified scheduler (RR); the RR's callback reaches the team's allocator on Base Sepolia | 7 of 7 poked loops closed with a passing status, and 1 ping was skipped by our test poker's own min-gap gate (pass mark: 10 of 10); the allocator answered "nothing to do" or "cooling down" (`NoOp`, `Cooldown`), so no funds moved (S0.2) | [`reports/s02-loops.json`](reports/s02-loops.json), `npx tsx ops/loops.ts`; loop 1 below |
+| On-chain test | S0.2: a reactive contract, inside its own `react()`, pokes the team's unmodified scheduler (RR); the RR's callback reaches the team's allocator on Base Sepolia | Of 8 pings, 7 of 7 poked loops closed with a passing status and 1 ping was skipped by our test poker's own min-gap gate (SpikePoker; pass mark: 10 of 10); the allocator answered "nothing to do" or "cooling down" (`NoOp`, `Cooldown`), so no funds moved (S0.2) | [`reports/s02-loops.json`](reports/s02-loops.json), `npx tsx ops/loops.ts`; loop 1 below |
 | Foundry | The full loop: forecast → store → ack → poke of the team's scheduler → team allocator → `RebalanceProcessed` | Passed on the v1.1 build (Phase 1, 2026-12-02); v1.2 in build | `forge test --match-path 'test/e2e/*'`, [`reports/phase1.md`](reports/phase1.md) |
 | Foundry | Per run, the vault is at least as liquid as the team's bot would have left it from the same state | A fuzz property through the team's real `_shape` and `execute`, within the test's rounding allowance (`ROUNDING = 12` wei); it runs at the repo's default fuzz depth in `make test`, and no deeper run is recorded | [`docs/vault.md`](docs/vault.md) §2.3, `test/vault/ForesightDominance.t.sol` |
 | Foundry | The team's contracts run unmodified | Bytecode equals the pinned submodule's own build (immutables masked); on-chain diff pending | `test/integration/TeamBytecode.t.sol` |
@@ -137,7 +138,7 @@ recomputes the chain's arithmetic in Python.
 | Does the Hedge move weight between learners? | No: at the July-tuned rate it is an equal average | network weight mean 0.201–0.207 (equal share 0.20); a faster Hedge (β = 30) went winner-take-all and was worse on July (1.015 against 0.968 × the tuned rule) | S0.1c §1, §3, §6 |
 | How much does the network move the published forecast? | Little, against a 2 pp threshold for acting | median 7.5 bp (p95 49, max 418) on bank-clean; on KelpDAO 0.5 bp because half its market-ticks are clamped at 100% (16 bp without them, post hoc); run plans changed 14 of 3,206 (bank) and 0 of 26 (KelpDAO), material publishes flipped 643 of 2,248 and 5 of 22 (declared definition) | S0.1e §3, §4 |
 | Is the gate open when crunches start? | Less often than otherwise: it is a revocable license, not a warning | open at 41.5% of 398 bank-crunch onsets, against 63% over the same episodes; on KelpDAO, in the float twin, open 19:26–20:22 UTC with July's coverage window carried (disclosed) and 19:18–20:15 when the gate starts with no carried history; the replay check of the fixed-point gate in Foundry (`make reproduce`) has not run | S0.1e §5 |
-| Does the chain's fixed-point arithmetic reproduce the float twin? | No, twice. Our first fixed-point check of the ensemble, declared against spec D24, missed its tolerances: clamping every learner's forecast at 100% made the published forecast sit just under markets locked at 100%. After seeing this we changed the design, post hoc and disclosed (spec D43 and D44): a forecast may exceed 100% inside the chain, which scores and publishes it capped at 100%. Rerun post hoc under that design, the check missed its tolerances again, while the gate's crunch window held | Declared (spec D24): the ensemble's coverage on the KelpDAO replay fell from 0.903 to 0.833 in our Python recomputation of the chain's arithmetic. Post hoc (spec D43+D44): coverage 0.901 against 0.903 in float, within its 0.2 pp tolerance, but the ensemble's L90 is +0.22% on july-train and +0.11% on KelpDAO against a 0.1% tolerance, and its e-process path is off by up to 0.27 in log10 E against a 0.05 tolerance. Nothing was re-tuned | S0.1e §9 (chain-semantics recomputation, spec D24, seen data, descriptive); S0.1e §14 and `parity_d43.json` (S0.1e (chain-semantics recomputation, spec D43+D44, seen data, descriptive; POST HOC)) |
+| Does the chain's fixed-point arithmetic reproduce the float twin? | No, twice. Our first fixed-point check of the ensemble, declared against spec D24, missed its tolerances: clamping every learner's forecast at 100% made the published forecast sit just under markets locked at 100%. After seeing this we changed the design, post hoc and disclosed (spec D43 and D44): a forecast may exceed 100% inside the chain, which scores and publishes it capped at 100%. Rerun post hoc under that design, the check missed its tolerances again, while the gate's crunch window held | Declared (spec D24): the ensemble's coverage on the KelpDAO replay fell from 0.903 to 0.833 in our Python recomputation of the chain's arithmetic. Post hoc (spec D43+D44): coverage 0.901 against 0.903 in float, within its 0.2 pp tolerance, but the ensemble's L90 is +0.22% on july-train and +0.11% on KelpDAO against a 0.1% tolerance, and its e-process path is off by up to 0.27 in log10 E against a 0.05 tolerance. Nothing was re-tuned | S0.1e §9 (chain-semantics recomputation, spec D24, seen data, descriptive); S0.1e §14, §16 and `parity_d43.json` (S0.1e (chain-semantics recomputation, spec D43+D44, seen data, descriptive; POST HOC)) |
 | Does reacting to supply runs alone protect depositors? | No | +199 stuck-minutes [−76, +501], bank-clean 1×; 3 of the 8 episodes that differed favoured the poke | S0.1c §8, S0.1e §10 |
 | How soon does our trigger run the vault after a crunch starts? (no AI) | About a minute after a market's utilization crosses 95%, usually after it has reached 99%; reacting sooner did not reduce stuck time. The trigger acts after the move; it is no forecast and no protection | median 1.3 minutes to the first run, against 61 with the team's shipped config (a figure set by the simulated depositors' own two-hourly withdrawals); in 85% of crunches the first run still came after the market reached 99%; +152 stuck-minutes against the unpoked bot, 3 of the 8 episodes that differed favoured the poke, p = 0.73. The ungated trigger, as in the lab's trigger-only arm; in the gated vaults a poke also needs an open gate, open at 41.5% of bank onsets (S0.1e §5) | S0.1e §10, §11 |
 | Does a withdrawable floor? | It had the least stuck time, at an idle cost; not a win by our pre-declared rule; the intervals are wide | floor minus bot: −284 [−560, −53] stuck-minutes at 1× (47 against 331, +1.0 pp idle) and −375 [−724, −64] at 5× (625 against 1,000, +0.8 pp idle); stuck time in only 2–22 of 398 tapes; at 1× an exact sign test over the differing episodes is not significant (6 of 7, p = 0.125); the same floor without pull-back had 152 stuck-minutes at 1×. At 5× the pull-back's difference (−384, 8 of 8 differing episodes, p = 0.008) compares two static floors on seen data; it is not a forecasting result | S0.1c §8, S0.1e §10 |
@@ -153,8 +154,10 @@ Terms used above, as the studies (S0.1c, S0.1e) use them. **The July holdout**: 
 **A tape**: one replayed stress episode. **Stuck-minutes**: minutes that depositors' exit requests waited unserved,
 summed over requests and episodes. **1× and 5×**: the simulated depositors' withdrawals as replayed, and scaled five
 times. **A material publish**: a forecast that moved by at least 2 percentage points since the last publish, or a
-change of the gate; only these can lead to a poke. **Market-ticks**: one market at one 80-second tick. **The bank
-simulation (bank twin)**: the research simulation run over the bank's episodes.
+change of the gate; only these can lead to a poke, and in the v1.2 design only while the gate is open, both when the
+forecast is published and when the store acknowledges it (the wind-down published as the gate closes is not
+material). **Market-ticks**: one market at one 80-second tick. **The bank simulation (bank twin)**: the research
+simulation run over the bank's episodes.
 
 ## Read the AI in two minutes
 
@@ -180,7 +183,7 @@ simulation (bank twin)**: the research simulation run over the bank's episodes.
 | Key / actor | Can | Cannot |
 |---|---|---|
 | FR-LAB's owner | Configure FR-LAB, **including the tier gate's thresholds, the learning rates and the initial state** (`setTierParams`, `setModelParams`, `setEnsParams`, `initState`: each emits a public event) until the one-way `lockConfig()`; `rrCall` on RR-B (curator-equivalent over vault B's scheduler only); pause it | Through FR-LAB: touch vaults A, C2, D or their schedulers; move funds; change any cap; make vault B less liquid than the bot's executable plan. After `lockConfig()`: open the gate. (In the lab every role is one key: see the last row) |
-| FR-LAB itself (the ensemble) | Publish clamped q90s for B's three markets (TTL ≤ 15 min); after a Stored ack, poke RR-B **only while its gate is open and only if RR-B is idle** (no request in flight, no failures or attempts, its min gap passed) | Choose amounts or markets; skip the allocator's cooldown, maxMove, reserve or headroom; pre-position liquidity unless EARNED (a second tier that, in the twin, opened on KelpDAO only after the crunch, on bank-causal after 39 days, and never on the July holdout or bank-clean, S0.1c) |
+| FR-LAB itself (the ensemble) | Publish clamped q90s for B's three markets (TTL ≤ 15 min); after a Stored or Clamped ack of a material publish, poke RR-B **only while its gate is open (when it publishes and when the ack arrives) and only if RR-B is idle** (no request in flight, no failures or attempts, its min gap passed); the wind-down it publishes as its gate closes never pokes | Choose amounts or markets; skip the allocator's cooldown, maxMove, reserve or headroom; pre-position liquidity unless EARNED (a second tier that, in the twin, opened on KelpDAO only after the crunch, on bank-causal after 39 days, and never on the July holdout or bank-clean, S0.1c) |
 | `ForecastStore` owner | Allow or revoke a source (revocation = the bot plan at the next run); set `maxTtl` ≤ 1 day | Write or edit a forecast (only the callback proxy carrying an allowed rvmId) |
 | RR-AC (control arms A, C2) | Nothing but the team's own triggers: it is owned by `RevivableLock`, whose only function, `revive()`, settles its debt (anyone may call it) | Be reconfigured or steered by anyone |
 | The allocators' owner (curator) | Everything in the team's table (their `docs/architecture.md` 6.1) | — |
@@ -316,6 +319,7 @@ npx vitest run
 npx tsx ops/claims_lint.ts
 make warmstart
 make warmstart-check
+npx tsx twin/warmStart.ts --check --tape reports/tmp/warmstart-july-train
 script/verify_team_bytecode.sh
 ```
 
@@ -328,6 +332,11 @@ script/verify_team_bytecode.sh
   FR-E and writes `reports/warmstart/` (the three InitState files, their hashes, a summary and the tape's hashes).
   Every number in `reports/warmstart/summary.json` is an in-sample Foundry replay of the tuning set, not a result.
   `make warmstart-check` runs it again into `reports/tmp/` and compares every file byte for byte.
+- `twin/warmStart.ts`, a TypeScript replay of the july-train warm start, gives the same stateHash, modelHash and
+  weightsHash as `make warmstart` for FR-LAB, FR-BASE and FR-E (REPLAY, not live). The command above (about 25 s)
+  reads the tape `make warmstart` prepared and writes its comparison to `reports/twin/warmstart-check.json`, the
+  committed record, which a rerun rewrites unchanged. It does not replay the publish path, so spec §10's FR-level twin check (R12) stays open: the FR state is computed by the identical
+  bytecode in Foundry, and the brain kernels are bit-exact with ReferenceBrain.
 - `make demo` is COMING (see "Run it"); `make mini-state` and `make mini` wait for the same freeze.
 - `script/verify_team_bytecode.sh`: our build of the team's contracts equals the pinned submodule's standalone build;
   with `RPC_URL` and `DEPLOYMENT` set it compares a deployment instead ([`docs/operations.md`](docs/operations.md)).

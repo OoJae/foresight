@@ -16,6 +16,7 @@ import {
   fsReader,
   parseHero,
   parseSnapshot,
+  RECOMPUTATION_LABEL,
   REPO_DIR,
   renderMarkdown,
   splitSections,
@@ -76,12 +77,16 @@ describe("on the repository as committed", () => {
     expect(real.warmstart?.tierParamsHash).toBe(w.tierParamsHash);
   });
 
-  it("takes the README's result table, every row labelled Twin, rows kept in the README's own form", () => {
+  it("takes the README's result table, every row labelled Twin but the fixed-point row, rows kept in the README's own form", () => {
     const r = real.readmeResults!;
     expect(r.label).toBe("Twin");
     expect(r.header[0]).toBe("Label");
     expect(r.rows.length).toBeGreaterThanOrEqual(8);
-    for (const row of r.rows) expect(row.split(CELL_SEP)[0]).toBe("Twin");
+    // The fixed-point row is a Python recomputation of the chain's arithmetic, not float twin: it carries its study label.
+    const fixed = r.rows.filter((row) => row.includes("fixed-point arithmetic reproduce"));
+    expect(fixed).toHaveLength(1);
+    expect(fixed[0].split(CELL_SEP)[0]).toBe(RECOMPUTATION_LABEL);
+    for (const row of r.rows) if (row !== fixed[0]) expect(row.split(CELL_SEP)[0]).toBe("Twin");
     expect(r.rows.every((row) => row.split(CELL_SEP).length === r.header.length)).toBe(true);
     // A question row reads "...? | No" as in the README, which is what the claims lint's question rule reads.
     expect(r.rows.some((row) => /\? \| No\b/.test(row))).toBe(true);
@@ -206,5 +211,7 @@ describe("Markdown", () => {
     expect(extractReadmeResults("# x\n\n## Other\n\n| a |\n|---|\n| 1 |\n")).toBeNull();
     const r = extractReadmeResults("## What we found (Twin)\n\nIntro.\n\n| Q | A |\n|---|---|\n| q? | No |\n\nAfter.\n## Next\n");
     expect(r).toEqual({ heading: "What we found (Twin)", label: "Twin", before: "Intro.", after: "After.", header: ["Label", "Q", "A"], rows: [["Twin", "q?", "No"]] });
+    const fp = extractReadmeResults("## What we found (Twin)\n\n| Q | Study |\n|---|---|\n| q? | S0.1c |\n| fixed? | S0.1e (chain-semantics recomputation, spec D24, seen data, descriptive) |\n");
+    expect(fp?.rows.map((row) => row[0])).toEqual(["Twin", RECOMPUTATION_LABEL]);
   });
 });

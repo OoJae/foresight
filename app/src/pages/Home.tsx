@@ -11,6 +11,21 @@ import { s02TallyText } from "../lib/tally.ts";
 /** The separator of ReadmeResults.rows (scripts/build-data.ts CELL_SEP). */
 export const CELL_SEP = " | ";
 
+const LABELS: readonly string[] = ["Live (mainnet shadow)", "On-chain replay", "On-chain test", "Foundry", "Twin"];
+
+/**
+ * A result row's label: one of the five as a LabelChip; anything else is a study label (the fixed-point row, a Python
+ * recomputation of the chain's arithmetic, not float twin), shown as its own chip.
+ */
+export function RowLabel({ label }: { label: string }) {
+  if (LABELS.includes(label)) return <LabelChip label={label as LabelName} />;
+  return (
+    <span className="chip" data-label="study" title="Not float twin: a Python recomputation of the chain's arithmetic; its labels are in the Study column">
+      {label}
+    </span>
+  );
+}
+
 const STATE_PILL: Record<string, [string, string]> = {
   live: ["ok", "on chain"],
   partial: ["pending", "partly deployed"],
@@ -120,7 +135,7 @@ export function ResultsTable({ results, base }: { results: NonNullable<SiteData[
                 {row.split(CELL_SEP).map((c, i) =>
                   i === 0 ? (
                     <td key={i}>
-                      <LabelChip label={c as LabelName} />
+                      <RowLabel label={c} />
                     </td>
                   ) : (
                     <td key={i} dangerouslySetInnerHTML={html(c)} />

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
+import { O4_USAGE } from "../tape/driver.ts";
 import {
   APP_CONTENT_DIR,
   exemptAt,
@@ -15,9 +16,11 @@ import {
   lintText,
   loadPreregNumbers,
   matchText,
+  namesForecaster,
   NUMBERS_FILE,
   numberTokens,
   PREREG_TARGETS,
+  questionAnsweredNo,
   REQUIRED_WORDING,
   RULES,
   significantDigits,
@@ -419,7 +422,8 @@ describe("claims lint: study labels", () => {
     ]);
     expect(rulesOf("# Title over spec v1.1\n\nModel 1.254.")).toEqual(["must-not-14"]); // a title labels nothing
     expect(rulesOf("It is about 30% better and 4-13% worse.")).toEqual(["must-not-14", "must-not-14"]);
-    expect(rulesOf("A value of 11.254 or 1.25.")).toEqual([]);
+    expect(rulesOf("A value of 11.254 or 1.2.")).toEqual([]);
+    expect(rulesOf("A value of 1.25.")).toEqual(["must-not-14"]); // 1.254 rounded (phase D verifier)
     expect(rulesOf("A value of 1.2540.")).toEqual(["must-not-14"]); // the same number with a trailing zero
     expect(rulesOf("Ratio 0.870 [RT2 S8].")).toEqual(["must-not-14"]); // a red-team tag is not a study label
   });
@@ -1015,6 +1019,34 @@ describe("README", () => {
     expect(flat).toMatch(/633 of 701 bank crunches are faster than one gap \(S0\.1\)/);
     expect(top).toMatch(/make warmstart-check/);
     expect(top).toContain("[`reports/s02-loops.json`](reports/s02-loops.json)");
+    expect(row).toContain("S0.1e §14, §16 and `parity_d43.json`");
+  });
+
+  it("states S0.2 with reports/s02-loops.json's own numbers", () => {
+    const loops = JSON.parse(readFileSync(join(ROOT, "reports/s02-loops.json"), "utf8")) as {
+      passMark: number;
+      tally: { pings: number; skipped: number; poked: number; passed: number; failed: number; open: number };
+    };
+    const t = loops.tally;
+    const row = readme.split("\n").find((l) => l.startsWith("| On-chain test |"));
+    expect(row).toBeDefined();
+    expect(row).toContain(`Of ${t.pings} pings, ${t.passed} of ${t.poked} poked loops closed with a passing status`);
+    expect(row).toContain(`${t.skipped} ping was skipped by our test poker's own min-gap gate`);
+    expect(row).toContain(`pass mark: ${loops.passMark} of ${loops.passMark}`);
+    expect(t.failed).toBe(0);
+  });
+
+  it("defines Twin as float except the fixed-point row, and gives the FR-level replay of the warm start within R12", () => {
+    const flat = readme.replace(/\s+/g, " ");
+    expect(flat).toContain(
+      "**Twin**: the offline research simulation (float, except the fixed-point row, a Python recomputation of the chain's arithmetic labelled by its study; on data every study had seen)",
+    );
+    expect(flat).toContain(
+      "`twin/warmStart.ts`, a TypeScript replay of the july-train warm start, gives the same stateHash, modelHash and weightsHash as `make warmstart` for FR-LAB, FR-BASE and FR-E (REPLAY, not live)",
+    );
+    expect(flat).toMatch(/spec §10's FR-level twin check \(R12\) stays open/);
+    expect(readme.indexOf("twin/warmStart.ts")).toBeGreaterThan(readme.indexOf(TOP_END)); // FR-E stays below the fold
+    expect(lintFiles(ROOT, ["README.md"], { numbersPath: "does/not/exist.json" }).findings).toEqual([]); // R12 wording
   });
 
   it("flags the opening paragraph's unlisted 4.8 h when the numbers check is on (the D9 link is not a label)", () => {
@@ -1080,9 +1112,24 @@ describe("docs/video.md, docs/gate.md, docs/upstream-d9-note.md", () => {
     expect(flat).toMatch(/Rerun post hoc under that design, the check missed its tolerances again/);
     expect(flat).toMatch(/the crunch window held/);
     expect(flat).toMatch(/S0\.1, S0\.1d|S0\.1's and the floor result S0\.1d's/);
-    expect(gate).toMatch(/^\/\/ Poke: only a material publish .* made while tier >= CALIBRATED\.$/m);
+    expect(flat).toContain("POST HOC), §14, §16): coverage");
+    expect(flat).toContain("except one reopening late in the tape at tick 909 instead of 930");
     for (const stale of ["being checked", "lane headroom"]) expect(gate, stale).not.toContain(stale);
     expect(read("docs/video.md")).toContain("Five learners train or adapt inside");
+    expect(read("docs/video.md").replace(/\s+/g, " ")).toContain(
+      "with the trigger's stuck-minutes beside it and with the ungated-trigger qualifier (spec §11)",
+    );
+  });
+
+  it("gate.md states the phase E rule: a closed gate never pokes, at the send and at the ack; EARNED -> CALIBRATED may", () => {
+    const gate = read("docs/gate.md");
+    expect(gate).toMatch(/^material = \(a tier change or a forecast move\) and tier >= CALIBRATED at the send$/m);
+    expect(gate).toMatch(/^\/\/ Poke: only on the ack of a material publish, and only while tier >= CALIBRATED when the ack arrives\.$/m);
+    expect(gate).toMatch(/^ {4}if tier < CALIBRATED: nothing +\/\/ the gate closed meanwhile: no poke, no RRPokeSkipped$/m);
+    expect(gate).toMatch(/^\/\/ A closed gate never pokes\. EARNED -> CALIBRATED keeps the gate open: that wind-down is material and may poke\.$/m);
+    const flat = gate.replace(/\s+/g, " ");
+    expect(flat).toContain("The wind-down is not material and never pokes");
+    for (const f of ["README.md", "docs/gate.md", "app/src/content/tiers.md"]) expect(read(f).replace(/\s+/g, " "), f).toMatch(/closed gate never pokes/i);
     expect(read("docs/upstream-d9-note.md").replace(/\s+/g, " ")).toMatch(/pay for the callback of each send it allows: at most one per min gap/);
   });
 
@@ -1131,8 +1178,43 @@ describe("command blocks written for the user", () => {
         expect(l, `${f}:${i + 1}`).not.toMatch(/(^|[\s=])<[A-Za-z]/);
         expect(l, `${f}:${i + 1}`).not.toMatch(/--private-key|--ledger|_PK=|PRIVATE_KEY/);
         if (/forge script .*--broadcast/.test(l) && !/--unlocked/.test(l)) expect(l, `${f}:${i + 1}`).toMatch(/--account deployer/);
+        if (/^\s*cast send\b|tape\/driver\.ts/.test(l)) expect(l, `${f}:${i + 1}`).toMatch(/--account deployer/);
       });
     }
+  });
+
+  it("give every inline `cast send` and tape driver run the keystore account and $VARIABLE names, never a <placeholder>", () => {
+    let seen = 0;
+    for (const f of DOCS) {
+      const text = readFileSync(join(ROOT, f), "utf8");
+      for (const m of text.matchAll(/(?<!`)`(?!`)((?:cast send|npx tsx tape\/driver\.ts)[^`]*)`/g)) {
+        const span = m[1].replace(/\s+/g, " ");
+        seen++;
+        expect(span, `${f}: ${span}`).toMatch(/--account deployer/);
+        expect(span, `${f}: ${span}`).not.toMatch(/<[A-Za-z]/);
+        expect(span, `${f}: ${span}`).not.toMatch(/…/);
+      }
+    }
+    expect(seen).toBeGreaterThanOrEqual(4);
+  });
+
+  it("cite no private design record", () => {
+    for (const f of [...DOCS, "app/README.md"]) expect(readFileSync(join(ROOT, f), "utf8"), f).not.toMatch(/design-record/);
+  });
+
+  it("operations.md runs O4's probe and tape steps exactly as tape/driver.ts prints them (keystore signer)", () => {
+    const ops = readFileSync(join(ROOT, "docs/operations.md"), "utf8");
+    expect(ops).toContain("```bash\n" + O4_USAGE + "\n```");
+    expect(ops).not.toMatch(/waits for a keystore option/);
+    expect(readFileSync(join(ROOT, "docs/lab.md"), "utf8")).not.toMatch(/waits for a keystore option/);
+    for (const v of ["PHASE=check forge script script/Mini.s.sol:MiniWire --rpc-url $LASNA_RPC\nPHASE=wire-base", "--window $LOCK_BLOCK", "--profile lab|mini|main", "SCAN_GAP", "LASNA_RPC=http://127.0.0.1:18546"]) {
+      expect(ops, v).toContain(v);
+    }
+    const flat = ops.replace(/\s+/g, " ");
+    expect(flat).toContain("PREREG, CONFIG (`tierParamsHash` and `modelParamsHash` of `deploy/fr-params.json`), MODEL = `modelHash` and STATE = `stateHash`");
+    expect(flat).toContain("`PHASE=wire-lasna` refuses until the Mini's PreRegistry holds PREREG, CONFIG × 2 and FR-LAB's STATE");
+    expect(flat).toMatch(/`PHASE=reactive` needs `FR_MAIN_DAYS` or `FR_MAIN_FUND_WEI` in a rehearsal too/);
+    expect(flat).toMatch(/`ops\/loops\.ts` tracks each loop read-only\. It reads the logs in spans each RPC accepts/);
   });
 
   it("operations.md rehearses with forge's records redirected, never by deleting them", () => {
@@ -1144,5 +1226,160 @@ describe("command blocks written for the user", () => {
     expect(ops).toMatch(/cp reports\/deployments\/mini-base\.json reports\/tmp\/mini-rehearsal\//);
     for (const v of ["FR_NO_INIT", "DEPLOY_CFG", "FR_MAIN_DAYS", "FR_MAIN_FUND_WEI", "SKIP_COMMIT_CHECK"]) expect(ops, v).toContain(v);
     expect(ops.replace(/\s+/g, " ")).toMatch(/with FR-MAIN still paused, `setKind\(MAIN_FORWARD, true\)` → `initState` → `lockConfig`, and `resume` last/);
+  });
+});
+
+describe("claims lint: the phase D verifier's holes", () => {
+  it("exempts a question only when 'No' closes or a negated clause follows, never 'No doubt' or 'No question'", () => {
+    for (const s of [
+      "Does it beat the tuned rule? No doubt it does.",
+      "Does it beat the tuned rule? No question.",
+      "Does it beat the tuned rule? No question about it.",
+      "Does it beat the tuned rule? No, it does.",
+      "Does it beat the tuned rule? No. It did.",
+      "Does it beat the tuned rule? No, the ensemble does.",
+      "Does it beat the tuned rule? No: it does, by far.",
+      "Does it beat the tuned rule? Nope.",
+      "Does it beat the tuned rule? No wonder it does.",
+    ]) {
+      expect(rulesOf(s), s).toEqual(["must-not-1"]);
+    }
+    for (const ok of [
+      "Does it beat the tuned rule? No.",
+      "Does it beat the tuned rule? No",
+      "Does it beat the tuned rule? **No**.",
+      "Does it beat the tuned rule? No, it does not.",
+      "Does it beat the tuned rule? No it doesn't.",
+      "Does it beat the tuned rule? No: every CI includes 1.",
+      "Does it beat the tuned rule? No; the intervals include 1.",
+      "Does it beat the tuned rule? No. The test had little power.",
+      "Does it beat the tuned rule?\n\nNo\n\nThe ensemble is calibrated.",
+      "| Does the network alone do better than a well-tuned conformal rule? | No: every CI includes 1 |",
+      "| Does it beat the tuned rule? | No | 0.985 |",
+    ]) {
+      expect(rulesOf(ok), ok).toEqual([]);
+    }
+    const t = "Does it beat the tuned rule? No doubt.";
+    expect(questionAnsweredNo(t, t.indexOf("?"))).toBe(false);
+    expect(questionAnsweredNo("It beat the tuned rule.", 5)).toBeNull();
+  });
+
+  it("reads 'nobody can say', 'no one can say', 'impossible that' and 'hard to argue that' as double negations", () => {
+    for (const s of [
+      "Nobody can say it does not beat the tuned rule.",
+      "No one can say that the ensemble did not outperform the rule.",
+      "It is impossible that it did not beat the tuned rule.",
+      "It is hard to argue that it does not beat the tuned rule.",
+      "Nobody could say the gate did not anticipate the crunch.",
+    ]) {
+      expect(rulesOf(s).length, s).toBe(1);
+    }
+    for (const ok of ["No one can say whether it can beat the tuned rule.", "It does not beat the tuned rule."]) {
+      expect(rulesOf(ok), ok).toEqual([]);
+    }
+  });
+
+  it("does not read a backslash-escaped \\<!-- as a comment opener (Markdown shows it as text)", () => {
+    for (const s of [
+      "\\<!-- It beats the rule. -->",
+      "Text \\<!-- It beats the rule. --> more.",
+      "\\<!--\nIt beats the rule.\n-->",
+      "\\\\\\<!-- It beats the rule. -->",
+    ]) {
+      expect(rulesOf(s), JSON.stringify(s)).toEqual(["must-not-1"]);
+    }
+    for (const hidden of ["<!-- It beats the rule. -->", "\\\\<!-- It beats the rule. -->", "<!--\nIt beats the rule.\n-->"]) {
+      expect(rulesOf(hidden), JSON.stringify(hidden)).toEqual([]);
+    }
+    expect(rulesOf("Ratio \\<!-- 0.98 -->.", { numbers: [], checkNumbers: true })).toEqual(["number"]);
+  });
+
+  it("item 1: 'superior to', 'outpaces', 'edges out', 'comes out ahead of' and 'wins over' the rule", () => {
+    for (const s of [
+      "The ensemble is superior to the tuned rule.",
+      "The ensemble outpaces the tuned rule.",
+      "The ensemble outpaced CPg on the bank.",
+      "The ensemble edges out the tuned rule.",
+      "The ensemble edged out a well-tuned conformal rule.",
+      "The ensemble comes out ahead of the tuned rule.",
+      "The ensemble came out ahead of the tuned baseline.",
+      "The ensemble wins over the tuned rule.",
+      "The ensemble won over the tuned rule on July.",
+    ]) {
+      expect(rulesOf(s), s).toEqual(["must-not-1"]);
+    }
+    for (const ok of [
+      "The ensemble is not superior to the tuned rule.",
+      "The ensemble does not edge out the tuned rule.",
+      "The ensemble never came out ahead of the tuned rule.",
+      "The tuned rule wins over the bank's calm weeks.",
+      "It came out ahead of schedule.",
+    ]) {
+      expect(rulesOf(ok), ok).toEqual([]);
+    }
+  });
+
+  it("item 3: depositors better protected, shielded, their funds kept safe, in a sentence that names a forecaster or 'it'", () => {
+    for (const s of [
+      "With Foresight, depositors are better protected.",
+      "Thanks to the forecast, depositors were safer.",
+      "Because the trigger acts at once, depositors are protected.",
+      "It shields depositors from supply runs.",
+      "The ensemble shields users.",
+      "The forecast keeps depositors' funds safe.",
+      "It keeps depositors’ funds safe in a crunch.",
+      "It protects users.",
+      "In a crunch it also protects depositors.",
+      "This protects depositors.",
+      "| Foresight | protects depositors |",
+      "Poking the scheduler protects depositors.",
+    ]) {
+      expect(rulesOf(s), s).toEqual(["must-not-3"]);
+    }
+    for (const ok of [
+      "Depositors are better protected by a deeper market.",
+      "A static floor protects depositors at an idle cost.",
+      "The curator's caps protect users.",
+      "Foresight does not protect depositors.",
+      "It does not shield depositors.",
+      "No forecast protects depositors better than a static floor.",
+      "The forecast never keeps depositors' funds safe.",
+      "| What protected depositors, then? | A withdrawable floor, at about one point of idle. That needs no AI. |",
+      "Does the forecast protect depositors? No.",
+    ]) {
+      expect(rulesOf(ok), ok).toEqual([]);
+    }
+    const t = "It protects users.";
+    expect(namesForecaster(t, 3, 17)).toBe(true);
+    const u = "The floor protects users.";
+    expect(namesForecaster(u, 10, 24)).toBe(false);
+  });
+
+  it("item 14: the older ratios rounded to two decimals, as bare ratios in prose, unless labelled", () => {
+    for (const [s, n] of [
+      ["Model/FROZEN 0.87 on the bank.", 1],
+      ["Ratio 0.70 on KelpDAO.", 1],
+      ["Model/CP* 1.13, 1.25 and 1.29.", 3],
+      ["| Model | 1.25 [1.24, 1.27] |", 1],
+    ] as const) {
+      expect(rulesOf(s), s).toEqual(new Array(n).fill("must-not-14"));
+    }
+    for (const ok of [
+      "Model/CP* 1.25 in the v1 study.",
+      "## Earlier configuration (v1)\n\nModel 1.25.",
+      "| Claim (S0.1) | bank |\n|---|---|\n| Model | 1.29 |",
+      "It holds +0.70 pp more idle.",
+      "C2 scores +0.70.",
+      "It took 1.25 h.",
+      "Coverage moved 0.87%.",
+      "A 1.13x ratio.",
+      "Ratios 1.2, 0.9, 0.7 and 1.3.",
+      "Values 11.25, 0.875 and 1.135.",
+      "```\nratio 1.25\n```",
+    ]) {
+      expect(rulesOf(ok), ok).toEqual([]);
+    }
+    expect(lintText("const x = { raw: 1.25, pad: '1.25rem' };", "app/src/x.ts")).toEqual([]);
+    expect(lintText("<p>Model 1.25</p>", "app/index.html").map((f) => f.rule)).toEqual(["must-not-14"]);
   });
 });

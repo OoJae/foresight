@@ -14,7 +14,7 @@ hashes picked from logs after the run; a shot whose evidence is missing uses its
 | Time | On screen | Voice (short) | Source |
 |---|---|---|---|
 | **Beat one: the gap** | | | |
-| 0:00–0:15 | Chart: dashed utilization and the rug of other lenders' withdrawals only | "18 April 2026: curator vaults pull 25,133 ETH out of two big Morpho WETH markets. Within 27 minutes, Aave's WETH market and four Morpho WETH markets pass 99%. A Vault V2 depositor can only exit through idle cash and one liquidity market." | the KelpDAO tape, from archive reads (spec v1.1 §2): 25,133 ETH withdrawn from the two big markets ([`docs/design-record/verify-data-replay.json`](design-record/verify-data-replay.json) §3); 99% reached from 19:45:23 (Aave) to 20:11:59 UTC (the fourth Morpho market), 26 min 36 s |
+| 0:00–0:15 | Chart: dashed utilization and the rug of other lenders' withdrawals only | "18 April 2026: curator vaults pull 25,133 ETH out of Morpho WETH markets. Within 27 minutes, Aave's WETH market and four Morpho WETH markets pass 99%. A Vault V2 depositor can only exit through idle cash and one liquidity market." | the KelpDAO day, from archive reads ([`docs/spec.md`](spec.md) §2, spec v1.1): "a 25,133 ETH supply run by curator vaults, with 0 liquidations"; its table: 99% reached from 19:45:23 (Aave) to 20:11:59 UTC (the fourth Morpho market), 26 min 36 s |
 | 0:15–0:45 | The D9 sentence quoted on screen (team repo, `bf6f162`); a grey "next heartbeat: up to 4.8 h" arrow | "The Reactive team's allocator rebalances on the vault's own flows. By design it never reacts to other lenders leaving, because its own runs emit the same events. Foresight watches those withdrawals with a guard that filters out the vault's own adapter, and pokes the team's own scheduler. That part needs no AI." | team `deploy/example.json` |
 | **Beat two: the loop, on chain** | | | |
 | 0:45–1:15 | Three-box diagram: Morpho + Aave → Foresight → the team's scheduler → the team's allocator, "0 lines of team code changed". Lower third: `TierChanged` → `setForecast` → `ForecastAck` → `RRPoked` → `RebalanceProcessed`, five short hashes | "This is the team's unmodified allocator on Lasna and Base Sepolia, in its shipped configuration. One loop, end to end, every hash real." | the Mini's transactions |
@@ -48,14 +48,16 @@ hashes picked from logs after the run; a shot whose evidence is missing uses its
 - No fuzz-run count is spoken or shown: none is recorded (spec §11 "Liquidity per run").
 - The vault table never shows a forecast arm without the tuned rule's arm at the same floor; the cut at 2:05 shows
   none. If the trigger's timing is mentioned, it is spec §11's "How soon the vault runs" sentence in full, with the
-  trigger's stuck-minutes beside it, and never as a warning.
+  trigger's stuck-minutes beside it and with the ungated-trigger qualifier (spec §11), and never as a warning.
+- A poke is never described as possible with the gate closed: a closed gate never pokes, including the wind-down it
+  publishes as it closes and an acknowledgement that arrives after it closed.
 - The REPLAY caption reads "REPLAY of Ethereum mainnet, 2026-04-18, no claims; team default configuration".
 
 ## Changes from the pitch's §4.2 (spec §11)
 
-- 0:00–0:15: "out of Morpho WETH markets ... five markets pass" became "out of two big Morpho WETH markets ...
-  Aave's WETH market and four Morpho WETH markets pass", which is what the source says (spec v1.1 §2 and the data
-  study: the withdrawal is from the two big markets; the first of the five is Aave's).
+- 0:00–0:15: "five markets pass" became "Aave's WETH market and four Morpho WETH markets pass", which is what the
+  source says (spec v1.1 §2's table: the first of the five is Aave's); the withdrawal stays "out of Morpho WETH
+  markets", as spec v1.1 §2 words it.
 - 1:15–1:35: the fuzz-run count dropped: it has no recorded run (spec §11 "Liquidity per run").
 - 1:35–2:05: "points" became "percentage points", "train" became "train or adapt" (spec §11 "On-chain learners"), and
   the voice speaks the material-publish flips next to the run-plan flips.

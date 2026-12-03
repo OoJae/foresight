@@ -17,6 +17,7 @@ Addresses and records are copied in at build time by `scripts/build-data.ts` fro
 ## Build, test, preview
 
 ```bash
+npm ci
 npm --prefix app ci
 npm --prefix app run build
 npm --prefix app test
@@ -25,6 +26,13 @@ npm --prefix app run preview
 
 The build writes `app/dist/`, which any static host can serve from any folder (all links are relative). Set
 `FORESIGHT_REPO_URL` to a repository URL ending in `/blob/<branch>` to turn repository paths in the prose into links.
+The app's tests import the repository's own `ops/` code, so run the root `npm ci` first; CI runs these steps in the
+`app` workflow (`.github/workflows/app.yml`).
+
+**Known `npm audit` finding.** `npm audit` reports `ws` (a WebSocket library that `viem` depends on) under
+GHSA-37g9-w4hg-h9qr. The site never opens a WebSocket: every read in the browser goes through viem's `http`
+transport (`src/lib/rpc.ts`), and nothing runs a server, so the vulnerable code is not reached. It is left as it is
+rather than forcing a `viem` version the site was not tested with.
 
 ## The hero chart's input
 
