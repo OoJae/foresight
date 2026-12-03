@@ -1,7 +1,8 @@
 # Foresight pre-registration v1.2: DRAFT (the ensemble reframe)
 
 **Status:** draft, 2026-12-02; **revised 2026-12-03** after red-team Pass 2 and the S0.1d floor study
-(`docs/design/v1.2-redteam-log.md`, Pass 2). It supersedes `docs/PREREG.draft.md`, whose DECIDE-1…6 it settles (§3).
+(`docs/design/v1.2-redteam-log.md`, Pass 2), and again after phase A (Pass 3: the v12 declaration hashes, the
+bootstrap scheme and week grouping actually used, D38's measured values). It supersedes `docs/PREREG.draft.md`, whose DECIDE-1…6 it settles (§3).
 Nothing here is committed. It becomes final in three steps:
 
 | Freeze point | When | What happens |
@@ -11,7 +12,7 @@ Nothing here is committed. It becomes final in three steps:
 | **Later** | | anything changed after F1 is a disclosed deviation (§10), never a silent edit |
 
 **Companions.**
-- `docs/spec-v1.2.md`: configuration, gate, arms, budgets, the user decisions U1–U3 and the decisions D1–D41 cited
+- `docs/spec-v1.2.md`: configuration, gate, arms, budgets, the user decisions U1–U3 and the decisions D1–D42 cited
   here. Its §11 holds the claim wording.
 - `docs/design/v1.2-build-plan.md`: who builds what, and the on-chain order.
 - `docs/design/v1.2-redteam-log.md`: every red-team finding and what was done with it.
@@ -24,7 +25,10 @@ Nothing here is committed. It becomes final in three steps:
 - `docs/research/S0.1d-floor-report.md` (S0.1d; `a9543dae…c7a1`), its pre-declaration `research/floor/VARIANTS.md`
   (`b6077a65…1577`), `results.json` (`0b92a9fc…509c`) and the post-hoc `ADDENDUM-2.md` (`caca324d…6011`).
 - Pass 2 statistics red team (numbers tagged [RT2 Sn]): scripts outside the repo; `research/v12/` (P6) reproduces
-  each number before it is quoted.
+  each number before it is quoted. S0.1e (`docs/research/S0.1e-v12-tooling.md`) reproduced the 14 CIs, the gate
+  intervals and the onset rates; the vault sign tests wait for `vault_v12.py`.
+- S0.1e, the first v12 analyses (D-2, W5, D-3, the bootstraps): float twin, seen data, descriptive, under
+  `research/v12/DECLARE.md` (§2) and the post-hoc `DECLARE-2.md` (§10).
 
 ## 0. What is already known, and what is not
 
@@ -64,6 +68,9 @@ The published predictor is **ENS**, the S0.1c configuration HALLA: a Hedge mix o
 ESN and LIN, plus the ensemble ACI. Ratios are L90 (summed q90 pinball loss) of the first predictor over the second;
 below 1 means the first is better.
 
+The "Claim" columns below state **hypotheses** with the rule that would decide them; they are not findings. Their
+seen-data status is recorded next to them, and spec v1.2 §11 governs every quote of them in judge-facing text.
+
 ### 1.1 Primary (the only confirmatory claim; Pass 2, S10)
 
 | ID | Claim | Evidence (rule in §5) | Seen-data values (not evidence) |
@@ -75,11 +82,11 @@ below 1 means the first is better.
 | ID | Claim | Rule source | Seen-data status (recorded, not re-decided) |
 |---|---|---|---|
 | **C2** (precondition, descriptive) | ENS's pooled coverage is in [0.86, 0.94] for each kind. A property of the ACI wrapper: every predictor shares it | every kind | 0.903–0.905 on every out-of-sample set (V5) |
-| **C4a** | ENS beats the tuned rule CPg | **CI only** (the e-process route is deleted, D33): BANK-FORWARD at its look | Not met (V1): holdout 0.985 [0.968, 1.004]; bank-clean 1.005 [0.998, 1.012]; bank-causal 0.976 [0.960, 0.990] (a single favourable set, not a verdict) |
+| **C4a** | ENS has lower loss than the tuned rule CPg | **CI only** (the e-process route is deleted, D33): BANK-FORWARD at its look | Not met (V1): holdout 0.985 [0.968, 1.004]; bank-clean 1.005 [0.998, 1.012]; bank-causal 0.976 [0.960, 0.990] (a single favourable set, not a verdict) |
 | **C4b** (no-harm check) | ENS is not worse than CPg by more than 2% | MAIN-FORWARD (only with ≥ 1,000 stressed labels) and BANK-FORWARD | not evaluable on seen sets. Label: "no-harm check". In calm markets it passes almost automatically, because ENS contains CPg and every expert sits near u + θ (HCP/CPg on bank-clean 1.001 [1.001, 1.001]) [RT2 S15] |
 | **C5** | The network (ESN) beats CPg | **CI only:** BANK-FORWARD at its look. C5(b) (e-process) is deleted (D33) | Not met (V3): holdout 0.969 [0.930, 1.009]; bank-clean 1.005 [0.993, 1.015]; bank-causal 0.978 [0.951, 1.005] |
 | **C6** | Adding ESN + LIN to the rule pool helps | descriptive only (D-1, D-2, W5) | Not met (V2): HALL/HCP holdout 0.992 [0.973, 1.014]; bank-clean 0.998 [0.991, 1.005]; bank-causal 0.968 [0.951, 0.984]. KelpDAO 0.908 [0.852, 0.988] is **withdrawn**: with joint-market blocks it is [0.827, 1.021] (64 ticks) to [0.834, 1.144] (256) [RT2 S7] |
-| **C7** (S2) | Recurrence helps: ESN beats LIN | BANK-FORWARD at its look | Met in S0.1c, with a disclosure: bank-clean 0.944 [0.932, 0.955] (week-block [0.929, 0.958]); bank-causal 0.971 [0.951, 0.990]; holdout 0.859 [0.806, 0.912]. The grids were designed knowing earlier bank results, so only BANK-FORWARD confirms |
+| **C7** (S2) | Recurrence helps: ESN beats LIN | BANK-FORWARD at its look | Met in S0.1c, with a disclosure: bank-clean 0.944 [0.932, 0.955] (week-block [0.928, 0.958], ISO weeks per §5); bank-causal 0.971 [0.951, 0.990]; holdout 0.859 [0.806, 0.912]. The grids were designed knowing earlier bank results, so only BANK-FORWARD confirms |
 | **C8** (vault) | Three named questions by the winner rule: does reacting help (E vs A), does forecasting add to reacting (B vs E), does the ensemble add to the tuned rule (B vs D) | BANK-FORWARD only (twin vault sketch, frozen at F1) | Seen data, descriptive: no forecast arm wins at the idle tolerance; E − A +199 [−76, +501] at 1× (3 of 8 differing episodes favour E, sign test p = 0.73); B and D@0.15 identical in 397 of 398 episodes [C §8], [RT2 S5, S6]. TAPE-TEST and the new twin re-analyses on seen bank data (E_chain, D@0.15) are descriptive (S9) |
 | **C9** (D9 gap, no AI; descriptive) | Minutes from crunch onset to the vault's first executed run: team default (no market watching) vs market watching on vs with Foresight's trigger | twin, bank-clean | not yet run (W0) |
 
@@ -87,7 +94,7 @@ below 1 means the first is better.
 
 | ID | Check | Where | Expected (float values, seen; recorded for parity, S9) |
 |---|---|---|---|
-| **R-GATE** (was C3; D33) | FR-LAB's tier is CALIBRATED or EARNED at ticks 347 (Aave ≥ 99%), 358 (L locks) and 367 (M2 locks) of the first full-day v1.2 Foundry run | TAPE-TEST | B open 77–226 and 333–375 under (b); 327–370 under (a); D 141–247 and 333–375. The crunch window is the same under (a) and (b) [RT2 S2]. It is not a claim that the gate opens ahead of crunches (D-3 reports the bank onset rate) |
+| **R-GATE** (was C3; D33) | FR-LAB's tier is CALIBRATED or EARNED at ticks 347 (Aave ≥ 99%), 358 (L locks) and 367 (M2 locks) of the first full-day v1.2 Foundry run | TAPE-TEST | B open 77–226 and 333–375 under (b); 327–370 under (a); D 141–247 and 333–375. The crunch window is the same under (a) and (b) [RT2 S2]. It says nothing about when the gate opens relative to crunch onsets (D-3 reports the bank onset rate) |
 | **R-TAPE** | The fixed-point TAPE-TEST run reproduces the float values within the D-9 tolerances | TAPE-TEST | ENS/ENS-FRZ 0.955; ENS coverage 0.903; ENS/CPg 0.847; the HALLA scaled-Δ e-process against CPg from E = 1 peaks at E ≈ 73 (log10 1.86) [RT2 S9]; vault at 1×: every arm within one 80 s tick |
 | **R-PARITY** (D-9) | The clamped, Q24-rounded ensemble against S0.1c's float HALLA | july-train, holdout, KelpDAO | spec D24 tolerances |
 
@@ -96,13 +103,13 @@ below 1 means the first is better.
 | ID | What |
 |---|---|
 | D-1 | Hedge weights per kind, **ESN and LIN separately** (equal share 0.20 each; Pass 2, J12): mean, p5/p50/p95, max, share of market-ticks above 0.3, and the KelpDAO onset (17:00–20:15 UTC). S0.1c: ESN mean 0.201–0.207, LIN 0.195–0.200; combined max 0.42 (equal 0.40); unchanged through the onset |
-| D-2 | The network's marginal effect on the published q90 per tick, signed and absolute, in bp: median, p95, max per kind and per market, and the KelpDAO onset ticks 331–367 (spec §7.8, D38) |
-| W5 | Decisions flipped by removing the network's share: runs whose plan differs, and material publishes whose poke decision differs, as "N of M" (spec §7.8). Twin (KelpDAO, bank-clean), `make reproduce`, the Mini, FR-MAIN |
-| D-3 | Gate: open intervals (never only the first-open tick), open share, switches per day, reason shares (NO_EVIDENCE, MISCALIBRATED, INTEGRITY), per kind. **Plus (Pass 2, S3, S4):** the share of bank-clean onsets at which B's and D's gates are open, against their open share over the same episodes (S0.1c float: B 41.5% at onset, 63.0% overall; D 47.5%); the share of onsets in over-coverage lockout; B/D agreement; the open share and switch rate of an i.i.d. calibrated synthetic stream with the same label counts |
+| D-2 | The network's marginal effect on the published q90 per tick, signed and absolute, in bp: median, p95, max per kind and per market, and the KelpDAO onset ticks 331–367 (spec §7.8, D38). **S0.1e (float twin, seen):** bank-clean median 7.5 (p95 49, max 418); KelpDAO 0.5 (p95 77, max 210), low because 48.9% of its market-ticks are locked at 100% where both values clamp to 1 (16 bp without them, post hoc); before the locks (ticks 331–355) a downward pull on M1 and M2 (median −16 and −9 bp) |
+| W5 | Decisions flipped by removing the network's share: runs whose plan differs, and material publishes whose poke decision differs, as "N of M" (spec §7.8), always side by side. Twin (KelpDAO, bank-clean), `make reproduce`, the Mini, FR-MAIN. **S0.1e (float twin, seen):** run plans 0 of 26 (KelpDAO 1×, board b) and 14 of 3,206 (bank-clean 1×); material publishes 5 of 22 and 643 of 2,248 (declared: against the last published value, which includes the network), 6 of 22 and 144 of 2,248 against the network-free value's own last publish (post hoc, DECLARE-2) |
+| D-3 | Gate: open intervals (never only the first-open tick), open share, switches per day, reason shares (NO_EVIDENCE, MISCALIBRATED, INTEGRITY), per kind. **Plus (Pass 2, S3, S4):** the share of bank-clean onsets at which B's and D's gates are open, against their open share over the same episodes (S0.1c float: B 41.5% at onset, 63.0% overall; D 47.5%); the share of onsets in over-coverage lockout; B/D agreement; the open share and switch rate of an i.i.d. calibrated synthetic stream with the same label counts. S0.1e reproduced every one of these (B 41.5% at onset, ISO-week CI [35.9%, 47.4%]; 63.0% overall; D 47.5%; lockout 26.4%; agreement 0.84–0.90; synthetic 0.96 open, 0.14 switches a day) |
 | D-4 | P2-S: coverage per market and per stratum for every predictor, under both stratum definitions (chain: u ≥ 0.95 at commit, drain ≥ 10% in the commit tick; research: drain ≥ 25% at any of k−3..k) |
-| D-5 | E-process paths: min_j ln E_j over time for the gate's process (ENS vs CP1), and off chain ESN vs CP1, per kind; EARNED status. Worded only as "conditionally better at some times (anytime-valid)", never as beating the rule. Never computed on BANK or TAPE-TEST for any headline (S1) |
+| D-5 | E-process paths: min_j ln E_j over time for the gate's process (ENS vs CP1), and off chain ESN vs CP1, per kind; EARNED status. Worded only as "conditionally better at some times (anytime-valid)", never as doing better than the rule overall. Never computed on BANK or TAPE-TEST for any headline (S1) |
 | D-6 | Vault: every arm's stuck-minutes, the number of episodes with stuck time, the number that differ per comparison and an exact sign test on them (S5), time-weighted idle and withdrawable, stuck-vs-idle frontiers across floors (S6), runs, forecast→run latency and the share of material publishes that led to an executed run (J4), externality (one-sided and net), at 1× (Foundry, chain) and 1×/5× (twin) |
-| D-7 | S3 (earlier warning: recall ≥ 12 min lead, median lead, false-alarm hours at τ ∈ {0.95, 0.99}) if it is run; "earlier warning" may be said only if recall is higher **and** false-alarm hours are no higher than the comparator's |
+| D-7 | S3, the lead-time test (recall at ≥ 12 min lead, median lead, false-alarm hours at τ ∈ {0.95, 0.99}), if it is run. The lead-time wording that spec §11 item 8 forbids stays forbidden unless recall is higher **and** false-alarm hours are no higher than the comparator's |
 | D-8 | Operations: lost hops B and C (`LabelDropped(HOP_LOST)`, `LearnLost`), publish timeouts, `PublishStalled`, debt, poke outcomes (`RRPoked`, `RRPokeSkipped` reasons), and any `rrCall` inside a window (expected zero) |
 | D-9 | Fixed-point parity (R-PARITY): L90 ±0.1% per predictor, pooled coverage ±0.2 pp, tier-change ticks on KelpDAO under (a) and (b), the e-process path within 0.05 in log10 E, ESN/ESN-FRZ ±0.1% (spec D24) |
 | D-10 | KelpDAO-only ratios (HALLA/CPg 0.847, ESN/CPg 0.801, CP3/CPg 0.814), labelled "one day, a shock in which the fast rule CP3 also wins" |
@@ -121,7 +128,7 @@ below 1 means the first is better.
 | Feature constants | `research/results/v2/config.json` (sha256 `68113f50b544477ff5d723cb5819019c9aa0cabb06ca3d70b59076f5233ef394`), equal to `train_choice.json` `scaler` |
 | Research choice | `research/ensemble/train_choice.json` sha256 `21c020bc24e6666154afd511d96d56b340d5ca0a4ea411b57bec2e3fb588de16`; VARIANTS.md `8ac33379379b3030da3bd79eff90a65cd79f05d5df8657fba3f9070bacc0885d`; ADDENDUM.md `4ddf9c57a3c4f5ed8e6ef5ebf6f10c7f690b44e3f9df5ecdc777566b7faa2132` |
 | Floor study (S0.1d) | `research/floor/VARIANTS.md` `b6077a65a24247ea7b8688354e2d0860248a474b3490f5565d5bdcbe976d1577`; `train_choice.json` `fc70082c8ecedbadcbc6fe7f3e3f4e5b83901d7f9364ff71c1bf41ac8e691670`; `results.json` `0b92a9fc795c7fd32bfbe8081d2460312c3406e4db3e59c4b7275fcb36fa509c`; `ADDENDUM-2.md` (post hoc) `caca324dd8fbe51a97347e8a1f75f37ac9fb4043a495b42080fb0e197ea36011` |
-| v12 analysis declaration | `research/v12/DECLARE.md` sha256 `[fill]`, with the sha256 of every `research/v12/*.py` script listed inside it (FV5) |
+| v12 analysis declaration | `research/v12/DECLARE.md` sha256 `1d75f63f0e38533528351f271dcb7a225fe4a7f7bc126c7ba16d1c679414c021` (recorded 2026-12-03 00:45:04 UTC, before any v12 script ran on a tape or a cached forecast), with the sha256 of every `research/v12/*.py` script at that time listed inside it (FV5). Post-hoc addendum `research/v12/DECLARE-2.md` sha256 `9736e3127a2a8a1b494953a33b9dcf1046dd6dfc6f6d2ec832a9709f749f073f` (§10). Both are in `research/v12/declare_record.json`. A script not yet declared (`parity.py`, `vault_v12.py`, `w0_blind.py`, the event decoders, `bank_forward.py`) is hashed in a further addendum before it touches seen data; DECLARE.md already fixes their definitions |
 | Warm start | `make warmstart` output: FR-LAB `stateHash` `[fill]`, `modelHash` `[fill]`, `weightsHash` (end of july-train) `[fill]`; FR-BASE `stateHash` `[fill]`; FR-E `stateHash` `[fill]`. FR-MAIN's `stateHash` is committed at its deployment (its mirrors come from block b0); its `modelHash` must equal FR-LAB's |
 | Initial weights (before the warm-up) | persistence + 0.02, weightsHash `0x1e42f5da3061331c258b84be84b0a911017ffaa16336f8f9df850b3045d92007` (unchanged) |
 | Tapes | july-train logs `bc49d509…4b44` / truth `14048563…892d`; july-holdout `b3a3adad…230f` / `58cf13b9…d078`; KelpDAO `a2ab0261…91e6` / `9cc35e46…41ab` (full values in `docs/PREREG.draft.md` §2), plus the TapeDriver schedule hash of each replayed tape [RV R7] |
@@ -162,13 +169,22 @@ below 1 means the first is better.
 ## 5. Verdict rules (decided now)
 
 **Common** (Pass 2, spec D39).
-- **MAIN-FORWARD:** joint-market moving-block bootstrap (the same time-aligned blocks for all three markets), blocks of
-  **256 ticks**, 2,000 resamples, numpy seed 7. Blocks of 64 and 512 are reported beside it. A verdict that changes
-  with block length is reported as "not robust" and is not claimed. (S0.1's per-market 64-tick blocks broke the
+- **MAIN-FORWARD:** joint-market block bootstrap with **non-overlapping** blocks (the tape's commit ticks cut into
+  consecutive blocks of **256 ticks**, the same time-aligned blocks for all three markets; each resample draws
+  ⌈K/256⌉ of them with replacement), 2,000 resamples, numpy `default_rng(7)`, percentile 95% CI. This is
+  `research/v12/boot.py` `joint_block_ci(..., scheme="fixed")`, which produced every joint-block CI quoted in this
+  file. Blocks of 64 and 512 are reported beside it. A verdict that changes with block length is reported as "not
+  robust" and is not claimed. The moving-block variant (`scheme="moving"`: overlapping blocks of exactly 256 ticks) is
+  reported beside it as information; it is not part of the verdict. (S0.1's per-market 64-tick blocks broke the
   cross-market shock and were too narrow [RT2 S7].) The same procedure gives TAPE-TEST's descriptive CIs.
-- **BANK-FORWARD (and any bank CI):** the verdict CI is a **calendar-week block bootstrap** (episodes grouped by the
-  UTC ISO week of their onset), 2,000 resamples, seed 7. The calendar-cluster bootstrap of §6 is reported beside it.
-  (Adjacent clusters are correlated, lag-1 0.25–0.41, and week blocks widen bank CIs 1.3–1.6× [RT2 S8].)
+- **BANK-FORWARD (and any bank CI):** the verdict CI is a **calendar-week block bootstrap**: episodes grouped by the
+  UTC ISO week (year, week) of their onset (`boot.py` `week_key_iso`), groups resampled with replacement, 2,000
+  resamples, seed 7. The calendar-cluster bootstrap of §6 is reported beside it. (Adjacent clusters are correlated,
+  lag-1 0.25–0.41, and week blocks widen bank CIs 1.3–1.6× [RT2 S8].) **Grouping note (phase A):** the red team's
+  week-block CIs grouped episodes by the epoch week (Thursday-based) of their calendar cluster's start. Under this
+  section's rule the bank-clean values are HALLA/CPg [0.990, 1.016] (red team [0.994, 1.016]), ESN/CPg [0.983, 1.019]
+  ([0.988, 1.018]), ESN/LIN [0.928, 0.958] ([0.929, 0.958]) and ENS/ENS-FRZ [0.931, 0.953] (the same); no reading
+  changes [S0.1e §2]. This file quotes the ISO-week values.
 - "UB" is the upper bound and "LB" the lower bound. Forecasts are scored clamped to [0, 1].
 - **Stressed label:** u ≥ 0.95 at commit.
 
@@ -330,6 +346,15 @@ Spec v1.2 §8 is normative.
 | The Mini's RRs use `watchMarkets: []` (DEMO only, no claims) | D34, J6 | presentation; no claim depends on it |
 | C6's KelpDAO observation withdrawn (not robust to joint blocks) | S7 | conservative |
 
+**Made in phase A (2026-12-03), after the first v12 outputs (S0.1e) were seen:**
+
+| Decision | Ref | Direction |
+|---|---|---|
+| **Post-hoc addendum `research/v12/DECLARE-2.md`** (sha256 `9736e3127a2a8a1b494953a33b9dcf1046dd6dfc6f6d2ec832a9709f749f073f`, recorded 00:50:16 UTC): written after the declared `netmarg.py` and `gate_onsets.py` outputs were seen, hashed before the changed `netmarg.py` ran. It adds the own-reference material-publish flips (144 of 2,248; 6 of 22), split gained/lost counts and the not-both-clamped D-2 row (KelpDAO 16 bp). The declared outputs are unchanged and kept (`research/v12/results/netmarg.declared-run1.json`) | D38; S0.1e §3, §4, §7 | information only: every post-hoc number is labelled "post hoc"; the declared numbers are the ones quoted first |
+| The bootstrap scheme named (non-overlapping joint blocks, `scheme="fixed"`), because "moving-block" described a scheme no quoted number used | §5, D39 | wording: the scheme that produced the quoted CIs; no number changes |
+| Bank week blocks quoted with §5's own ISO-week grouping instead of the red team's epoch-week grouping (HALLA/CPg [0.990, 1.016] instead of [0.994, 1.016]) | §5, D39 | fidelity to the rule as written; every CI keeps its side of 1 |
+| P1's hop work starts before the O2 spike reports, behind one seam for the label word | spec D42 | implementation order only; no claim, rule or configuration changes |
+
 ## 11. Known weaknesses, disclosed in advance
 
 - **No method claim from KelpDAO.** It is one day, three markets, has shaped the design since S0.1, and has been seen
@@ -337,8 +362,9 @@ Spec v1.2 §8 is normative.
 - **The bank has been re-analysed by six studies and two red teams.** Only BANK-FORWARD is clean, and it may hold few
   or no episodes for months. Bank-clean is calendar-overlap-free, not causal.
 - **The Hedge does not learn at the July-tuned rate.** The online gain comes from the experts (ENS vs ENS-FRZH, the
-  copy with only the Hedge weights frozen, is 1.000) [C §4]. The network's effect on the published q90 is small
-  (D-2 measures it).
+  copy with only the Hedge weights frozen, is 1.000) [C §4]. The network's effect on the published q90 is small: a
+  median 7.5 bp on bank-clean and 0.5 bp on KelpDAO (16 bp where the clamp does not bind, post hoc), against a 2 pp
+  threshold; removing it changes 14 of 3,206 and 0 of 26 run plans (S0.1e, float twin, seen data; D-2, W5).
 - **The CALIBRATED gate is a weak test and mostly a regime indicator.** It flaps 4–8 times a day; window coverage is
   7–47× noisier than binomial; B's and D's gates agree 84–90% of the time. On KelpDAO it opens because the forecaster
   starts to miss. Across bank onsets it is open less often than on ordinary ticks (41.5% against 63%) [RT2 S3, S4].
@@ -353,8 +379,8 @@ Spec v1.2 §8 is normative.
   irreducible 32 minutes from one tape for every floor from 0.14 to 0.50 [FL verification].
 - **MAIN-FORWARD is likely calm.** At u ≈ 0.81, FR-MAIN may sit at NO_EVIDENCE (the loss floor) for its whole window,
   and C4b may be "not evaluable (calm)".
-- **No FR-level twin yet** (R12). Until it passes, no "bit-exact" or "recomputed locally" wording for FR-level
-  quantities.
+- **No FR-level twin yet** (R12). Until it passes, spec §11 item 5's twin wording is not used for FR-level
+  quantities; the wording is "state computed by the identical bytecode in Foundry".
 - **Externality.** TRIM withholds supply from crunching markets: part of the protection is paid by other lenders.
   Floors that rise with utilization hold back more than a static floor of equal idle [FL].
 
@@ -362,7 +388,9 @@ Spec v1.2 §8 is normative.
 
 - [x] user decisions recorded: test first (S0.1d run; done), D11 approved, D20 approved (spec U1–U3)
 - [x] red-team Pass 2 logged and applied (`docs/design/v1.2-redteam-log.md`)
-- [ ] `research/v12/DECLARE.md` written and hashed, with the script hashes (FV5)
+- [x] `research/v12/DECLARE.md` written and hashed, with the script hashes (FV5): `1d75f63f…c021` (§2); post-hoc
+      addendum `DECLARE-2.md` `9736e312…073f` disclosed (§10)
+- [ ] an addendum hashing `parity.py` before it runs (and `vault_v12.py`, `w0_blind.py` before theirs)
 - [ ] `make warmstart` hashes filled (§2)
 - [ ] parity check D-9 run on july-train, the holdout and KelpDAO with the extended tolerances (reported whatever it
       shows)
