@@ -84,6 +84,9 @@ export interface Loop {
   ack?: AckLeg;
   /** Base blocks from the ping to RebalanceProcessed. */
   baseBlocks?: bigint;
+  /** Seconds from the ping's Base block to RebalanceProcessed's, from block timestamps (Base Sepolia blocks are
+   * 200 ms, so never infer time from block counts). Filled by `main` once timestamps are fetched. */
+  baseSeconds?: number;
   /** The allocator's status name, or why the loop did not close. */
   outcome: string;
   pass: boolean;
@@ -149,7 +152,7 @@ export function joinLoops(
 
 const short = (h?: string) => (h ? `${h.slice(0, 10)}…` : "—");
 
-export function toMarkdown(loops: Loop[], baseBlockSeconds = 2): string {
+export function toMarkdown(loops: Loop[]): string {
   const head =
     "| n | Ping (Base) | Poke + request (Lasna) | Request id | Allocator (Base) | Status | Ack (Lasna) | Ping → callback |\n" +
     "|---|---|---|---|---|---|---|---|\n";
@@ -162,7 +165,9 @@ export function toMarkdown(loops: Loop[], baseBlockSeconds = 2): string {
       short(l.processed?.tx),
       l.outcome,
       short(l.ack?.tx),
-      l.baseBlocks !== undefined ? `${l.baseBlocks} blocks ≈ ${Number(l.baseBlocks) * baseBlockSeconds} s` : "—",
+      l.baseBlocks !== undefined
+        ? `${l.baseBlocks} blocks` + (l.baseSeconds !== undefined ? `, ${l.baseSeconds} s` : "")
+        : "—",
     ].join(" | "),
   );
   const t = tally(loops);
@@ -260,6 +265,17 @@ async function main() {
     },
     rrDeployBlock,
   );
+
+  // Ping -> callback time from Base block timestamps (both legs on Base, so one clock).
+  const ts = new Map<bigint, bigint>();
+  const need = new Set<bigint>();
+  for (const l of loops) if (l.ping && l.processed) need.add(l.ping.block).add(l.processed.block);
+  await Promise.all(
+    [...need].map(async (b) => ts.set(b, (await base.getBlock({ blockNumber: b })).timestamp)),
+  );
+  for (const l of loops) {
+    if (l.ping && l.processed) l.baseSeconds = Number(ts.get(l.processed.block)! - ts.get(l.ping.block)!);
+  }
 
   process.stdout.write(
     `S0.2 loops: allocator ${allocator}, spike RR ${spike.rr} (deployed in Lasna block ${rrDeployBlock}), ` +
