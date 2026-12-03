@@ -1,0 +1,543 @@
+{
+ "created_utc": "2026-12-03T00:48:21+00:00",
+ "lock": {
+  "declarations": [
+   {
+    "file": "research/v12/DECLARE.md",
+    "sha256": "1d75f63f0e38533528351f271dcb7a225fe4a7f7bc126c7ba16d1c679414c021",
+    "created_utc": "2026-12-03T00:45:04+00:00",
+    "note": "written and hashed before any v12 script ran on a tape or a cached forecast (unit tests on synthetic data only)"
+   }
+  ],
+  "scripts": {
+   "research/v12/gate_onsets.py": "62e386ce8547b8388c4a7deb4654ee0164d9222762cdfb5675c4e0db6bd1cbfa",
+   "research/v12/v12_common.py": "d2ecd84312d5b04f3eb81aa4ff541369817098086c1ccfeaaccedda9da3fdf32",
+   "research/v12/twin.py": "5183b0b415d82d4d608cb98bb64644b2bfb922eeccc58f164ca5b0d1c1d8a02a",
+   "research/v12/boot.py": "1f8b0038cf083b0de9a9dd843e9e05b08071f917d523631f1e95f01ba452e085"
+  }
+ },
+ "study": "S0.1e (v12 tooling), seen data, descriptive",
+ "definitions": "D-3 additions (PREREG v1.2 section 1.4; spec 4.5, 5.3): the CALIBRATED gate at bank-clean crunch onsets, the\nover-coverage lockout, B/D agreement, an i.i.d. calibrated synthetic stream, window-coverage dispersion, and the\nKelpDAO open intervals, in the float twin (S0.1c's G1 gate on S0.1c's forecasts).\n\n    cd research && .venv/bin/python v12/gate_onsets.py      # writes v12/results/gate_onsets.json (about 2 minutes)\n\nDefinitions (DECLARE.md section 5):\n- **Gates.** B = G1 on HALLA's board (coverage of HALLA, loss floor on CPg); D = G1 on CPg's board. Per tick, the\n  state after the last scored step with maturity tick T <= k (S0.1c's `evidence.per_tick`). Bank-clean gates run over\n  the fresh-label stream of all 687 episodes in run order (S0.1c's protocol, board pooled across episodes).\n- **Onsets.** The first-starting episode of each of the 398 bank-clean calendar clusters (S0.1c's vault episodes).\n  The onset tick k0 is the first tick with t >= the miner's onset time (u >= 0.99 after >= 3 h below 0.95).\n  At onset: gate[k0]. Hour before: mean of gate[k0-45 .. k0] (46 ticks). Next 30 min: mean of gate[k0 .. k0+22].\n  Overall: each episode's open share over all its ticks; the comparison averages per episode (episode-weighted), with\n  the tick-weighted share beside it. CIs: calendar-week block bootstrap (ISO week of the onset; 2,000, seed 7) and\n  Wilson. Over-coverage lockout: B's window coverage (last 8 blocks of 64 labels) at k0 above 0.94.\n- **Agreement.** Share of scored steps at which B's and D's gates are in the same state, per set (july-holdout,\n  KelpDAO from a fresh board (a), bank-clean, bank-causal).\n- **Synthetic stream.** The july-holdout stream's step and label structure with labels y ~ U(0, 1) i.i.d. and q = 0.9\n  (misses i.i.d. Bernoulli(0.1)), reference q = 0.5 for the loss floor; numpy default_rng(3), 3 replicates in\n  sequence; open share and switches per day of G1. Also with KelpDAO's and bank-clean's structure (information).\n- **Dispersion.** The 512-label window coverage at every 64-label block close: its variance against the binomial\n  variance p(1 - p)/512 at the pooled coverage p.\n- **KelpDAO intervals.** The per-tick gate arrays S0.1c cached for its vault (eval_runs.pkl; options (a) fresh board\n  and (b) july-train board carried), cross-checked against results.json `kelp_crunch_gate` and against a recomputation\n  from the twin. An interval [s, e) is open from tick s up to the first closed tick e; tick n opens at\n  t[0] + 80 n s (12:02:22 UTC).\n",
+ "agreement": {
+  "july-holdout": {
+   "open_share_B": 0.6428760593220338,
+   "open_share_D": 0.6316207627118644,
+   "agreement": 0.8867849576271186,
+   "P_B_open_given_D_open": 0.9192872117400419,
+   "P_B_open_given_D_closed": 0.1689432063263839,
+   "switches_per_day_B": 5.005296610169491,
+   "switches_per_day_D": 5.577330508474576,
+   "steps": 7552
+  },
+  "kelpdao_a": {
+   "open_share_B": 0.23813953488372094,
+   "open_share_D": 0.1786046511627907,
+   "agreement": 0.8995348837209303,
+   "P_B_open_given_D_open": 0.8854166666666666,
+   "P_B_open_given_D_closed": 0.09739524348810873,
+   "switches_per_day_B": 6.027906976744186,
+   "switches_per_day_D": 6.027906976744186,
+   "steps": 1075
+  },
+  "bank-clean": {
+   "open_share_B": 0.7007863747212477,
+   "open_share_D": 0.782318957760071,
+   "agreement": 0.8578091921945028,
+   "P_B_open_given_D_open": 0.8570126745458889,
+   "P_B_open_given_D_closed": 0.13932822110392204,
+   "switches_per_day_B": 3.765209113078859,
+   "switches_per_day_D": 3.4271853523037,
+   "steps": 230043
+  },
+  "bank-causal": {
+   "open_share_B": 0.7271668368649477,
+   "open_share_D": 0.743809037528721,
+   "agreement": 0.8390190196579015,
+   "P_B_open_given_D_open": 0.8805989359876437,
+   "P_B_open_given_D_closed": 0.28170154459392127,
+   "switches_per_day_B": 4.066887924431963,
+   "switches_per_day_D": 3.722236405412305,
+   "steps": 62672
+  }
+ },
+ "window_coverage_dispersion": {
+  "july-holdout": {
+   "B (HALLA)": {
+    "pooled_cov": 0.904881709039548,
+    "window_sd": 0.06384024653081187,
+    "binomial_sd": 0.012965609686452663,
+    "variance_ratio": 24.243941297473107,
+    "n_eff": 21.118678424343678,
+    "share_outside_open_band": 0.4207492795389049
+   },
+   "D (CPg)": {
+    "pooled_cov": 0.9036016949152542,
+    "window_sd": 0.041142731246639266,
+    "binomial_sd": 0.013043322634764452,
+    "variance_ratio": 9.949694901699234,
+    "n_eff": 51.45886432282053,
+    "share_outside_open_band": 0.3227665706051873
+   }
+  },
+  "kelpdao_a": {
+   "B (HALLA)": {
+    "pooled_cov": 0.9026356589147286,
+    "window_sd": 0.08042368301446895,
+    "binomial_sd": 0.013101506217850362,
+    "variance_ratio": 37.681263865086166,
+    "n_eff": 13.587654645373961,
+    "share_outside_open_band": 0.7674418604651163
+   },
+   "D (CPg)": {
+    "pooled_cov": 0.8784496124031008,
+    "window_sd": 0.09912820085082479,
+    "binomial_sd": 0.01444114475584478,
+    "variance_ratio": 47.11847275001104,
+    "n_eff": 10.866226558667059,
+    "share_outside_open_band": 0.7906976744186046
+   }
+  },
+  "bank-clean": {
+   "B (HALLA)": {
+    "pooled_cov": 0.9032745072128221,
+    "window_sd": 0.04661104861655967,
+    "binomial_sd": 0.013063073539461302,
+    "variance_ratio": 12.731717785788911,
+    "n_eff": 40.21452632035971,
+    "share_outside_open_band": 0.3821892393320965
+   },
+   "D (CPg)": {
+    "pooled_cov": 0.8991508257319173,
+    "window_sd": 0.03520709542296371,
+    "binomial_sd": 0.013308143236433211,
+    "variance_ratio": 6.998830271718165,
+    "n_eff": 73.15508165256699,
+    "share_outside_open_band": 0.21103896103896103
+   }
+  },
+  "bank-causal": {
+   "B (HALLA)": {
+    "pooled_cov": 0.9039717274791116,
+    "window_sd": 0.04933902131067912,
+    "binomial_sd": 0.013020929921124105,
+    "variance_ratio": 14.358102788355259,
+    "n_eff": 35.6593073296037,
+    "share_outside_open_band": 0.4284641381900113
+   },
+   "D (CPg)": {
+    "pooled_cov": 0.8983663725513141,
+    "window_sd": 0.04927163898467585,
+    "binomial_sd": 0.01335397246172139,
+    "variance_ratio": 13.61360249330137,
+    "n_eff": 37.60944248606728,
+    "share_outside_open_band": 0.3969207660533233
+   }
+  }
+ },
+ "synthetic_iid_calibrated": {
+  "july-holdout": {
+   "replicates": [
+    {
+     "open_share": 0.9647775423728814,
+     "switches_per_day": 0.14300847457627117
+    },
+    {
+     "open_share": 0.9647775423728814,
+     "switches_per_day": 0.14300847457627117
+    },
+    {
+     "open_share": 0.9647775423728814,
+     "switches_per_day": 0.14300847457627117
+    }
+   ],
+   "open_share_mean": 0.9647775423728814,
+   "switches_per_day_mean": 0.14300847457627117
+  },
+  "kelpdao (information)": {
+   "replicates": [
+    {
+     "open_share": 0.7525581395348837,
+     "switches_per_day": 1.0046511627906978
+    },
+    {
+     "open_share": 0.7525581395348837,
+     "switches_per_day": 1.0046511627906978
+    },
+    {
+     "open_share": 0.7525581395348837,
+     "switches_per_day": 1.0046511627906978
+    }
+   ],
+   "open_share_mean": 0.7525581395348837,
+   "switches_per_day_mean": 1.0046511627906978
+  },
+  "bank-clean (information)": {
+   "replicates": [
+    {
+     "open_share": 0.9978221462943885,
+     "switches_per_day": 0.004694774455210548
+    },
+    {
+     "open_share": 0.9978221462943885,
+     "switches_per_day": 0.004694774455210548
+    },
+    {
+     "open_share": 0.9978221462943885,
+     "switches_per_day": 0.004694774455210548
+    }
+   ],
+   "open_share_mean": 0.9978221462943885,
+   "switches_per_day_mean": 0.004694774455210548
+  }
+ },
+ "bank_clean_onsets": {
+  "onsets": 398,
+  "episodes_first_of_cluster": 398,
+  "skipped_onset_after_tape": 0,
+  "B_at": {
+   "mean": 0.41457286432160806,
+   "lo": 0.35858111187058556,
+   "hi": 0.4740959694975239,
+   "groups": 124,
+   "n": 398,
+   "wilson": [
+    0.36721470904530545,
+    0.4635643245577398
+   ],
+   "k": 165
+  },
+  "D_at": {
+   "mean": 0.4748743718592965,
+   "lo": 0.41959616685008155,
+   "hi": 0.5344407167989526,
+   "groups": 124,
+   "n": 398,
+   "wilson": [
+    0.42628903578109656,
+    0.523940091749211
+   ],
+   "k": 189
+  },
+  "B_pre60": {
+   "mean": 0.4093292549705047,
+   "lo": 0.3549292259952703,
+   "hi": 0.4674759284704809,
+   "groups": 124,
+   "n": 398
+  },
+  "D_pre60": {
+   "mean": 0.4614922438278349,
+   "lo": 0.4097833782345904,
+   "hi": 0.5161874531766529,
+   "groups": 124,
+   "n": 398
+  },
+  "B_post30": {
+   "mean": 0.5362682980117982,
+   "lo": 0.489954873038918,
+   "hi": 0.5847839534633532,
+   "groups": 124,
+   "n": 398
+  },
+  "B_all": {
+   "mean": 0.6297389726409827,
+   "lo": 0.6002196493123685,
+   "hi": 0.660258104654291,
+   "groups": 124,
+   "n": 398
+  },
+  "D_all": {
+   "mean": 0.7086962590731436,
+   "lo": 0.6817645542656784,
+   "hi": 0.7346618665099269,
+   "groups": 124,
+   "n": 398
+  },
+  "B_all_tick_weighted": 0.6297389726409827,
+  "D_all_tick_weighted": 0.7086962590731435,
+  "B_at_minus_B_all": {
+   "diff": -85.63611111111112,
+   "lo": -104.80631944444445,
+   "hi": -68.40937500000001,
+   "groups": 124,
+   "mean": -0.21516610831937466
+  },
+  "lockout": {
+   "defined": 397,
+   "share_wcov_gt_0.94": 0.2638190954773869,
+   "share_wcov_lt_0.86": 0.1984924623115578,
+   "median_wcov": 0.91015625,
+   "share_closed_and_wcov_gt_0.94": 0.18592964824120603,
+   "share_closed": 0.585427135678392
+  },
+  "B_open_share_ticks_any_u_ge_0.95": 0.6052152819890843,
+  "B_open_share_ticks_all_u_lt_0.95": 0.6361467631472385,
+  "sign_B_at_vs_B_all": {
+   "differ": 336,
+   "x_more": 106,
+   "x_less": 230,
+   "p": 1.1427035481888515e-11
+  }
+ },
+ "kelpdao_intervals": {
+  "board_a|B": {
+   "intervals": [
+    {
+     "ticks": [
+      327,
+      370
+     ],
+     "utc": [
+      "19:19:42",
+      "20:17:02"
+     ]
+    },
+    {
+     "ticks": [
+      519,
+      626
+     ],
+     "utc": [
+      "23:35:42",
+      "01:58:22"
+     ]
+    },
+    {
+     "ticks": [
+      925,
+      1031
+     ],
+     "utc": [
+      "08:37:02",
+      "10:58:22"
+     ]
+    }
+   ],
+   "open_share_tape": 0.2363804247460757,
+   "switches_per_day_ticks": 5.983379501385041,
+   "open_at": {
+    "347": true,
+    "358": true,
+    "367": true
+   },
+   "share_open_347_367": 1.0,
+   "equals_recomputed_twin": true,
+   "results_json": {
+    "open_at_347": true,
+    "share_open_347_367": 1.0,
+    "first_open_tick": 327,
+    "open_share_tape": 0.2363804247460757
+   },
+   "matches_results_json": true
+  },
+  "board_a|D": {
+   "intervals": [
+    {
+     "ticks": [
+      327,
+      370
+     ],
+     "utc": [
+      "19:19:42",
+      "20:17:02"
+     ]
+    },
+    {
+     "ticks": [
+      541,
+      626
+     ],
+     "utc": [
+      "00:05:02",
+      "01:58:22"
+     ]
+    },
+    {
+     "ticks": [
+      903,
+      967
+     ],
+     "utc": [
+      "08:07:42",
+      "09:33:02"
+     ]
+    }
+   ],
+   "open_share_tape": 0.1772853185595568,
+   "switches_per_day_ticks": 5.983379501385041,
+   "open_at": {
+    "347": true,
+    "358": true,
+    "367": true
+   },
+   "share_open_347_367": 1.0,
+   "equals_recomputed_twin": true,
+   "results_json": {
+    "open_at_347": true,
+    "share_open_347_367": 1.0,
+    "first_open_tick": 327,
+    "open_share_tape": 0.1772853185595568
+   },
+   "matches_results_json": true
+  },
+  "board_b|B": {
+   "intervals": [
+    {
+     "ticks": [
+      77,
+      226
+     ],
+     "utc": [
+      "13:46:22",
+      "17:05:02"
+     ]
+    },
+    {
+     "ticks": [
+      333,
+      375
+     ],
+     "utc": [
+      "19:27:42",
+      "20:23:42"
+     ]
+    },
+    {
+     "ticks": [
+      525,
+      631
+     ],
+     "utc": [
+      "23:43:42",
+      "02:05:02"
+     ]
+    },
+    {
+     "ticks": [
+      930,
+      1037
+     ],
+     "utc": [
+      "08:43:42",
+      "11:06:22"
+     ]
+    }
+   ],
+   "open_share_tape": 0.37303785780240073,
+   "switches_per_day_ticks": 7.977839335180056,
+   "open_at": {
+    "347": true,
+    "358": true,
+    "367": true
+   },
+   "share_open_347_367": 1.0,
+   "equals_recomputed_twin": true,
+   "results_json": {
+    "open_at_347": true,
+    "share_open_347_367": 1.0,
+    "first_open_tick": 77,
+    "open_share_tape": 0.37303785780240073
+   },
+   "matches_results_json": true
+  },
+  "board_b|D": {
+   "intervals": [
+    {
+     "ticks": [
+      141,
+      247
+     ],
+     "utc": [
+      "15:11:42",
+      "17:33:02"
+     ]
+    },
+    {
+     "ticks": [
+      333,
+      375
+     ],
+     "utc": [
+      "19:27:42",
+      "20:23:42"
+     ]
+    },
+    {
+     "ticks": [
+      546,
+      631
+     ],
+     "utc": [
+      "00:11:42",
+      "02:05:02"
+     ]
+    },
+    {
+     "ticks": [
+      909,
+      973
+     ],
+     "utc": [
+      "08:15:42",
+      "09:41:02"
+     ]
+    }
+   ],
+   "open_share_tape": 0.2742382271468144,
+   "switches_per_day_ticks": 7.977839335180056,
+   "open_at": {
+    "347": true,
+    "358": true,
+    "367": true
+   },
+   "share_open_347_367": 1.0,
+   "equals_recomputed_twin": true,
+   "results_json": {
+    "open_at_347": true,
+    "share_open_347_367": 1.0,
+    "first_open_tick": 141,
+    "open_share_tape": 0.2742382271468144
+   },
+   "matches_results_json": true
+  },
+  "results_json_gates (steps)": {
+   "a": {
+    "B": {
+     "open_share": 0.23813953488372094,
+     "switches_per_day": 6.027906976744186,
+     "share_no_evidence": 0.4855813953488372,
+     "share_miscalibrated": 0.2762790697674419
+    },
+    "D": {
+     "open_share": 0.1786046511627907,
+     "switches_per_day": 6.027906976744186,
+     "share_no_evidence": 0.4855813953488372,
+     "share_miscalibrated": 0.3358139534883721
+    }
+   },
+   "b": {
+    "B": {
+     "open_share": 0.3758139534883721,
+     "switches_per_day": 8.037209302325582,
+     "share_no_evidence": 0.2186046511627907,
+     "share_miscalibrated": 0.4055813953488372
+    },
+    "D": {
+     "open_share": 0.2762790697674419,
+     "switches_per_day": 8.037209302325582,
+     "share_no_evidence": 0.2186046511627907,
+     "share_miscalibrated": 0.5051162790697674
+    }
+   }
+  },
+  "tick0_utc": "12:03:42"
+ },
+ "checks": {
+  "bank_gates_equal_eval_runs": {
+   "B": true,
+   "D": true
+  },
+  "kelp_equal_recomputed": true,
+  "kelp_match_results_json": true
+ }
+}

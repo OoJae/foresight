@@ -1,0 +1,16 @@
+{
+ "declarations": [
+  {
+   "file": "research/v12/DECLARE.md",
+   "sha256": "1d75f63f0e38533528351f271dcb7a225fe4a7f7bc126c7ba16d1c679414c021",
+   "created_utc": "2026-12-03T00:45:04+00:00",
+   "note": "written and hashed before any v12 script ran on a tape or a cached forecast (unit tests on synthetic data only)"
+  },
+  {
+   "file": "research/v12/DECLARE-2.md",
+   "sha256": "9736e3127a2a8a1b494953a33b9dcf1046dd6dfc6f6d2ec832a9709f749f073f",
+   "created_utc": "2026-12-03T00:50:16+00:00",
+   "note": "POST HOC: written after the declared netmarg.py and gate_onsets.py outputs were seen; hashed before the changed netmarg.py ran"
+  }
+ ]
+}
