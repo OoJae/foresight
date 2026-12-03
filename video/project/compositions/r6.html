@@ -1,0 +1,68 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Beat three, 2:05: the vault table (S0.1c), one line per arm, no forecast arm. -->
+  </head>
+  <body>
+    <template>
+      <style>
+        #root { position: absolute; inset: 0; }
+        #r6-title { position: absolute; left: 120px; top: 164px; width: 1680px; font: 800 42px/1.2 var(--font-text); color: var(--ink); }
+        #r6-rows { position: absolute; left: 120px; top: 262px; width: 1680px; }
+        .r6-row { display: grid; grid-template-columns: 560px 1fr; column-gap: 36px; align-items: center; padding: 22px 0; border-bottom: 2px solid var(--rule); }
+        .r6-arm { font: 700 34px/1.25 var(--font-text); color: var(--ink); }
+        .r6-track { position: relative; height: 92px; }
+        .r6-bar { position: absolute; left: 0; top: 0; height: 40px; border-radius: 4px; }
+        .r6-bar.bot { background: var(--team); }
+        .r6-bar.poked { background: var(--u); }
+        .r6-bar.floor { background: var(--floor); }
+        .r6-value { position: absolute; left: 0; top: 52px; font: 600 30px/1.2 var(--font-text); color: var(--ink); white-space: nowrap; }
+        #r6-caption { position: absolute; left: 120px; top: 700px; font: 900 48px/1.15 var(--font-text); color: var(--ink); }
+        #r6-sizing { position: absolute; left: 120px; top: 772px; width: 1680px; font: 600 30px/1.3 var(--font-text); color: var(--ink-2); }
+      </style>
+      <div id="root" data-composition-id="r6" data-width="1920" data-height="1080">
+        <div id="r6-stage" class="stage">
+          <h2 id="r6-beat" class="beat">{{t:r6.beat}}</h2>
+          <div id="r6-title">{{t:r6.title}}</div>
+          <div id="r6-rows">
+            <div class="r6-row" id="r6-row-bot">
+              <div class="r6-arm">{{t:r6.armBot}}</div>
+              <div class="r6-track"><div class="r6-bar bot" id="r6-bar-bot" style="width: {{json:bars.bot}}px"></div><div class="r6-value" id="r6-v-bot">{{t:r6.botValue}}</div></div>
+            </div>
+            <div class="r6-row" id="r6-row-poked">
+              <div class="r6-arm">{{t:r6.armPoked}}</div>
+              <div class="r6-track"><div class="r6-bar poked" id="r6-bar-poked" style="width: {{json:bars.poked}}px"></div><div class="r6-value" id="r6-v-poked">{{t:r6.pokedValue}}</div></div>
+            </div>
+            <div class="r6-row" id="r6-row-floor">
+              <div class="r6-arm">{{t:r6.armFloor}}</div>
+              <div class="r6-track"><div class="r6-bar floor" id="r6-bar-floor" style="width: {{json:bars.floor}}px"></div><div class="r6-value" id="r6-v-floor">{{t:r6.floorValue}}</div></div>
+            </div>
+          </div>
+          <div id="r6-caption">{{t:r6.caption}}</div>
+          <div id="r6-sizing">{{t:r6.sizing}}</div>
+        </div>
+      </div>
+      <script>
+        (() => {
+          const T = {{json:time.r6}};
+          const at = (id) => T.lines[id][0];
+          const tl = gsap.timeline({ paused: true });
+          tl.fromTo("#r6-beat", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 0);
+          tl.fromTo("#r6-title", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.15);
+          tl.fromTo(".r6-arm", { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.4, ease: "power3.out", stagger: 0.25 }, 0.5);
+          tl.fromTo("#r6-bar-bot", { scaleX: 0, transformOrigin: "0% 50%" }, { scaleX: 1, duration: 0.8, ease: "power2.out" }, 1.0);
+          tl.fromTo("#r6-v-bot", { opacity: 0 }, { opacity: 1, duration: 0.4 }, 1.5);
+          tl.fromTo("#r6-bar-poked", { scaleX: 0, transformOrigin: "0% 50%" }, { scaleX: 1, duration: 0.9, ease: "power2.out" }, at("r6.1") + 1.6);
+          tl.fromTo("#r6-v-poked", { opacity: 0 }, { opacity: 1, duration: 0.4 }, at("r6.1") + 2.2);
+          tl.fromTo("#r6-bar-floor", { scaleX: 0, transformOrigin: "0% 50%" }, { scaleX: 1, duration: 0.6, ease: "power2.out" }, at("r6.2") + 0.4);
+          tl.fromTo("#r6-v-floor", { opacity: 0 }, { opacity: 1, duration: 0.4 }, at("r6.2") + 0.9);
+          tl.fromTo("#r6-caption", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.5, ease: "back.out(1.4)" }, at("r6.2") + 4.2);
+          tl.fromTo("#r6-sizing", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, at("r6.3"));
+          tl.to("#r6-stage", { opacity: 0, duration: 0.35, ease: "power2.in" }, T.dur - 0.4);
+          window.__timelines["r6"] = tl;
+        })();
+      </script>
+    </template>
+  </body>
+</html>

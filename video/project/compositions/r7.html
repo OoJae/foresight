@@ -1,0 +1,47 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Beat three, 2:25 (fallback): no /live page; the mainnet instance will keep a forward record. -->
+  </head>
+  <body>
+    <template>
+      <style>
+        #root { position: absolute; inset: 0; }
+        #r7-mainnet { position: absolute; left: 120px; top: 230px; font: 900 96px/1.05 var(--font-text); letter-spacing: -0.02em; color: var(--ink); }
+        #r7-line { position: absolute; left: 120px; top: 360px; width: 1400px; font: 700 48px/1.25 var(--font-text); color: var(--ink); }
+        #r7-track { position: absolute; left: 120px; top: 600px; width: 1680px; height: 120px; }
+        #r7-start { position: absolute; left: 0; top: 40px; width: 22px; height: 22px; border-radius: 50%; background: var(--q); }
+        #r7-rail { position: absolute; left: 30px; right: 0; top: 49px; height: 4px; background: repeating-linear-gradient(90deg, var(--q) 0 18px, transparent 18px 30px); }
+        #r7-track-label { position: absolute; left: 0; top: 80px; font: 700 30px/1.2 var(--font-text); color: var(--q-text); }
+      </style>
+      <div id="root" data-composition-id="r7" data-width="1920" data-height="1080">
+        <div id="r7-stage" class="stage">
+          <h2 id="r7-beat" class="beat">{{t:r7.beat}}</h2>
+          <div id="r7-mainnet">{{t:r7.mainnet}}</div>
+          <div id="r7-line">{{t:r7.line}}</div>
+          <div id="r7-track">
+            <div id="r7-start"></div>
+            <div id="r7-rail"></div>
+            <div id="r7-track-label">{{t:r7.track}}</div>
+          </div>
+        </div>
+      </div>
+      <script>
+        (() => {
+          const T = {{json:time.r7}};
+          const at = (id) => T.lines[id][0];
+          const tl = gsap.timeline({ paused: true });
+          tl.fromTo("#r7-beat", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 0);
+          tl.fromTo("#r7-mainnet", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.55, ease: "power3.out" }, 0.1);
+          tl.fromTo("#r7-line", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, at("r7.1") + 0.6);
+          tl.fromTo("#r7-start", { scale: 0 }, { scale: 1, duration: 0.4, ease: "back.out(2)" }, at("r7.1") + 1.2);
+          tl.fromTo("#r7-rail", { scaleX: 0, transformOrigin: "0% 50%" }, { scaleX: 1, duration: Math.max(3, T.dur - at("r7.1") - 2.2), ease: "none" }, at("r7.1") + 1.4);
+          tl.fromTo("#r7-track-label", { opacity: 0 }, { opacity: 1, duration: 0.4 }, at("r7.1") + 2.0);
+          tl.to("#r7-stage", { opacity: 0, duration: 0.35, ease: "power2.in" }, T.dur - 0.4);
+          window.__timelines["r7"] = tl;
+        })();
+      </script>
+    </template>
+  </body>
+</html>

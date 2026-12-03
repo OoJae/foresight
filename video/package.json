@@ -1,0 +1,17 @@
+{
+  "name": "foresight-video",
+  "private": true,
+  "type": "module",
+  "description": "The submission video draft (docs/video.md), as a HyperFrames composition built from the repo's data files.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "data": "node scripts/build.mjs --stage-only",
+    "render": "node scripts/build.mjs",
+    "lint-script": "cd .. && npx tsx ops/claims_lint.ts video/script.md"
+  },
+  "devDependencies": {
+    "hyperframes": "0.10.10"
+  }
+}

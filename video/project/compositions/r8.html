@@ -1,0 +1,46 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Beat three, 2:40 (fallback lines): the proof wall with full hashes, and the title line. -->
+  </head>
+  <body>
+    <template>
+      <style>
+        #root { position: absolute; inset: 0; }
+        #r8-title { position: absolute; left: 120px; top: 120px; font: 900 112px/1 var(--font-text); letter-spacing: -0.03em; color: var(--ink); }
+        #r8-predeclared { position: absolute; left: 120px; top: 262px; width: 1680px; font: 800 38px/1.25 var(--font-text); color: var(--ink); }
+        #r8-wall { position: absolute; left: 120px; top: 340px; width: 1680px; }
+        .r8-item { margin-top: 18px; }
+        .r8-label { font: 700 28px/1.25 var(--font-text); color: var(--ink-2); }
+        .r8-hash { margin-top: 4px; font: 500 28px/1.3 var(--font-mono); color: var(--ink); white-space: nowrap; }
+        .r8-hash span { display: inline-block; width: 330px; font-family: var(--font-text); font-weight: 600; color: var(--ink-2); }
+        #r8-demo { position: absolute; right: 120px; top: 150px; font: 600 44px/1 var(--font-mono); color: var(--q-text); padding: 14px 22px; border: 3px solid var(--q); border-radius: 10px; background: var(--panel); }
+      </style>
+      <div id="root" data-composition-id="r8" data-width="1920" data-height="1080">
+        <div id="r8-stage" class="stage">
+          <div id="r8-title">{{t:all.title}}</div>
+          <div id="r8-demo">{{t:r8.demo}}</div>
+          <div id="r8-predeclared">{{t:r8.predeclared}}</div>
+          <div id="r8-wall">
+            <div class="r8-item" id="r8-item-bytecode"><div class="r8-label">{{t:r8.bytecode}}</div></div>
+            <div class="r8-item" id="r8-item-s02"><div class="r8-label">{{t:r8.s02}}</div>{{html:s02full}}</div>
+            <div class="r8-item" id="r8-item-loop"><div class="r8-label">{{t:r8.loop}}</div>{{html:chainFull}}</div>
+          </div>
+        </div>
+      </div>
+      <script>
+        (() => {
+          const T = {{json:time.r8}};
+          const at = (id) => T.lines[id][0];
+          const tl = gsap.timeline({ paused: true });
+          tl.fromTo("#r8-title", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" }, 0.05);
+          tl.fromTo("#r8-predeclared", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, at("r8.1"));
+          tl.fromTo(".r8-item", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.4, ease: "power2.out", stagger: 0.45 }, at("r8.1") + 0.8);
+          tl.fromTo("#r8-demo", { opacity: 0, scale: 0.92, transformOrigin: "100% 0%" }, { opacity: 1, scale: 1, duration: 0.45, ease: "back.out(1.6)" }, at("r8.2"));
+          window.__timelines["r8"] = tl;
+        })();
+      </script>
+    </template>
+  </body>
+</html>

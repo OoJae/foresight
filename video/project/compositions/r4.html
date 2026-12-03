@@ -1,0 +1,79 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Beat two, 1:15: the explainVault diff of one run (or the honest row), liquidity per run, the gate. -->
+  </head>
+  <body>
+    <template>
+      <style>
+        #root { position: absolute; inset: 0; }
+        #r4-title { position: absolute; left: 120px; top: 164px; width: 1500px; font: 800 44px/1.2 var(--font-text); color: var(--ink); }
+        #r4-table { position: absolute; left: 120px; top: 256px; width: 1180px; border-collapse: collapse; }
+        #r4-table th { text-align: left; font: 700 28px/1.2 var(--font-text); color: var(--ink-2); padding: 8px 18px 10px 14px; border-bottom: 3px solid var(--rule-strong); }
+        #r4-table td { font: 600 32px/1.2 var(--font-text); color: var(--ink); padding: 12px 18px 12px 14px; border-bottom: 2px solid var(--rule); font-variant-numeric: tabular-nums; white-space: nowrap; }
+        #r4-table td.fs { color: var(--q-text); }
+        #r4-withdrawable { position: absolute; left: 120px; top: 520px; width: 1180px; font: 700 32px/1.3 var(--font-text); color: var(--ink); }
+        #r4-venue { position: absolute; left: 1340px; top: 262px; width: 460px; font: 500 28px/1.3 var(--font-text); color: var(--ink-2); }
+        #r4-fixture-slot { position: absolute; left: 1340px; top: 420px; width: 460px; }
+        #r4-honest-runs { position: absolute; left: 120px; top: 280px; width: 1400px; font: 600 36px/1.3 var(--font-text); color: var(--ink); }
+        #r4-per-run { position: absolute; left: 120px; top: 640px; width: 1100px; font: 800 36px/1.25 var(--font-text); color: var(--ink); }
+        #r4-fuzz { position: absolute; left: 120px; top: 742px; width: 1100px; font: 500 28px/1.3 var(--font-text); color: var(--ink-2); }
+        #r4-gate { position: absolute; left: 1300px; top: 632px; width: 500px; display: flex; gap: 22px; align-items: flex-start; }
+        #r4-gate-icon { flex: 0 0 64px; height: 64px; }
+        #r4-gate-text { font: 700 32px/1.3 var(--font-text); color: var(--ink); }
+      </style>
+      <div id="root" data-composition-id="r4" data-width="1920" data-height="1080">
+        <div id="r4-stage" class="stage">
+          <h2 id="r4-beat" class="beat">{{t:r4.beat}}</h2>
+          <!--{{if:diff}}-->
+          <div id="r4-title">{{t:r4.diffTitle}}</div>
+          <table id="r4-table">{{html:diffTable}}</table>
+          <div id="r4-withdrawable">{{t:r4.withdrawable}}</div>
+          <div id="r4-venue">{{html:venue.diff}}</div>
+          <div id="r4-fixture-slot">{{html:fixtureTag.r4}}</div>
+          <!--{{end:diff}}-->
+          <!--{{if:honest}}-->
+          <div id="r4-title">{{t:r4.honestTitle}}</div>
+          <div id="r4-honest-runs">{{t:r4.honestRuns}}</div>
+          <div id="r4-venue">{{html:venue.diff}}</div>
+          <!--{{end:honest}}-->
+          <div id="r4-per-run">{{t:r4.perRun}}</div>
+          <div id="r4-fuzz">{{t:r4.fuzz}}</div>
+          <div id="r4-gate">
+            <svg id="r4-gate-icon" viewBox="0 0 64 64" width="64" height="64" xmlns="http://www.w3.org/2000/svg">
+              <rect x="4" y="8" width="8" height="52" rx="2" fill="var(--ink-2)" />
+              <rect x="52" y="8" width="8" height="52" rx="2" fill="var(--ink-2)" />
+              <rect id="r4-gate-bar" x="12" y="26" width="40" height="8" rx="2" fill="var(--q)" />
+            </svg>
+            <div id="r4-gate-text">{{t:r4.gate}}</div>
+          </div>
+        </div>
+      </div>
+      <script>
+        (() => {
+          const T = {{json:time.r4}};
+          const at = (id) => T.lines[id][0];
+          const tl = gsap.timeline({ paused: true });
+          tl.fromTo("#r4-beat", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 0);
+          tl.fromTo("#r4-title", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.15);
+          if (document.querySelector("#r4-table")) {
+            tl.fromTo("#r4-table tr", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.35, ease: "power2.out", stagger: 0.3 }, 0.6);
+            tl.fromTo("#r4-table tr.hl td", { backgroundColor: "rgba(244,114,48,0)" }, { backgroundColor: "rgba(244,114,48,0.18)", duration: 0.4 }, at("r4.1") + 1.2);
+            tl.fromTo("#r4-withdrawable", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, at("r4.1") + 2.4);
+            tl.fromTo("#r4-fixture-slot", { opacity: 0 }, { opacity: 1, duration: 0.4 }, 0.8);
+          } else {
+            tl.fromTo("#r4-honest-runs", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, at("r4.1") + 1.2);
+          }
+          tl.fromTo("#r4-venue", { opacity: 0 }, { opacity: 1, duration: 0.4 }, 0.9);
+          tl.fromTo("#r4-per-run", { opacity: 0, x: -20 }, { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, at("r4.2"));
+          tl.fromTo("#r4-fuzz", { opacity: 0 }, { opacity: 1, duration: 0.45 }, at("r4.2") + 3.2);
+          tl.fromTo("#r4-gate", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, at("r4.3"));
+          tl.fromTo("#r4-gate-bar", { attr: { y: 26 } }, { attr: { y: 12 }, duration: 0.5, ease: "power2.inOut", yoyo: true, repeat: 1 }, at("r4.3") + 0.8);
+          tl.to("#r4-stage", { opacity: 0, duration: 0.35, ease: "power2.in" }, T.dur - 0.4);
+          window.__timelines["r4"] = tl;
+        })();
+      </script>
+    </template>
+  </body>
+</html>

@@ -1,0 +1,77 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Beat three, 1:35: the learners, the forecast with its two strips, and the bank simulation's numbers. -->
+  </head>
+  <body>
+    <template>
+      <style>
+        #root { position: absolute; inset: 0; }
+        #r5-learners { position: absolute; left: 120px; top: 156px; width: 1680px; font: 700 32px/1.3 var(--font-text); color: var(--ink); }
+        #r5-hedge { position: absolute; left: 120px; top: 204px; width: 1680px; font: 600 30px/1.3 var(--font-text); color: var(--ink-2); }
+        #r5-panel { position: absolute; left: 120px; top: 262px; width: 1160px; height: 600px; }
+        #r5-chart-title { font: 700 30px/1.2 var(--font-text); color: var(--q-text); }
+        #r5-chart { position: absolute; left: 0; top: 46px; }
+        #r5-fixture { position: absolute; left: 1340px; top: 262px; width: 460px; }
+        #r5-venue { position: absolute; left: 0; top: 580px; width: 1160px; font: 500 28px/1.2 var(--font-text); color: var(--ink-2); }
+        #r5-panel .fixture-mark { top: 40px; font-size: 40px; }
+        #r5-right { position: absolute; left: 1340px; top: 400px; width: 460px; }
+        #r5-median { font: 700 32px/1.3 var(--font-text); color: var(--ink); }
+        #r5-median b { display: block; font: 900 92px/1.05 var(--font-text); color: var(--q-text); letter-spacing: -0.02em; margin: 0 0 12px; }
+        #r5-flips { margin-top: 26px; font: 500 28px/1.35 var(--font-text); color: var(--ink-2); }
+        #r5-right2 { position: absolute; left: 1340px; top: 400px; width: 460px; }
+        #r5-level { font: 700 34px/1.3 var(--font-text); color: var(--ink); }
+        #r5-notbeat { margin-top: 34px; font: 900 44px/1.2 var(--font-text); color: var(--ink); }
+      </style>
+      <div id="root" data-composition-id="r5" data-width="1920" data-height="1080">
+        <div id="r5-stage" class="stage">
+          <h2 id="r5-beat" class="beat">{{t:r5.beat}}</h2>
+          <div id="r5-learners">{{t:r5.learners}}</div>
+          <div id="r5-hedge">{{t:r5.hedge}}</div>
+          <div id="r5-panel">
+            <div id="r5-chart-title">{{t:r5.chartTitle}}</div>
+            <div id="r5-chart" data-layout-allow-overflow>{{html:chart.r5}}</div>
+            {{html:fixtureMark.r5}}
+            <div id="r5-venue">{{html:venue.hero}}</div>
+          </div>
+          <div id="r5-fixture">{{html:fixtureTag.r5}}</div>
+          <div id="r5-right">
+            <div id="r5-median"><b>{{t:r5.medianBig}}</b>{{t:r5.median}}</div>
+            <div id="r5-flips">{{t:r5.flips}}</div>
+          </div>
+          <div id="r5-right2">
+            <div id="r5-level">{{t:r5.level}}</div>
+            <div id="r5-notbeat">{{t:r5.notBeat}}</div>
+          </div>
+        </div>
+      </div>
+      <script>
+        (() => {
+          const T = {{json:time.r5}};
+          const at = (id) => T.lines[id][0];
+          const tl = gsap.timeline({ paused: true });
+          tl.fromTo("#r5-beat", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, 0.1);
+          tl.fromTo("#r5-learners", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, at("r5.1") + 0.2);
+          tl.fromTo("#r5-hedge", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, at("r5.2") + 0.2);
+          tl.fromTo("#r5-panel", { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.6, ease: "power2.out" }, at("r5.1") + 1.0);
+          tl.fromTo("#r5-q-clip", { attr: { width: 0 } }, { attr: { width: {{json:chartWidth.r5}} } , duration: Math.max(4, at("r5.3") - at("r5.1") - 1.5), ease: "none" }, at("r5.1") + 1.4);
+          const cue = (id, p) => window.__fv.cue(T, id, p);
+          tl.fromTo("#r5-s1 rect, #r5-s1-label", { opacity: 0 }, { opacity: 1, duration: 0.5, stagger: 0.004 }, cue("r5.3", "moves the forecast") - 0.3);
+          tl.fromTo("#r5-median", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, cue("r5.3", "by a median"));
+          tl.fromTo("#r5-s1-limit, #r5-s1 .limit", { opacity: 0 }, { opacity: 1, duration: 0.4 }, cue("r5.3", "percentage points") - 0.4);
+          tl.fromTo("#r5-s1 .limit", { strokeWidth: 2.5 }, { strokeWidth: 6, duration: 0.3, yoyo: true, repeat: 1 }, cue("r5.3", "percentage points"));
+          tl.fromTo("#r5-flips", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, cue("r5.3", "without them"));
+          tl.fromTo("#r5-flips", { color: "#4b5967" }, { color: "#15202b", duration: 0.4 }, cue("r5.3", "material publishes"));
+          tl.fromTo("#r5-s2 rect, #r5-s2-label", { opacity: 0 }, { opacity: 1, duration: 0.5, stagger: 0.004 }, cue("r5.4", "back to") - 0.3);
+          tl.to("#r5-right", { opacity: 0, duration: 0.35, ease: "power2.in" }, at("r5.4") - 0.2);
+          tl.fromTo("#r5-right2", { opacity: 0 }, { opacity: 1, duration: 0.01 }, at("r5.4") - 0.01);
+          tl.fromTo("#r5-level", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, at("r5.4"));
+          tl.fromTo("#r5-notbeat", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, at("r5.5"));
+          tl.to("#r5-stage", { opacity: 0, duration: 0.35, ease: "power2.in" }, T.dur - 0.4);
+          window.__timelines["r5"] = tl;
+        })();
+      </script>
+    </template>
+  </body>
+</html>
