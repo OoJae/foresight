@@ -182,7 +182,9 @@ library FR {
     uint8 internal constant P_HEARTBEAT = 1 << 3;
     uint8 internal constant P_STATUS = 1 << 4;
     uint8 internal constant P_RESEND = 1 << 5;
-    /// @dev Set while the publish in flight is material (delta, tier, windDown): its Stored ack pokes RR.
+    /// @dev Set while the publish in flight is material: a delta, tier or windDown trigger sent with the gate open (tier
+    /// >= CALIBRATED), or in TRIGGER at any tier. Its Stored or Clamped ack pokes RR if the gate is still open then
+    /// (TRIGGER: always). A closed gate never pokes (spec-v1.2 4.1, phase E).
     uint8 internal constant P_MATERIAL = 1 << 6;
     /// @dev Set while the publish in flight carried FLAG_WIND_DOWN. A timeout restores P_TIER | P_WIND from it, so the
     /// resend is a windDown again (spec 4.3, "no snap-back"), with the last q90s for the rest of their TTL.

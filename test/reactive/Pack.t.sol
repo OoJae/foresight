@@ -40,6 +40,9 @@ contract PackTest is Test {
         });
         core = c; // Solidity's layout
         assertEq(keccak256(abi.encode(Pack.loadCore(core))), keccak256(abi.encode(c)), "load");
+        (uint8 tier, uint8 mode) = Pack.tierAndMode(core);
+        assertEq(tier, c.tier, "tierAndMode: tier");
+        assertEq(mode, c.mode, "tierAndMode: mode");
         delete core;
         Pack.storeCore(core, c); // Pack's layout
         assertEq(keccak256(abi.encode(core)), keccak256(abi.encode(c)), "store");

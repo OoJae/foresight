@@ -47,8 +47,9 @@ import { Pack } from "./lib/Pack.sol";
 /// generated `ForesightBrain` (numerics).
 ///
 /// Authority (spec 5.6): FR publishes forecasts with `setForecast` through the Reactive callback proxy, and, after a
-/// Stored ack of a material publish, pokes the team's `ReallocationReactive` it owns, only when RR's own state machine
-/// is idle (no request in flight, no failures, no attempts, the min gap passed). It holds no vault power.
+/// Stored or Clamped ack of a material publish, pokes the team's `ReallocationReactive` it owns, only while the gate is
+/// open (tier >= CALIBRATED; TRIGGER at any tier) and only when RR's own state machine is idle (no request in flight, no
+/// failures, no attempts, the min gap passed). A closed gate never pokes (spec-v1.2 4.1). It holds no vault power.
 contract ForesightReactive is AbstractReactive, IForesightReactive {
     /// @dev Feature centre (int32 Q24) lanes 0..7 and 8..9, inverse scale (uint32 Q24) lanes 0..7 and 8..9.
     uint256 private immutable SC0;
@@ -283,7 +284,9 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
     }
 
     /// @dev The publish in flight is given up (timeout or `resetPublish`): it is resent under a new epoch at the next
-    /// tick. A material one stays material (P_DELTA); a windDown one is resent as a windDown (P_TIER | P_WIND).
+    /// tick. A material one is resent with P_DELTA, and `_publish` decides its materiality again with the tier at the
+    /// resend: if the gate closed meanwhile (MODEL, BASELINE), the resend is not material and its ack never pokes
+    /// (spec-v1.2 4.1, phase E). A windDown one is resent as a windDown (P_TIER | P_WIND).
     function _requeue(Pub memory p) private pure {
         uint8 pend = p.pending;
         pend |= FR.P_RESEND;
@@ -298,6 +301,11 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
     /// more than 1e18; hop B scores the same cut value, D44), the modelTag the cached wHash of the W that committed
     /// them. A downgrade to CLOSED re-sends the last q90 with WIND_DOWN for the rest of its TTL ("no snap-back"); the
     /// bot plan resumes when it expires on Base.
+    /// Materiality (spec-v1.2 4.1, phase E): the publish is material (P_MATERIAL, its ack may poke RR) only if a delta,
+    /// tier or windDown trigger sends it AND the gate is open at the send (tier >= CALIBRATED), or the instance is
+    /// TRIGGER (no gate, any tier). So a downgrade to CLOSED publishes its windDown as not material, and so does a
+    /// material publish resent (`_requeue`) after the gate closed: a closed gate never pokes. A downgrade from EARNED to
+    /// CALIBRATED publishes its windDown with the gate open, material as before.
     function _publish(Layout storage s, Core memory c, StoreCfg memory st, Pub memory p, uint256 t, uint8 trig, uint8 tr)
         private
     {
@@ -343,6 +351,9 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
         uint64 epoch = uint64(p.epoch) + 1;
         bytes memory payload =
             abi.encodeWithSelector(FR.SET_FORECAST, address(0), epoch, uint32(ttl), flags, ids, q90, s.wHash);
+        // Material: a delta, tier or windDown trigger, sent with the gate open or in TRIGGER (spec-v1.2 4.1, phase E).
+        bool material = trig & (FR.P_DELTA | FR.P_TIER | FR.P_WIND) != 0;
+        if (tr == FR.TIER_CLOSED && c.mode != FR.MODE_TRIGGER) material = false;
         try SYSTEM.requestCallbackV_1_0(
             ISystemContract.CallbackConfiguration_V_1_0({
                 chainId: st.chainId,
@@ -354,8 +365,7 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
             p.epoch = uint40(epoch);
             p.inFlight = uint40(epoch);
             p.sentAt = uint40(block.number);
-            p.pending = (trig & (FR.P_DELTA | FR.P_TIER | FR.P_WIND) != 0 ? FR.P_MATERIAL : 0)
-                | (flags & T.FLAG_WIND_DOWN != 0 ? FR.P_WIND_SENT : 0);
+            p.pending = (material ? FR.P_MATERIAL : 0) | (flags & T.FLAG_WIND_DOWN != 0 ? FR.P_WIND_SENT : 0);
             p.lastPubTick = uint32(t);
             p.lastPubTs = uint40(block.timestamp);
             p.lastTtl = uint16(ttl);
@@ -367,7 +377,10 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
         }
     }
 
-    /// @dev ForecastAck: the epoch in flight clears it (and, if material and stored, pokes RR); an older one is late.
+    /// @dev ForecastAck: the epoch in flight clears it; an older one is late. A Stored or Clamped ack of a material
+    /// publish pokes RR only if the gate is still open at the ack (tier >= CALIBRATED, or TRIGGER): a material publish
+    /// sent while CALIBRATED whose gate closed before its ack does not poke (spec-v1.2 4.1, phase E: a closed gate never
+    /// pokes). No poke is attempted then, so neither RRPoked nor RRPokeSkipped is emitted.
     function _onAck(LogRecord calldata log) private {
         Layout storage s = FRStorage.load();
         Pub memory p = Pack.loadPub(s.pub);
@@ -384,12 +397,16 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
         p.timeouts = 0;
         p.pending &= ~FR.P_INFLIGHT;
         Pack.storePub(s.pub, p);
-        if (material && (status == FR.ACK_STORED || status == FR.ACK_CLAMPED)) _poke(s, uint64(epoch));
+        if (!material || (status != FR.ACK_STORED && status != FR.ACK_CLAMPED)) return;
+        // One SLOAD of the core word (warm: `react` read it), only on the path that may poke.
+        (uint8 tr, uint8 mode) = Pack.tierAndMode(s.core);
+        if (tr != FR.TIER_CLOSED || mode == FR.MODE_TRIGGER) _poke(s, uint64(epoch));
     }
 
-    /// @dev Ack-gated synchronous poke of the team's ReallocationReactive (spec 5.4): read `paused()` and
-    /// `vaultInfo(chainId, vault)`, and call `poke` only if RR's own state machine is idle, so its backoff and
-    /// RetriesExhausted logic stay intact. Every call is gas-capped and never reverts this transaction.
+    /// @dev Ack-gated synchronous poke of the team's ReallocationReactive (spec 5.4), reached from `_onAck` only while
+    /// the gate is open (or in TRIGGER; spec-v1.2 4.1): read `paused()` and `vaultInfo(chainId, vault)`, and call
+    /// `poke` only if RR's own state machine is idle, so its backoff and RetriesExhausted logic stay intact. Every call
+    /// is gas-capped and never reverts this transaction.
     function _poke(Layout storage s, uint64 epoch) private {
         RRCfg memory rc = s.rr;
         address vault = s.rrVault;
@@ -511,8 +528,8 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
     }
 
     /// @notice Ops escape hatch for the publish loop: the publish in flight (if any) is given up as a timeout would
-    /// (material and windDown triggers kept), without counting; the timeout count and the backoff are cleared, so the
-    /// next tick resends under a new epoch.
+    /// (delta and windDown triggers kept; the resend is material only if the gate is open then, or in TRIGGER), without
+    /// counting; the timeout count and the backoff are cleared, so the next tick resends under a new epoch.
     function resetPublish() external onlyOwner {
         Layout storage s = FRStorage.load();
         Pub memory p = Pack.loadPub(s.pub);

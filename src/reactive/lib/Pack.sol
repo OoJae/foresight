@@ -39,6 +39,16 @@ library Pack {
         c.maxTickGapSecs = uint16(w >> 240);
     }
 
+    /// @notice The current kind's tier and the mode only, from one SLOAD of the core word (the ack's poke rule).
+    function tierAndMode(Core storage p) internal view returns (uint8 tier, uint8 mode) {
+        uint256 w;
+        assembly ("memory-safe") {
+            w := sload(p.slot)
+        }
+        tier = uint8(w >> 72);
+        mode = uint8(w);
+    }
+
     function storeCore(Core storage p, Core memory c) internal {
         uint256 w = uint256(c.mode) | (uint256(c.kind) << 8) | (uint256(c.clock) << 16) | (uint256(c.flags) << 24)
             | (uint256(c.activeMask) << 32) | (c.inited ? uint256(1) << 40 : 0) | (uint256(c.H) << 48)

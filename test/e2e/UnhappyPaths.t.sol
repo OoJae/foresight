@@ -144,12 +144,14 @@ contract UnhappyPathsTest is LabStack {
 
     /// FR-LAB reaches CALIBRATED, then a TapeTick whose truth disagrees with the replayed logs (a lost log) is an
     /// integrity strike: the gate downgrades to CLOSED and FR-LAB re-sends its last q90 with WIND_DOWN for the rest of
-    /// its TTL ("no snap-back"). The ack is material, so RR-B is poked; vault B's strategy then works TRIM-only, and
-    /// once the TTL passes it returns the bot plan.
+    /// its TTL ("no snap-back"). The windDown is acked Stored but is not material: a closed gate never pokes (spec-v1.2
+    /// 4.1, phase E), so RR-B is not poked and vault B does not run. Until the TTL passes, a run on the team's own
+    /// schedule would find vault B's strategy TRIM-only on that last forecast; after it, the bot plan.
     function test_windDown_afterAnIntegrityStrike_trimOnlyUntilTtlThenBotPlan() public {
         _warmLabToCalibrated();
-        // Ten ticks (740 blocks > the 665-block min gap since the tier-change poke). The gate-open heartbeats at
-        // TTL/2 keep a live forecast on Base, so there is something to wind down.
+        // Ten ticks (740 blocks > the 665-block min gap since the tier-change poke), so RR-B would accept a poke at the
+        // windDown's ack: its absence is the gate's. The gate-open heartbeats at TTL/2 keep a live forecast on Base, so
+        // there is something to wind down.
         _handTicks(10);
         uint256 lastQ = _lastQ90(frLab);
 
@@ -176,8 +178,16 @@ contract UnhappyPathsTest is LabStack {
             assertEq(q[i], uint64(lastQ >> (64 * i)), "the last q90 stays in force");
         }
         assertLe(h.validUntil, block.timestamp + 640, "only for the rest of its TTL");
-        _assertEmitted(address(frLab), I.RRPoked.selector);
-        assertEq(_rebalanceStatuses(address(allocB), address(vaults[ARM_B])).length, 1, "vault B ran under wind-down");
+        (bool acked, Vm.Log memory ack) = _findEmitted(address(frLab), I.AckReceived.selector);
+        assertTrue(acked, "the windDown was acked");
+        (uint8 ackStatus,,) = abi.decode(ack.data, (uint8, uint64, uint64));
+        assertEq(ackStatus, FR.ACK_STORED, "Stored");
+        ReallocationReactive.VaultState memory rs = _rrState(rrB, ARM_B);
+        assertEq(rs.inFlight, 0, "RR-B idle");
+        assertGe(vm.getBlockNumber(), uint256(rs.sentAt) + MIN_GAP, "RR-B past its min gap");
+        _assertNotEmitted(address(frLab), I.RRPoked.selector);
+        _assertNotEmitted(address(frLab), I.RRPokeSkipped.selector);
+        assertEq(_rebalanceStatuses(address(allocB), address(vaults[ARM_B])).length, 0, "vault B did not run");
 
         (,, ForesightStrategy.Trace memory tr,) = strategy.explainVault(allocB, address(vaults[ARM_B]));
         assertTrue(uint8(tr.outcome) >= uint8(ForesightStrategy.Outcome.NoNeed), "wind-down forecast honoured");

@@ -328,7 +328,7 @@ contract CommitTest is FRTestBase {
         }
 
         // D44: 21 more maturities (22 x 3 = 66 labels): the first block of 64 closes. CP1 stays above 1 (theta_CP1
-        // falls by 420 Q24 a label) and so does ENS, so every published and CP1 loss is 0 and no tick bets.
+        // falls by 419 Q24 a label) and so does ENS, so every published and CP1 loss is 0 and no tick bets.
         if (_learnDue(1 + H)) _hopC(1 + H);
         for (uint256 i; i < 21; ++i) {
             _tickSplit();
