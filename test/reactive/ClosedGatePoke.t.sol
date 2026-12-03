@@ -12,8 +12,8 @@ import { ForesightDefaults } from "../../src/reactive/ForesightDefaults.sol";
 import { FR, Pub } from "../../src/reactive/lib/FRStorage.sol";
 import { FRTestBase } from "./helpers/FRTestBase.sol";
 
-/// @notice "A closed gate never pokes", without exception (spec-v1.2 4.1, the paragraph on a downgrade to CLOSED; 11
-/// "Worst case"; phases E and F). A MODEL or BASELINE instance (one hop, H = 4, test-only tier parameters that open
+/// @notice "A closed gate never pokes" RR, without exception (spec-v1.2 4.1, the paragraph on a downgrade to CLOSED;
+/// 11 "Worst case"; phase E). A MODEL or BASELINE instance (one hop, H = 4, test-only tier parameters that open
 /// the gate as soon as the window is full) owns a real, unmodified ReallocationReactive that is idle and past its min
 /// gap whenever an ack arrives, so any poke attempt would show as RRPoked or RRPokeSkipped:
 /// - a downgrade to CLOSED publishes windDown, not material: its Stored or Clamped ack emits neither event (MODEL and
@@ -26,7 +26,10 @@ import { FRTestBase } from "./helpers/FRTestBase.sol";
 /// The keeper fallback (F_KEEPER; phase F): the store pokes the allocator synchronously on any written publish that
 /// carries FLAG_KEEPER, so FR sets FLAG_KEEPER (and the keeper gas limit) only on a material publish. A CLOSED status,
 /// a downgrade's windDown, a material publish resent after the gate closed and a gate-open heartbeat carry neither;
-/// a gate-open material publish, EARNED -> CALIBRATED's windDown and TRIGGER's material publish carry both.
+/// a gate-open material publish (its timeout resend included), EARNED -> CALIBRATED's windDown and TRIGGER's material
+/// publish carry both. That channel is judged at the send: a gate-open send whose callback executes on Base after the
+/// gate closed (late delivery, or a timed-out send that lands before its resend) still makes the store poke once. These
+/// tests pin FR's flags, not delivery order.
 /// The v1.1-style flows test (`test_noPokeWhileClosed_modelAndBaseline`, Baseline.t.sol) stays as it is.
 contract ClosedGatePokeTest is FRTestBase {
     uint8 internal constant H = 4;
@@ -486,10 +489,20 @@ contract ClosedGatePokeTest is FRTestBase {
         }
     }
 
-    /// F_KEEPER on: a material publish sent while CALIBRATED (FLAG_KEEPER, keeper gas) that times out across a lost
-    /// tick is resent with the gate closed: not material, so without FLAG_KEEPER and at the normal gas limit.
     function test_keeper_materialResentAfterClose_noKeeperFlag() public {
-        _model(type(int64).max, type(int64).max);
+        _keeperMaterialResentAfterClose(FR.MODE_MODEL);
+    }
+
+    function test_keeper_baseline_materialResentAfterClose_noKeeperFlag() public {
+        _keeperMaterialResentAfterClose(FR.MODE_BASELINE);
+    }
+
+    /// F_KEEPER on: a material publish sent while CALIBRATED (FLAG_KEEPER, keeper gas) that times out across a lost
+    /// tick is resent with the gate closed: not material, so without FLAG_KEEPER and at the normal gas limit. The
+    /// given-up send keeps its FLAG_KEEPER: if its callback still executes on Base before the resend's, the store pokes
+    /// once (judged at the send).
+    function _keeperMaterialResentAfterClose(uint8 mode) internal {
+        _instance(mode, type(int64).max, type(int64).max);
         fr.setFlags(FR.F_KEEPER);
         _openTo(FR.TIER_CALIBRATED);
         (Req memory r, uint64 g) = _materialSend();
@@ -507,8 +520,31 @@ contract ClosedGatePokeTest is FRTestBase {
         _assertKeeper(r, g, false, "the material publish resent after the gate closed");
     }
 
+    /// F_KEEPER on, gate open (MODEL, CALIBRATED): a material publish that times out while the gate stays open is
+    /// resent at once, material again, with FLAG_KEEPER at the keeper gas limit.
+    function test_keeper_materialResentWhileOpen_keepsKeeperFlag() public {
+        _model(type(int64).max, type(int64).max);
+        fr.setFlags(FR.F_KEEPER);
+        _openTo(FR.TIER_CALIBRATED);
+        (Req memory r, uint64 g) = _materialSend();
+        _assertKeeper(r, g, true, "the material publish while CALIBRATED");
+        uint64 e = r.epoch;
+        _rrSettle();
+
+        (Req[] memory rs, Vm.Log[] memory logs) = _tickRequests(); // 74 blocks > 20: timeout, resend
+        assertEq(_countOf(logs, address(fr), I.PublishTimedOut.selector), 1, "the material publish timed out");
+        assertEq(fr.tier().tier, FR.TIER_CALIBRATED, "the gate stayed open");
+        assertEq(rs.length, 1, "and was resent at once");
+        uint64[] memory gs = _gasLimits(logs);
+        assertEq(gs.length, 1, "one callback request");
+        assertEq(rs[0].epoch, e + 1, "under a new epoch");
+        assertEq(rs[0].trigger & (FR.P_RESEND | FR.P_DELTA), FR.P_RESEND | FR.P_DELTA, "a requeued material publish");
+        assertEq(rs[0].flags & T.FLAG_GATE_OPEN, T.FLAG_GATE_OPEN, "gate open");
+        _assertKeeper(rs[0], gs[0], true, "the material publish resent with the gate open");
+    }
+
     /// F_KEEPER on, gate open (MODEL, CALIBRATED): the opening tier change and a >= 2 pp delta are material and carry
-    /// FLAG_KEEPER at the keeper gas limit (the store pokes at the send's tier, so the gate is open at the poke); a
+    /// FLAG_KEEPER at the keeper gas limit (the store pokes on the flag, set with the gate open at the send); a
     /// heartbeat alone is not material and carries neither, as its ack does not poke RR.
     function test_keeper_gateOpenMaterial_flagAndKeeperGas_heartbeatWithout() public {
         _model(type(int64).max, type(int64).max);

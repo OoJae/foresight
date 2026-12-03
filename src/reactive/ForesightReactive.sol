@@ -50,8 +50,11 @@ import { Pack } from "./lib/Pack.sol";
 /// Stored or Clamped ack of a material publish, pokes the team's `ReallocationReactive` it owns, only while the gate is
 /// open (tier >= CALIBRATED; TRIGGER at any tier) and only when RR's own state machine is idle (no request in flight, no
 /// failures, no attempts, the min gap passed). With the keeper fallback on (F_KEEPER), only a material publish carries
-/// FLAG_KEEPER, on which the store pokes the allocator. A closed gate never pokes, through either channel (spec-v1.2
-/// 4.1, phases E and F). It holds no vault power.
+/// FLAG_KEEPER, on which the store pokes the allocator when the callback executes on Base. A MODEL or BASELINE
+/// publish sent with the gate closed pokes through neither channel (spec-v1.2 4.1, phases E and F). The RR channel
+/// re-checks the tier at the ack; the keeper channel is judged at the send, so a material publish sent with the gate
+/// open whose callback executes after the gate closed (late delivery, or a timed-out send that lands before its
+/// resend) still makes the store poke once. It holds no vault power.
 contract ForesightReactive is AbstractReactive, IForesightReactive {
     /// @dev Feature centre (int32 Q24) lanes 0..7 and 8..9, inverse scale (uint32 Q24) lanes 0..7 and 8..9.
     uint256 private immutable SC0;
@@ -287,8 +290,9 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
 
     /// @dev The publish in flight is given up (timeout or `resetPublish`): it is resent under a new epoch at the next
     /// tick. A material one is resent with P_DELTA, and `_publish` decides its materiality again with the tier at the
-    /// resend: if the gate closed meanwhile (MODEL, BASELINE), the resend is not material and its ack never pokes
-    /// (spec-v1.2 4.1, phase E). A windDown one is resent as a windDown (P_TIER | P_WIND).
+    /// resend: if the gate closed meanwhile (MODEL, BASELINE), the resend is not material, carries no FLAG_KEEPER and
+    /// its ack never pokes (spec-v1.2 4.1, phase E); the given-up send keeps its own flags if it still lands (see
+    /// `_publish`). A windDown one is resent as a windDown (P_TIER | P_WIND).
     function _requeue(Pub memory p) private pure {
         uint8 pend = p.pending;
         pend |= FR.P_RESEND;
@@ -306,13 +310,15 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
     /// Materiality (spec-v1.2 4.1, phase E): the publish is material (P_MATERIAL, its ack may poke RR) only if a delta,
     /// tier or windDown trigger sends it AND the gate is open at the send (tier >= CALIBRATED), or the instance is
     /// TRIGGER (no gate, any tier). So a downgrade to CLOSED publishes its windDown as not material, and so does a
-    /// material publish resent (`_requeue`) after the gate closed: a closed gate never pokes. A downgrade from EARNED to
-    /// CALIBRATED publishes its windDown with the gate open, material as before.
+    /// material publish resent (`_requeue`) after the gate closed: a closed gate never pokes RR. A downgrade from EARNED
+    /// to CALIBRATED publishes its windDown with the gate open, material as before.
     /// Keeper fallback (F_KEEPER; spec-v1.2 4.1, phase F): the store pokes the allocator synchronously, in the callback
-    /// that writes the publish, whenever FLAG_KEEPER is set, so the send's tier is the poke's tier. FLAG_KEEPER and the
-    /// keeper gas limit therefore go only on a material publish; a status, a heartbeat, a CLOSED windDown and a resend
-    /// after the gate closed carry neither and use the publish gas limit of `setStore`. The closed-gate rule holds on
-    /// both channels (the ack's RR poke and the store's keeper poke).
+    /// that writes the publish on Base, whenever FLAG_KEEPER is set. FLAG_KEEPER and the keeper gas limit therefore go
+    /// only on a material publish; a status, a heartbeat, a CLOSED windDown and a resend after the gate closed carry
+    /// neither and use the publish gas limit of `setStore`. So a publish sent with the gate closed pokes through
+    /// neither channel. The keeper channel is judged at the send, the RR channel again at the ack: a material publish
+    /// sent with the gate open whose callback executes after the gate closed (late delivery, or a timed-out send that
+    /// lands before its resend) still makes the store poke once.
     function _publish(Layout storage s, Core memory c, StoreCfg memory st, Pub memory p, uint256 t, uint8 trig, uint8 tr)
         private
     {
@@ -388,7 +394,7 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
     /// @dev ForecastAck: the epoch in flight clears it; an older one is late. A Stored or Clamped ack of a material
     /// publish pokes RR only if the gate is still open at the ack (tier >= CALIBRATED, or TRIGGER): a material publish
     /// sent while CALIBRATED whose gate closed before its ack does not poke (spec-v1.2 4.1, phase E: a closed gate never
-    /// pokes). No poke is attempted then, so neither RRPoked nor RRPokeSkipped is emitted.
+    /// pokes RR). No poke is attempted then, so neither RRPoked nor RRPokeSkipped is emitted.
     function _onAck(LogRecord calldata log) private {
         Layout storage s = FRStorage.load();
         Pub memory p = Pack.loadPub(s.pub);

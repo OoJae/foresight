@@ -64,7 +64,9 @@ library FR {
     /// this flag such records get a running per-block index instead of being dropped as duplicates.
     uint8 internal constant F_SYNTH_INDEX = 1 << 1;
     /// @dev Keeper fallback (spec 5.4): a material publish carries FLAG_KEEPER at the keeper gas limit, so the store
-    /// pokes the allocator; any other publish carries neither (spec-v1.2 4.1, phase F: a closed gate never pokes).
+    /// pokes the allocator when the callback executes on Base; any other publish carries neither (spec-v1.2 4.1, phase
+    /// F: a publish sent with the gate closed never makes the store poke). Judged at the send: a gate-open send whose
+    /// callback executes after the gate closed (late, or a timed-out send landing before its resend) still pokes once.
     uint8 internal constant F_KEEPER = 1 << 2;
     uint8 internal constant F_PAUSED = 1 << 3;
     /// @dev The head and LIN bias lanes are frozen (after warm-up).
@@ -185,7 +187,7 @@ library FR {
     uint8 internal constant P_RESEND = 1 << 5;
     /// @dev Set while the publish in flight is material: a delta, tier or windDown trigger sent with the gate open (tier
     /// >= CALIBRATED), or in TRIGGER at any tier. Its Stored or Clamped ack pokes RR if the gate is still open then
-    /// (TRIGGER: always). A closed gate never pokes (spec-v1.2 4.1, phase E).
+    /// (TRIGGER: always). A closed gate never pokes RR (spec-v1.2 4.1, phase E).
     uint8 internal constant P_MATERIAL = 1 << 6;
     /// @dev Set while the publish in flight carried FLAG_WIND_DOWN. A timeout restores P_TIER | P_WIND from it, so the
     /// resend is a windDown again (spec 4.3, "no snap-back"), with the last q90s for the rest of their TTL.
