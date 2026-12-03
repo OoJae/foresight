@@ -97,7 +97,8 @@ team's ReallocationReactive, deployed for this test). The scheduler's callback r
 Sepolia, and its acknowledgement comes back to Lasna. Each row is one loop: a ping on Base Sepolia, the poke and the
 scheduler's request in one Lasna transaction, the allocator's answer on Base Sepolia, and the scheduler's
 acknowledgement on Lasna. A loop passes when the allocator answers Executed, NoOp or Cooldown and the acknowledgement
-matches. This is a check of transport only; it says nothing about protection.
+matches. This is a check of transport only; it says nothing about protection. The test ran on 2026-12-03 and is over:
+the spike's scheduler is paused and owned by our deployer key again, so no new loops appear.
 
 <!-- @section s02-live -->
 Read now from Lasna and Base Sepolia, the same events `npx tsx ops/loops.ts` reads.
@@ -105,11 +106,21 @@ Read now from Lasna and Base Sepolia, the same events `npx tsx ops/loops.ts` rea
 <!-- @section s02-tally -->
 {{passed}} of {{poked}} poked loops closed with a passing status (Executed, NoOp or Cooldown, with the
 acknowledgement seen); {{skipped}} skipped by SpikePoker's own gate; {{open}} still open; {{failed}} failed. The pass
-mark is ten of ten poked loops (S0.2).
+mark is {{mark}} of {{mark}} poked loops (S0.2).
+
+<!-- @section s02-verdict-pass -->
+**Pass** (S0.2): {{passed}} poked loops closed with a passing status, {{mark}} were needed, and none failed or is
+still open. It checks transport only.
+
+<!-- @section s02-verdict-not-yet -->
+**Not yet** (S0.2): {{passed}} poked loops passing, {{mark}} needed; {{open}} still open.
+
+<!-- @section s02-verdict-failed -->
+**Failed** (S0.2): {{failed}} poked loops closed with a failing status.
 
 <!-- @section s02-snapshot -->
 The committed snapshot ({{file}}), written by `npx tsx ops/loops.ts --json` and read at Base Sepolia block
-{{baseHead}} and Lasna block {{lasnaHead}}.
+{{baseHead}} and Lasna block {{lasnaHead}}. Its verdict line: “{{verdictLine}}”
 
 <!-- @section s02-snapshot-missing -->
 **No committed snapshot yet.** The repository has no `reports/s02-loops.json`; it is written by
@@ -120,3 +131,24 @@ No S0.2 deployment record was found when this site was built (`reports/deploymen
 
 <!-- @section rpc-error -->
 **The read failed:** {{error}}. Public endpoints rate-limit and sometimes time out; try again in a minute.
+
+<!-- @section o2-title -->
+## On-chain test: O2, the split tick's continuation
+
+<!-- @section o2-body -->
+In v1.2 each tick runs in hops that the forecaster chains through its own `TickContinue` event, which carries a data
+word. O2 checked this on Lasna with a probe contract (On-chain test, O2): from a cron-triggered `react()` it emitted
+`TickContinue` to itself with a data word, and on each delivery it checked the word and burned about the gas of a hop
+C or a hop A reaction. Over 10 cron ticks, 20 of 20 deliveries arrived with the word intact and none bad, both of a
+tick's deliveries in one Lasna block, two blocks after the tick's Cron100 log, and every reaction burned at least its hop's gas (the least:
+183,113 against hop C's 180,000 and 293,357 against hop A's 290,000). This is a check of transport only; it says
+nothing about protection.
+
+<!-- @section o2-record -->
+The probe ran on 2026-12-03 and is stopped, its cron off: its
+[deployment](https://lasna.reactscan.net/tx/0xd939def5145f37124d76132a384405cdd76246018ca3c7f13ae5417768d312cf) and
+its [stop](https://lasna.reactscan.net/tx/0xd7c7f78511d1f34a9b3ee8ab265d9b28459a5f0fcbb91be4687960cab1a96ba0) on
+Lasna. Its address comes from {{file}}.
+
+<!-- @section o2-none -->
+No O2 probe record was found when this site was built (`reports/deployments/spike-o2.json`).

@@ -6,7 +6,7 @@ import { HeroChart } from "../components/HeroChart.tsx";
 import { fill, section } from "../lib/content.ts";
 import { statusRows } from "../lib/panels.ts";
 import type { SiteData } from "../lib/site-data.ts";
-import { s02TallyText } from "../lib/tally.ts";
+import { s02TallyText, s02VerdictText } from "../lib/tally.ts";
 
 /** The separator of ReadmeResults.rows (scripts/build-data.ts CELL_SEP). */
 export const CELL_SEP = " | ";
@@ -78,6 +78,7 @@ export function HeroSlot({ data, base }: { data: SiteData; base: string }) {
 
 export function StatusTable({ data, base }: { data: SiteData; base: string }) {
   const s02 = s02TallyText(data);
+  const s02Verdict = s02VerdictText(data);
   return (
     <div className="table-scroll" tabIndex={0}>
       <table>
@@ -102,7 +103,7 @@ export function StatusTable({ data, base }: { data: SiteData; base: string }) {
                 </td>
                 <td>
                   {html ? (
-                    <div className="prose wide" dangerouslySetInnerHTML={{ __html: fill(html, { s02Tally: s02 }, base) }} />
+                    <div className="prose wide" dangerouslySetInnerHTML={{ __html: fill(html, { s02Tally: s02, s02Verdict }, base) }} />
                   ) : null}
                 </td>
               </tr>

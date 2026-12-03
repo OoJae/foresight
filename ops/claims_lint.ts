@@ -84,8 +84,9 @@
 //   3. Numbers (J13). Once research/v12/prereg_numbers.json exists, every number in the README top section (up to the
 //      line `<!-- claims-lint:top-end -->`), docs/video.md, the text of app/** pages (HTML, SVG and the Markdown
 //      under app/src/content/) and the Markdown, HTML and SVG under video/ must be listed in that file or carry a
-//      study label (S0.1, S0.1b-e, S0.2, S0.3, v1,
-//      v1.1, v2, or a [C …], [FL], [S01] source tag). A table row is labelled by its own cells or its table's header
+//      study label (S0.1, S0.1b-e, S0.2, S0.3, O2, v1,
+//      v1.1, v2, or a [C …], [FL], [S01] source tag). O2 is the on-chain TickContinue test on Lasna (shown as
+//      "On-chain test, O2"; its record is reports/deployments/spike-o2.json and its broadcast). A table row is labelled by its own cells or its table's header
 //      row, never by a heading; other blocks by themselves or a heading above them. A label must be visible text: URLs,
 //      link targets, inline code, hex strings and product names such as "morpho-vault-v2" or "Vault V2" are not
 //      labels. The line is NFKC-normalised first (full-width digits are digits). A number glued to its unit is still
@@ -802,10 +803,11 @@ const AFFIRMED_AFTER =
 /**
  * A study label: the study or configuration a number comes from. Red-team tags ([RT2 …]) are deliberately absent:
  * their numbers count only once P6 has reproduced them into prereg_numbers.json (spec v1.2, source tags). A "v1"/"v2"
- * inside a name ("morpho-vault-v2", "vault v2") is not a label.
+ * inside a name ("morpho-vault-v2", "vault v2") is not a label. "O2" is the on-chain TickContinue test (build plan O2,
+ * shown as "On-chain test, O2"); only a capital O and 2 standing alone count, never "o2", "O20", "CO2" or "spike-O2".
  */
 export const STUDY_LABEL =
-  /(?<![\w/.…-])S0\.(?:1[a-e]?|2|3)(?![\w-]|\.\d)|(?<![\w/.…-]|[Vv]ault[\s-])v(?:1(?:\.1)?|2)(?![\w-]|\.\d)|\[(?:C|FL|S01)\b[^\]]*\]/;
+  /(?<![\w/.…-])S0\.(?:1[a-e]?|2|3)(?![\w-]|\.\d)|(?<![\w/.…-])O2(?![\w-]|\.\d)|(?<![\w/.…-]|[Vv]ault[\s-])v(?:1(?:\.1)?|2)(?![\w-]|\.\d)|\[(?:C|FL|S01)\b[^\]]*\]/;
 /** An older-configuration label (spec section 11 item 14): S0.1, S0.1b, v1, v1.1, v2 or the [S01] tag. */
 export const OLD_LABEL =
   /(?<![\w/.…-])S0\.1b?(?![\w-]|\.\d)|(?<![\w/.…-]|[Vv]ault[\s-])v(?:1(?:\.1)?|2)(?![\w-]|\.\d)|\[S01\b[^\]]*\]/;

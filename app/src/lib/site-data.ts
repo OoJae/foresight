@@ -90,7 +90,17 @@ export interface S02Snapshot {
   rrDeployBlock: string;
   baseHead: string;
   lasnaHead: string;
+  /** ops/loops.ts PASS_MARK as written into the file (null in an older snapshot without it). */
+  passMark: number | null;
+  /** ops/loops.ts `s02Verdict` as written into the file, e.g. "S0.2: pass (10 passing, 10 needed)." (null if absent). */
+  verdict: string | null;
   loops: SnapLoop[];
+}
+
+/** reports/deployments/spike-o2.json: O2's TickContinue probe on Lasna (run and stopped; a static record). */
+export interface SpikeO2 {
+  file: string;
+  probe: `0x${string}`;
 }
 
 export interface DeclareEntry {
@@ -194,6 +204,8 @@ export interface SiteData {
   mini: { base: MiniBase | null; lasna: MiniLasna | null; window: MiniWindow | null; maxTtl: number | null };
   spike: SpikeS02 | null;
   s02Snapshot: S02Snapshot | null;
+  /** O2's probe, from reports/deployments/spike-o2.json (null without the file). */
+  o2: SpikeO2 | null;
   declare: DeclareEntry[];
   prereg: PreregStatus;
   warmstart: Warmstart | null;

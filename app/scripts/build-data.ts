@@ -1,7 +1,8 @@
 // Builds src/generated/site-data.json from the repository's committed files (read-only), before `vite build`.
 //
 // Reads, relative to the repo root (one folder above app/):
-//   reports/deployments/{mainnet-reactive,mainnet-base,mini-base,mini-lasna,spike-s02}.json   addresses (each optional)
+//   reports/deployments/{mainnet-reactive,mainnet-base,mini-base,mini-lasna,spike-s02,spike-o2}.json   addresses (each
+//                                     optional)
 //   reports/s02-loops.json            the committed S0.2 loop snapshot (ops/loops.ts --json), optional
 //   research/v12/declare_record.json  the DECLARE hashes
 //   docs/PREREG.v1.2.draft.md / reports/prereg/v1.2.sha256   the PREREG status (draft hash; frozen hash after F1)
@@ -39,6 +40,7 @@ import type {
   S02Snapshot,
   SiteData,
   SnapLoop,
+  SpikeO2,
   SpikeS02,
   Warmstart,
 } from "../src/lib/site-data.ts";
@@ -53,6 +55,7 @@ export const FILES = {
   miniBase: "reports/deployments/mini-base.json",
   miniLasna: "reports/deployments/mini-lasna.json",
   spike: "reports/deployments/spike-s02.json",
+  o2: "reports/deployments/spike-o2.json",
   s02: "reports/s02-loops.json",
   declare: "research/v12/declare_record.json",
   preregDraft: "docs/PREREG.v1.2.draft.md",
@@ -402,6 +405,12 @@ export function loadSpike(read: Reader, miniBase: MiniBase | null): SpikeS02 | n
   return { file: FILES.spike, ping, poker, rr, allocator: miniBase.allocB };
 }
 
+/** O2's probe (reports/deployments/spike-o2.json): run on Lasna and stopped, shown as a static on-chain check. */
+export function loadO2(read: Reader): SpikeO2 | null {
+  const probe = addr(obj(readJson(read, FILES.o2))?.probe);
+  return probe ? { file: FILES.o2, probe } : null;
+}
+
 const TX = /^0x[0-9a-fA-F]{64}$/;
 const DEC = /^\d+$/;
 
@@ -445,6 +454,8 @@ export function parseSnapshot(json: unknown, file: string = FILES.s02): S02Snaps
     rrDeployBlock: String(j.rrDeployBlock ?? ""),
     baseHead: String(j.baseHead ?? ""),
     lasnaHead: String(j.lasnaHead ?? ""),
+    passMark: typeof j.passMark === "number" && Number.isInteger(j.passMark) && j.passMark > 0 ? j.passMark : null,
+    verdict: typeof j.verdict === "string" ? j.verdict : null,
     loops,
   };
 }
@@ -648,6 +659,7 @@ export function buildSiteData(opts: BuildOptions = {}): SiteData {
     mini,
     spike: loadSpike(read, mini.base),
     s02Snapshot: snapRaw === null ? null : parseSnapshot(snapRaw),
+    o2: loadO2(read),
     declare: loadDeclare(read),
     prereg: loadPrereg(read),
     warmstart: loadWarmstart(read),
@@ -675,7 +687,8 @@ function main(argv: string[]): void {
   say("Mini Base", data.mini.base ? "deployed" : "not deployed");
   say("Mini Lasna", data.mini.lasna ? data.mini.lasna.frLab : "not deployed (no reports/deployments/mini-lasna.json)");
   say("S0.2", data.spike ? `spike ${data.spike.rr}` : "no spike file");
-  say("S0.2 snapshot", data.s02Snapshot ? `${data.s02Snapshot.loops.length} loops` : `none (${FILES.s02})`);
+  say("S0.2 snapshot", data.s02Snapshot ? `${data.s02Snapshot.loops.length} loops; ${data.s02Snapshot.verdict ?? "no verdict line"}` : `none (${FILES.s02})`);
+  say("O2", data.o2 ? `probe ${data.o2.probe} (stopped)` : `no probe file (${FILES.o2})`);
   say("DECLARE", `${data.declare.length} hashes`);
   say("PREREG", data.prereg.frozenSha256 ? `frozen ${data.prereg.frozenSha256}` : "draft (frozen hash pending F1)");
   say("demo.json", data.demo.present ? (data.demo.hero ? "hero series found" : data.demo.problems.join("; ")) : "absent (pending make demo)");

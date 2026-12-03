@@ -11,12 +11,21 @@ idle cash than the team's bot, which is not a win by our pre-declared rule (S0.1
 > [ping, Base Sepolia](https://sepolia.basescan.org/tx/0xec16008f9ad0655fdcb57b55fe7f6fd5281c8f65e9c0b328ef32500efb20f754) → [poke and the scheduler's request, Lasna](https://lasna.reactscan.net/tx/0xc6bf1ec28b500895470afd05b019f84ca1241b38b4f7bc2f2f373917633c6476) → [the allocator's callback, Base Sepolia](https://sepolia.basescan.org/tx/0xd6a1f9a6c2555097779a87b05c4848e166f8fb02b7b5bcb045de3e8d20443d7c) → [the scheduler's ack, Lasna](https://lasna.reactscan.net/tx/0x647f959a174a713696fb82afbeeaf7a664f1ad9106dfe5ed4d766d282d13d053).
 The team allocator answered `NoOp` or `Cooldown`, so no funds moved; 10 of 10 poked loops passed (pass mark: 10 of 10).
 
+> **Also on chain (On-chain test, O2):** v1.2's reactive contract splits each tick into hops, chained through its own
+> `TickContinue` event, which carries a data word. On Lasna a probe contract did this on 10 cron ticks: 20 of 20
+> deliveries arrived with the word intact, and each reaction burned at least the gas of the hop it stood in for
+> ([probe](https://lasna.reactscan.net/address/0x61C695eCdBa95A291d52dDDB2da8686FEe3B55d3),
+> [deploy](https://lasna.reactscan.net/tx/0xd939def5145f37124d76132a384405cdd76246018ca3c7f13ae5417768d312cf),
+> [stop](https://lasna.reactscan.net/tx/0xd7c7f78511d1f34a9b3ee8ab265d9b28459a5f0fcbb91be4687960cab1a96ba0)). Like
+> S0.2, it checks transport only.
+
 **Status at `9246f12` (2026-12-03).** The v1.2 contracts and their Foundry suites are in this repo and pass, the full
 loop on v1.2 and the closed-gate tests among them ([Build, test, check](#build-test-check) has the counts). The
-TypeScript twin reproduces the warm start's hashes; its publish path is not covered yet. On chain: our vault side and
-the team's allocator on Base Sepolia, and the test above. Not deployed yet: the v1.2 reactive contract, the on-chain
-replay and the mainnet instance. Every row below says where its result comes from. The v1.1 build and its results are
-kept under [Earlier configuration (v1)](#earlier-configuration-v1-2026-12-02).
+TypeScript twin reproduces the warm start's hashes; its publish path is not covered yet. On chain at `2f94bf3`: our
+vault side and the team's allocator on Base Sepolia, and the two tests above, both passed and since wound down (S0.2's
+test scheduler paused and back with our deployer key; O2's probe stopped). Not deployed yet: the v1.2 reactive
+contract, the on-chain replay and the mainnet instance. Every row below says where its result comes from. The v1.1
+build and its results are kept under [Earlier configuration (v1)](#earlier-configuration-v1-2026-12-02).
 
 ## Run it
 
@@ -60,16 +69,17 @@ an in-sample replay of the tuning set, not a result).
 **Live**: the mainnet instance (Reactive mainnet → Base), a shadow that steers no vault. **On-chain replay**: the
 KelpDAO crunch window replayed on Lasna → Base Sepolia through the team's allocator in its shipped config ("the
 Mini", a short testnet replay; no claims are drawn from it). **On-chain test**: a testnet check of one mechanism with
-no tape (here S0.2's transport); it says nothing about protection. **Foundry**: our bytecode run locally against the
-real Reactive system contract, Morpho and Vault V2. **Twin**: the offline research simulation (float, except the
-fixed-point row, a Python recomputation of the chain's arithmetic labelled by its study; on data every study had
-seen).
+no tape (here S0.2's transport and O2's split tick); it says nothing about protection. **Foundry**: our bytecode run
+locally against the real Reactive system contract, Morpho and Vault V2. **Twin**: the offline research simulation
+(float, except the fixed-point row, a Python recomputation of the chain's arithmetic labelled by its study; on data
+every study had seen).
 
 | Label | What | Status, 2026-12-03 | Check it |
 |---|---|---|---|
 | Live | The mainnet instance: a forward record nobody can tune on | Not deployed yet | — |
 | On-chain replay | The Mini: KelpDAO, 2026-04-18 17:35–20:16 UTC, vault A (the team's bot) against vault B (Foresight) | Base Sepolia side deployed; run pending | [`reports/deployments/mini-base.json`](reports/deployments/mini-base.json), [Addresses](#addresses) |
-| On-chain test | S0.2: a reactive contract, inside its own `react()`, pokes the team's unmodified scheduler (RR); the RR's callback reaches the team's allocator on Base Sepolia | Of 11 pings, 10 of 10 poked loops closed with a passing status and 1 ping was skipped by our test poker's own min-gap gate (SpikePoker; pass mark: 10 of 10); the allocator answered "nothing to do" or "cooling down" (`NoOp`, `Cooldown`), so no funds moved (S0.2) | [`reports/s02-loops.json`](reports/s02-loops.json), `npx tsx ops/loops.ts`; loop 1 below |
+| On-chain test | S0.2: a reactive contract, inside its own `react()`, pokes the team's unmodified scheduler (RR); the RR's callback reaches the team's allocator on Base Sepolia | Of 11 pings, 10 of 10 poked loops closed with a passing status and 1 ping was skipped by our test poker's own min-gap gate (SpikePoker; pass mark: 10 of 10); the allocator answered "nothing to do" or "cooling down" (`NoOp`, `Cooldown`), so no funds moved (S0.2). Then wound down: the test scheduler paused and handed back to our deployer key | [`reports/s02-loops.json`](reports/s02-loops.json), `npx tsx ops/loops.ts`; loop 1 below |
+| On-chain test | O2: v1.2's split tick on Lasna. A probe contract, on each cron tick, emits `TickContinue` with a data word to itself from inside `react()`; on each delivery it checks the word and burns about the gas of a hop C or a hop A reaction | Passed, then stopped: over 10 cron ticks, 20 of 20 deliveries arrived with the data word intact (0 bad), both of a tick's deliveries in one Lasna block, two blocks after the tick's Cron100 log; every reaction burned at least its hop's gas (the least burned: 183,113 against hop C's 180,000 and 293,357 against hop A's 290,000; On-chain test, O2) | [`reports/deployments/spike-o2.json`](reports/deployments/spike-o2.json); probe [`0x61C695eC…E3B55d3`](https://lasna.reactscan.net/address/0x61C695eCdBa95A291d52dDDB2da8686FEe3B55d3), [deploy](https://lasna.reactscan.net/tx/0xd939def5145f37124d76132a384405cdd76246018ca3c7f13ae5417768d312cf), [stop](https://lasna.reactscan.net/tx/0xd7c7f78511d1f34a9b3ee8ab265d9b28459a5f0fcbb91be4687960cab1a96ba0) |
 | Foundry | The full loop: forecast → store → ack → poke of the team's scheduler → team allocator → `RebalanceProcessed` | Passes on v1.2 at `9246f12`: the full loop (`test/e2e/FullLoop.t.sol`) and the closed-gate tests (`test/reactive/ClosedGatePoke.t.sol`: no poke at the send, at the ack or on a resend once the gate is closed), in the default suite; counts under [Build, test, check](#build-test-check) | `make demo-loop`, `forge test --match-path 'test/e2e/*'` |
 | Foundry | Per run, the vault is at least as liquid as the team's bot would have left it from the same state | A fuzz property through the team's real `_shape` and `execute`, within the test's rounding allowance (`ROUNDING = 12` wei); it runs at the repo's default fuzz depth in `make test`, and no deeper run is recorded | [`docs/vault.md`](docs/vault.md) §2.3, `test/vault/ForesightDominance.t.sol` |
 | Foundry | The team's contracts run unmodified | Bytecode equals the pinned submodule's own build (immutables masked); on-chain diff pending | `test/integration/TeamBytecode.t.sol` |
@@ -107,10 +117,10 @@ The details behind "In one minute". The first two are facts about the code; ever
     against the team bot's 331 stuck-minutes at 1× (paired difference −284, 95% CI −560 to −53) and 625 against 1,000
     at 5× withdrawals (−375, CI −724 to −64; less than the bot in 9 of the 10 episodes that differed, exact sign test
     p = 0.021; S0.1c). In the lab it is arm C2, our own `ForesightStrategy` in its static mode, with no forecast and no
-    AI; at 1.0 and 0.8 pp more idle (1× and 5×) it is not a win by our pre-declared rule, which allows 0.5 pp of extra
-    idle. Stuck time sits in only 2–22 of 398 tapes (at 1×: 2 for the floor, 7 for the bot), so these intervals are
-    wide, and at 1× an exact sign test over the episodes that differed is not significant (6 of 7, p = 0.125;
-    S0.1e §10).
+    AI; at S0.1c's 1.0 and 0.8 pp more idle (1× and 5×) it is not a win by our pre-declared rule, which allows 0.5 pp
+    of extra idle. Stuck time sits in only 2–22 of 398 tapes (at 1×: 2 for the floor, 7 for the bot), so these
+    intervals are wide, and at 1× an exact sign test over the episodes that differed is not significant (6 of 7,
+    p = 0.125; S0.1e §10).
   - Sizing that floor by our forecast, by the tuned rule's forecast or by current utilization showed no benefit over a
     static floor of the same idle (S0.1d).
 - **The AI** (the v1.2 design; its numbers are Twin, S0.1c). Five learners train or adapt inside `react()`: three
@@ -285,7 +295,11 @@ forecast is the bot's plan, exactly. Spec: [`docs/spec-v1.2.md`](docs/spec-v1.2.
 **S0.2 nested poke** ([`reports/deployments/spike-s02.json`](reports/deployments/spike-s02.json)): SpikePing on Base
 Sepolia `0x52397CAf51910F18e7D5F2502c6B758961b039e5`; on Lasna, SpikePoker `0x4E50d2A1a5EB127033d2dd69dDA8B91ed0354678`
 and the team's ReallocationReactive `0xD99A08E72be2437d73f11AAcc8965Da2c78064e0`; it targets the vault-B allocator
-above.
+above. Wound down after the test (`2f94bf3`): that ReallocationReactive is paused and owned by our deployer key again.
+
+**O2 TickContinue probe** ([`reports/deployments/spike-o2.json`](reports/deployments/spike-o2.json)): on Lasna,
+`0x61C695eCdBa95A291d52dDDB2da8686FEe3B55d3`, stopped after its ten ticks (cron off; the rest of its funding returned
+less a 0.05 lREACT margin).
 
 Mainnet and the v1.2 reactive contracts: not deployed yet. Public constants the deployment uses (callback proxies,
 canonical Morpho and Vault V2 factories, the tape markets) are in [`docs/operations.md`](docs/operations.md) §1.

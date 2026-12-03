@@ -49,8 +49,8 @@ ensemble minus the tuned rule, in basis points.
 Every result on this site carries one of five labels. **Live (mainnet shadow)**: the mainnet instance (Reactive
 mainnet to Base), a shadow that steers no vault. **On-chain replay**: the KelpDAO crunch window replayed on Lasna and
 Base Sepolia through the team's allocator in its shipped config (the Mini, a short testnet replay; no claims are drawn
-from it). **On-chain test**: a testnet check of one mechanism with no tape (here S0.2's transport); it says nothing
-about protection. **Foundry**: our bytecode run locally against the real Reactive system contract, Morpho and Vault
+from it). **On-chain test**: a testnet check of one mechanism with no tape (here S0.2's transport and O2's split
+tick); it says nothing about protection. **Foundry**: our bytecode run locally against the real Reactive system contract, Morpho and Vault
 V2. **Twin**: the offline research simulation (float, except the fixed-point row, a Python recomputation of the chain's
 arithmetic labelled by its study; on data every study had seen).
 
@@ -73,8 +73,13 @@ Deployed. [The live page](site:live/) reads the forecaster from Lasna in your br
 
 <!-- @section status-s02 -->
 S0.2: a reactive contract, inside its own `react()`, pokes the team's unmodified scheduler, and the scheduler's
-callback reaches the team's allocator on Base Sepolia. {{s02Tally}} [The live page](site:live/) reads every loop from
-both chains.
+callback reaches the team's allocator on Base Sepolia. {{s02Tally}} {{s02Verdict}} [The live page](site:live/) reads
+every loop from both chains.
+
+O2: v1.2's split tick on Lasna, where the forecaster chains a tick's hops through its own `TickContinue` event with a
+data word. A probe contract received 20 of 20 such deliveries over 10 cron ticks with the word intact, each reaction
+burning at least its hop's gas (On-chain test, O2). Both tests are over: S0.2's scheduler is paused, O2's probe is
+stopped.
 
 <!-- @section status-s02-pending -->
 S0.2: no deployment record found.

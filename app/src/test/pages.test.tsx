@@ -1,17 +1,22 @@
 // The pages rendered to static HTML (no browser, no RPC: effects do not run on the server). Covers the "not deployed"
 // states, the hero slot's three states, the labels and the pre-registration page.
 
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { buildSiteData, FILES, fsReader, REPO_DIR } from "../../scripts/build-data.ts";
 import { castCommands, FrPanel, FrReadView, TierSentence, ttlMinutes } from "../components/FrPanel.tsx";
 import { HeroSvg } from "../components/HeroChart.tsx";
+import { Snapshot, Tally } from "../components/S02.tsx";
 import { frMainPanel, miniFrPanel, s02Panel, statusRows } from "../lib/panels.ts";
+import { PASS_MARK, s02Verdict } from "../lib/tally.ts";
 import type { FrRead } from "../lib/fr.ts";
 import type { SiteData } from "../lib/site-data.ts";
 import { HeroSlot, HomePage, StatusTable } from "../pages/Home.tsx";
-import { LivePage } from "../pages/Live.tsx";
+import { LivePage, O2Panel } from "../pages/Live.tsx";
 import { PreregPage } from "../pages/Prereg.tsx";
 import { syntheticHero } from "./synthetic.ts";
 
@@ -324,5 +329,74 @@ describe("whole pages", () => {
     expect(out).not.toContain("@@BASE@@");
     const live = html(<LivePage data={real} />);
     expect(live).toContain('href="../prereg/"');
+  });
+});
+
+describe("on-chain tests (S0.2 and O2)", () => {
+  /** Every transaction of O2's broadcast records, read-only: [function or "CREATE", hash]. */
+  function o2Broadcast(): [string, string][] {
+    const dir = join(REPO_DIR, "broadcast/00_SpikeTickContinue.s.sol/5318007");
+    const out: [string, string][] = [];
+    for (const f of readdirSync(dir).filter((n) => /^run-\d+\.json$/.test(n))) {
+      const run = JSON.parse(readFileSync(join(dir, f), "utf8")) as { transactions: { hash: string; transactionType: string; function: string | null }[] };
+      for (const t of run.transactions) out.push([t.transactionType === "CREATE" ? "CREATE" : String(t.function), t.hash]);
+    }
+    return out;
+  }
+
+  it("the S0.2 snapshot renders its verdict, pass, as ops/loops.ts wrote it into reports/s02-loops.json", () => {
+    const snap = real.s02Snapshot!;
+    expect(snap.verdict).toMatch(/^S0\.2: pass \(/);
+    expect(snap.passMark).toBe(PASS_MARK);
+    expect(s02Verdict(snap.loops, snap.passMark!)).toBe("pass");
+    const out = html(<Snapshot data={real} snapshot={snap} />);
+    expect(out).toContain('data-verdict="pass"');
+    const t = text(out);
+    expect(t).toContain("S0.2 verdict: pass");
+    expect(t).toContain(`Pass (S0.2): ${snap.passMark} poked loops closed with a passing status`);
+    expect(t).toContain(snap.verdict!);
+    expect(t).toContain(`The pass mark is ${snap.passMark} of ${snap.passMark} poked loops (S0.2)`);
+    expect(text(html(<LivePage data={real} />))).toContain("is over: the spike's scheduler is paused");
+  });
+
+  it("the verdict follows ops/loops.ts: failed on any failure, not yet while short or open", () => {
+    const ok = { poke: 1, processed: 1, ack: 1, pass: true };
+    const bad = { poke: 1, processed: 1, ack: 1, pass: false };
+    const open = { poke: 1, pass: false };
+    expect(s02Verdict(Array(10).fill(ok))).toBe("pass");
+    expect(s02Verdict([...Array(10).fill(ok), bad])).toBe("failed");
+    expect(s02Verdict([...Array(10).fill(ok), open])).toBe("not-yet");
+    expect(s02Verdict(Array(9).fill(ok))).toBe("not-yet");
+    const t = text(html(<Tally data={real} loops={Array(9).fill(ok)} mark={10} />));
+    expect(t).toContain("S0.2 verdict: not yet");
+  });
+
+  it("the home page's on-chain test row gives S0.2's verdict and O2, with their labels", () => {
+    const t = text(html(<StatusTable data={real} base="./" />));
+    expect(t).toContain("Pass (S0.2):");
+    expect(t).toContain("20 of 20 such deliveries over 10 cron ticks");
+    expect(t).toContain("(On-chain test, O2)");
+    expect(t).not.toContain("{{");
+  });
+
+  it("the live page shows O2 as a static, stopped record: its probe and its deploy and stop transactions", () => {
+    const o2 = real.o2!;
+    const out = html(<O2Panel data={real} base="../" />);
+    expect(out).toContain('data-o2="stopped"');
+    expect(out).toContain(`https://lasna.reactscan.net/address/${o2.probe}`);
+    const txs = o2Broadcast();
+    const create = txs.filter(([k]) => k === "CREATE");
+    const stop = txs.filter(([k]) => k.startsWith("stop("));
+    expect(create).toHaveLength(1);
+    expect(stop).toHaveLength(1);
+    for (const [, hash] of [...create, ...stop]) expect(out).toContain(`https://lasna.reactscan.net/tx/${hash}`);
+    const t = text(out);
+    expect(t).toContain("On-chain test");
+    expect(t).toContain("20 of 20 deliveries arrived with the word intact");
+    expect(t).toContain("(On-chain test, O2)");
+    expect(t).toContain("This is a check of transport only; it says nothing about protection.");
+    expect(t).toContain(o2.file);
+    expect(html(<LivePage data={real} />)).toContain('id="o2"');
+    expect(text(html(<O2Panel data={{ ...real, o2: null }} base="../" />))).toContain("No O2 probe record was found");
   });
 });

@@ -5,8 +5,10 @@ A static site with three pages (spec v1.2 D36):
 - **Overview** (`index.html`): what Foresight is, the hero chart slot, where each result comes from (with its label),
   and the README's result table. The hero chart draws `reports/demo/demo.json` once `make demo` has written it, after
   the pre-registration freeze; until then it shows a pending panel and draws nothing.
-- **Live** (`live/`): FR-MAIN (Live, mainnet shadow), the Mini (On-chain replay) and S0.2 (On-chain test), read in the
-  browser from public RPC endpoints. A contract that is not deployed says so and lists what will appear.
+- **Live** (`live/`): FR-MAIN (Live, mainnet shadow), the Mini (On-chain replay) and S0.2 (On-chain test, with its
+  verdict from `reports/s02-loops.json`), read in the browser from public RPC endpoints. A contract that is not
+  deployed says so and lists what will appear. O2 (On-chain test), run and stopped, is a static record: its probe
+  (`reports/deployments/spike-o2.json`) and its two transactions, with no read.
 - **Pre-registration** (`prereg/`): the PREREG status, the DECLARE hashes and the warm-start hashes.
 
 All prose is in `src/content/*.md`, so the claims lint (`ops/claims_lint.ts`) reads every sentence a visitor reads.

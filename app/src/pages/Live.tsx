@@ -1,5 +1,6 @@
 // The live page (spec D36): FR-MAIN (Live, mainnet shadow), the Mini (On-chain replay) and S0.2 (On-chain test), each
-// read in the browser; a contract that is not deployed says so and lists what will appear.
+// read in the browser; a contract that is not deployed says so and lists what will appear. O2 (On-chain test), run and
+// stopped, is a static record: its probe's address and its two transactions, no read.
 
 import { AddressLink, BASE, LabelChip, Layout, Prose, Section } from "../components/common.tsx";
 import { FrPanel } from "../components/FrPanel.tsx";
@@ -45,6 +46,27 @@ export function MiniBaseTable({ data }: { data: SiteData }) {
   );
 }
 
+/** O2's static record: run on Lasna on 2026-12-03 and stopped, so nothing is read live. */
+export function O2Panel({ data, base }: { data: SiteData; base: string }) {
+  const o2 = data.o2;
+  if (!o2) return <Prose data={data} page="live" name="o2-none" base={base} />;
+  const lasna = data.chains.lasna;
+  return (
+    <div className="panel" data-o2="stopped">
+      <div className="panel-head">
+        <LabelChip label="On-chain test" />
+        <span className="pill ok">passed</span>
+        <span className="pill neutral">stopped</span>
+        <span className="small muted">
+          The probe <AddressLink chain={lasna} address={o2.probe} />
+        </span>
+      </div>
+      <Prose data={data} page="live" name="o2-body" base={base} />
+      <Prose data={data} page="live" name="o2-record" base={base} vars={{ file: o2.file }} />
+    </div>
+  );
+}
+
 export function LivePage({ data }: { data: SiteData }) {
   const base = BASE.live;
   return (
@@ -79,6 +101,11 @@ export function LivePage({ data }: { data: SiteData }) {
       <Section id="s02">
         <Prose data={data} page="live" name="s02-title" base={base} />
         <S02Section data={data} base={base} />
+      </Section>
+
+      <Section id="o2">
+        <Prose data={data} page="live" name="o2-title" base={base} />
+        <O2Panel data={data} base={base} />
       </Section>
     </Layout>
   );

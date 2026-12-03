@@ -402,6 +402,21 @@ describe("claims lint: study labels", () => {
     expect(rulesOf("Heartbeat 4.8 h (S0.1c).", on)).toEqual([]);
   });
 
+  it("takes O2, the on-chain TickContinue test, as a label only as a standalone capital O2", () => {
+    expect(rulesOf("20 of 20 deliveries over 10 ticks (On-chain test, O2).", on)).toEqual([]);
+    expect(rulesOf("| On-chain test | O2: 20 of 20 deliveries |", on)).toEqual([]);
+    for (const s of [
+      "20 of 20 deliveries, see `O2`.",
+      "20 of 20 deliveries (reports/deployments/spike-O2.json).",
+      "20 of 20 deliveries, o2 run.",
+      "20 of 20 deliveries, O20 run.",
+      "20 of 20 deliveries, CO2 run.",
+      "20 of 20 deliveries at 0xO2.",
+    ]) {
+      expect(rulesOf(s, on), s).toContain("number");
+    }
+  });
+
   it("labels a table row only by its own cells or its table's header row, not by a heading", () => {
     expect(rulesOf("## Results (S0.1c)\n\n| Q | A |\n|---|---|\n| x | 12.3 |", on)).toEqual(["number"]);
     expect(rulesOf("## Results\n\n| Q | A (S0.1c) |\n|---|---|\n| x | 12.3 |", on)).toEqual([]);
@@ -2024,7 +2039,7 @@ describe("phase G docs (the phase F docs verifier)", () => {
     const at = readme.indexOf("In the lab it is arm C2, our own `ForesightStrategy` in its static mode, with no forecast and no AI;");
     expect(at).toBeGreaterThan(0);
     const pair = readme.slice(at, readme.indexOf(". ", readme.indexOf(". ", at) + 2) + 1);
-    expect(pair).toContain("at 1.0 and 0.8 pp more idle (1× and 5×) it is not a win by our pre-declared rule");
+    expect(pair).toContain("at S0.1c's 1.0 and 0.8 pp more idle (1× and 5×) it is not a win by our pre-declared rule");
     const nums = JSON.parse(read(NUMBERS_FILE)) as { numbers: { id: string; text: string }[] };
     const idle = (id: string) => nums.numbers.find((n) => n.id === id)?.text;
     expect(idle("vault.c2_minus_a.x1.idle_pp")).toBe("1.0");

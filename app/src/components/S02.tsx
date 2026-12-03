@@ -7,7 +7,7 @@ import type { Loop } from "../lib/decode.ts";
 import { int } from "../lib/format.ts";
 import { rpcError } from "../lib/rpc.ts";
 import { readS02, type S02Read } from "../lib/s02.ts";
-import { tallyVars, type TallyInput } from "../lib/tally.ts";
+import { PASS_MARK, s02Verdict, tallyVars, type S02Verdict, type TallyInput } from "../lib/tally.ts";
 import type { ChainInfo, S02Snapshot, SiteData, SnapLoop, SpikeS02 } from "../lib/site-data.ts";
 import { AddressLink, LabelChip, Prose, TxLink } from "./common.tsx";
 
@@ -160,7 +160,7 @@ function S02Live({ data, spike, base }: { data: SiteData; spike: SpikeS02; base:
         {load.status === "error" ? <Prose data={data} page="live" name="rpc-error" vars={{ error: load.error }} className="notice error" /> : null}
         {load.status === "ok" ? (
           <>
-            <Tally data={data} loops={load.read.loops} />
+            <Tally data={data} loops={load.read.loops} mark={data.s02Snapshot?.passMark ?? PASS_MARK} />
             <LoopTable
               rows={load.read.loops.map(rowFromLoop)}
               base={chains.base}
@@ -175,8 +175,26 @@ function S02Live({ data, spike, base }: { data: SiteData; spike: SpikeS02; base:
   );
 }
 
-function Tally({ data, loops }: { data: SiteData; loops: TallyInput[] }) {
-  return <Prose data={data} page="live" name="s02-tally" vars={tallyVars(loops)} />;
+const VERDICT_PILL: Record<S02Verdict, [string, string]> = {
+  pass: ["ok", "pass"],
+  "not-yet": ["pending", "not yet"],
+  failed: ["bad", "failed"],
+};
+
+/** The tally sentence and S0.2's verdict (ops/loops.ts `s02Verdict`) for a set of loops. */
+export function Tally({ data, loops, mark }: { data: SiteData; loops: TallyInput[]; mark: number }) {
+  const verdict = s02Verdict(loops, mark);
+  const vars = tallyVars(loops, mark);
+  const [cls, text] = VERDICT_PILL[verdict];
+  return (
+    <div className="s02-tally" data-verdict={verdict}>
+      <Prose data={data} page="live" name="s02-tally" vars={vars} />
+      <p>
+        <span className={`pill ${cls}`}>S0.2 verdict: {text}</span>
+      </p>
+      <Prose data={data} page="live" name={`s02-verdict-${verdict}`} vars={vars} />
+    </div>
+  );
 }
 
 export function Snapshot({ data, snapshot }: { data: SiteData; snapshot: S02Snapshot | null }) {
@@ -192,9 +210,14 @@ export function Snapshot({ data, snapshot }: { data: SiteData; snapshot: S02Snap
         data={data}
         page="live"
         name="s02-snapshot"
-        vars={{ file: snapshot.file, baseHead: int(snapshot.baseHead), lasnaHead: int(snapshot.lasnaHead) }}
+        vars={{
+          file: snapshot.file,
+          baseHead: int(snapshot.baseHead),
+          lasnaHead: int(snapshot.lasnaHead),
+          verdictLine: snapshot.verdict ?? "none written",
+        }}
       />
-      <Tally data={data} loops={snapshot.loops} />
+      <Tally data={data} loops={snapshot.loops} mark={snapshot.passMark ?? PASS_MARK} />
       <LoopTable rows={snapshot.loops.map(rowFromSnap)} base={chains.base} lasna={chains.lasna} caption={`From ${snapshot.file}.`} />
     </div>
   );

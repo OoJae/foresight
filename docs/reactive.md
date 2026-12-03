@@ -189,7 +189,12 @@ post-event u and the close. A commitment made at Tc matures at Tc + H, with y = 
 accepted only if the ring slot still holds Tc (otherwise STALE) and the window has no missing tick (otherwise GAP).
 
 **Split tick** (flag `F_SPLIT`, the production setting at M = 3). FR self-subscribes to `TickContinue(uint64 indexed
-tick, uint8 indexed hop)`.
+tick, uint8 indexed hop)`. On Lasna this works with a data word (On-chain test, O2, 2026-12-03): a probe that emits
+`TickContinue` to itself from a cron-triggered `react()` received 20 of 20 deliveries over 10 ticks with the word
+intact, each reaction burning at least hop C's or hop A's gas, both in one Lasna block two blocks after the tick's
+Cron100 log. The probe emitted both continuations from its cron reaction; a continuation emitted from a continuation's
+own reaction (hop B to hop C) first runs on chain in the Mini (O4)
+([`docs/operations.md`](operations.md) section 0).
 - **Hop A** (the clock log): steps 1 to 3, the commit, and the publish decision (`F_PUB_DUE`). It then emits
   `TickContinue(T, 1)`.
 - **Hop B:** steps 4 and 5 and the tier evaluation. It emits `TickContinue(T, 2)` when a publish is due, `(T, 3)` after a
@@ -270,14 +275,15 @@ The flags are the kind in bits 3–4, GATE_OPEN (tier ≥ CALIBRATED), PREPOSITI
 one publish is in flight; triggers that find one wait in `pending`.
 
 **Keeper fallback** (`F_KEEPER`, spec v1.2 §4.1, phase F). With the keeper flag on, the store runs the allocator
-itself, in the callback that writes a publish carrying `FLAG_KEEPER`, so the send's tier is the run's tier. FR
+itself, in the callback that writes a publish carrying `FLAG_KEEPER`, so the keeper channel is judged at the send. FR
 therefore sets `FLAG_KEEPER` and the 3.0M keeper gas limit only on a material publish: a CLOSED status, a downgrade's
 windDown, a material publish resent after the gate closed and a heartbeat carry neither, while a gate-open material
 publish, EARNED → CALIBRATED's windDown and TRIGGER's material publish carry both. A closed gate makes no keeper run,
 as it makes no RR poke (`test/reactive/ClosedGatePoke.t.sol`): no publish sent while CLOSED carries `FLAG_KEEPER`. The
 keeper channel is judged at the send only, since the store pokes when the callback executes on Base: a material
 publish sent with the gate open whose callback executes after the gate closed still pokes once, where the RR channel
-re-checks at the ack.
+re-checks at the ack. The fallback is not needed in the Mini: the nested poke passed on chain (S0.2, 10 of 10 poked
+loops, 2026-12-03; [`docs/operations.md`](operations.md) section 0).
 
 **Acks.**
 - The epoch in flight clears it, and `timeouts` returns to 0.

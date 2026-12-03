@@ -9,7 +9,8 @@ everything there applies unchanged to RR-AC/B/D and allocators AC/B/D.
 encrypted keystore account `deployer` (`--account deployer`, which asks for its password); no command here puts a key
 on the command line or in the environment. Every address a later step needs is read from
 `reports/deployments/<profile>-<side>.json`, written by the step before. Section 1 lists public chain constants only;
-our own deployments so far are in `reports/deployments/` (the Mini's Base Sepolia side and the S0.2 spike).
+our own deployments so far are in `reports/deployments/` (the Mini's Base Sepolia side, the S0.2 spike and the O2
+probe; both spikes are wound down).
 
 **Commands.** Every command block is meant to be pasted into a shell as it is: the blocks hold no comments, and each
 explanation is in the text around them. Run them from the repository root.
@@ -21,20 +22,40 @@ explanation is in the text around them. Run them from the repository root.
 
 ## 0. v1.2 on-chain sequence (build plan §4; run by the operator)
 
-**Status, 2026-12-03.** Done: the Mini's Base Sepolia side (`reports/deployments/mini-base.json`; rehearsal cost
-0.0254 ETH). O1, the S0.2 nested poke: 7 of 7 poked loops closed with a passing status, and 1 ping was skipped by the
-test poker's own min-gap gate; the pass mark is 10 of 10 (`reports/deployments/spike-s02.json`,
-`reports/s02-loops.json`, `npx tsx ops/loops.ts`). Not run yet: O2 (the TickContinue spike), O3, O4 (no Mini
-deployment exists on Lasna), O5 (no FR-MAIN deployment exists) and O6. F1 (the PREREG freeze) and every step that
-replays the KelpDAO tape (`make mini-state`, `make mini`, `make demo`, `make reproduce`) wait for the user. The
-submission closes 2026-12-05 20:00 UTC.
+**Status, 2026-12-03 (on-chain facts at `2f94bf3`).** Done:
+
+- **The Mini's Base Sepolia side** (`reports/deployments/mini-base.json`; rehearsal cost 0.0254 ETH).
+- **O1, the S0.2 nested poke: passed, then torn down.** Of 11 pings, 10 of 10 poked loops closed with a passing
+  status (`NoOp` or `Cooldown`, the ack seen, 1–2 s from ping to callback), 1 ping was skipped by the test poker's
+  own min-gap gate, and none failed (`reports/deployments/spike-s02.json`, `reports/s02-loops.json`,
+  `npx tsx ops/loops.ts`). Teardown done: the spike RR is paused and owned by `deployer` again. O1's fail path (the
+  keeper fallback, below) is therefore not needed for the Mini.
+- **O2, the TickContinue spike: passed, then stopped** (Lasna, 2026-12-03; by Lasna block time: deployed 13:36:55, deliveries 13:38:13 to 13:54:49, the probe's own cron
+  release 13:56:36, stopped 14:02:40 UTC). The probe
+  `0x61C695eCdBa95A291d52dDDB2da8686FEe3B55d3` (`reports/deployments/spike-o2.json`; deployed in block 9,857,829 by
+  `0xd939def5145f37124d76132a384405cdd76246018ca3c7f13ae5417768d312cf`) ran Cron100 ticks 1–10: `received` = 20,
+  `bad` = 0 (the data word intact every time). The least gas burned was 183,113 for the hop-C-sized reaction (target
+  180,000) and 293,357 for the hop-A-sized one (target 290,000), with about 832,578 gas available at the entry of each
+  reaction; both deliveries of a tick landed in one Lasna block, two blocks after the tick's Cron100 log (Cron100 in
+  block N00, the emitting reaction in N01, both deliveries in N02: 9,857,902 to 9,858,802, one tick every 100 blocks).
+  The probe emitted both continuations from its cron reaction; a continuation emitted from a continuation's own reaction
+  (hop B to hop C) first runs on chain in the Mini (O4), and PREREG D-8 reports lost hops. Stopped by `0xd7c7f78511d1f34a9b3ee8ab265d9b28459a5f0fcbb91be4687960cab1a96ba0`: cron off,
+  the rest of its funding returned less the 0.05 lREACT margin. Spec v1.2 D42's accepted risk is resolved: split
+  mode's `TickContinue` seam with a data word works on Lasna, and the `yPending` fallback (spec v1.2 §7.1, §7.11) is
+  not taken.
+
+Next: O3 and O4, after F1 (the PREREG freeze), which the user starts; then O5. Not run yet: O3, O4 (no Mini
+deployment exists on Lasna), O5 (no FR-MAIN deployment exists) and O6. F1 and every step that replays the KelpDAO
+tape (`make mini-state`, `make mini`, `make demo`, `make reproduce`) wait for the user. Balances at `2f94bf3`: the
+deployer holds 17.41 lREACT and 0.104 Base Sepolia ETH, short of the Mini's ≥ 45 and ≥ 0.15 (section 0.2); the user
+is funding it. The submission closes 2026-12-05 20:00 UTC.
 
 ### 0.1 Order
 
 ```mermaid
 flowchart LR
-  O0["O0 readiness: keys, balances"] --> O2["O2 TickContinue spike (Lasna)"]
-  O1["O1 S0.2 nested poke (7 of 7 so far)"] --> O4
+  O0["O0 readiness: keys, balances"] --> O2["O2 TickContinue spike (Lasna): passed, stopped"]
+  O1["O1 S0.2 nested poke: passed, torn down"] --> O4
   O2 --> O3["O3 PreRegistry commits (after F1)"]
   O3 --> O4["O4 Mini: Lasna → Base Sepolia"]
   O3 --> O5["O5 FR-MAIN: Reactive mainnet → Base"]
@@ -43,15 +64,16 @@ flowchart LR
   SUB -.-> O6["O6 official lab (after the submission, if funded)"]
 ```
 
-O2 comes first and must report before integration closes and before any v1.2 deployment (O3–O5). F1 (the PREREG
-frozen, build plan §3) comes before O3. O4 and O5 are independent of each other once O3's matching commits are mined.
+O2 came first and had to report before integration closed and before any v1.2 deployment (O3–O5); it has, and it
+passed. O1 has passed too. F1 (the PREREG frozen, build plan §3) comes before O3. O4 and O5 are independent of each
+other once O3's matching commits are mined.
 
 ### 0.2 Readiness (O0): balances, with buffers
 
 | Chain | Need | Breakdown |
 |---|---|---|
-| Lasna (lREACT) | **≥ 45** | Mini ≈ 38.1–38.6 (34 sent by `PHASE=lasna`: FR-LAB 30, RR-A 2, RR-B 2; plus the gas of lasna, o3 and wire-lasna, ≈ 40.8M gas at 100–112 gwei); O1 remainder < 1; O2 1.5 sent, ≈ 0.9 spent; buffer; plus about 1 per RR for each day RR-A and RR-B stay wired beyond about a day before the replay (below) |
-| Base Sepolia (ETH) | **≥ 0.15** after the Mini base deployment | Mini run ≈ 0.05 (budget 0.1); wire-base 0.55M gas ≈ 0.000003; O1 < 0.01; buffer. Mini base already spent ≈ 0.025 |
+| Lasna (lREACT) | **≥ 45** | Mini ≈ 38.1–38.6 (34 sent by `PHASE=lasna`: FR-LAB 30, RR-A 2, RR-B 2; plus the gas of lasna, o3 and wire-lasna, ≈ 40.8M gas at 100–112 gwei); buffer; plus about 1 per RR for each day RR-A and RR-B stay wired beyond about a day before the replay (below). O1 and O2 are done and need nothing more. Held at `2f94bf3`: 17.41 (the user is funding the rest) |
+| Base Sepolia (ETH) | **≥ 0.15** after the Mini base deployment | Mini run ≈ 0.05 (budget 0.1); wire-base 0.55M gas ≈ 0.000003; buffer. Mini base already spent ≈ 0.025; O1 is done. Held at `2f94bf3`: 0.104 (the user is funding the rest) |
 | Reactive mainnet (REACT) | **119 × days live + 10** | FR-MAIN ≈ 119 REACT/day (spec v1.2 §9.3); `PHASE=reactive` refuses less (0.4, O5) |
 | Base mainnet (ETH) | **≥ 0.02** | store-main deposit 0.01 + deploy gas |
 
@@ -100,8 +122,8 @@ the estimates' rounding; the quoted 119 and 51 stay until FR-MAIN's burn is meas
 
 | Step | Estimate (P5's fork rehearsals, 100–112 gwei on Lasna) |
 |---|---|
-| O1 S0.2 nested poke (10 pings) | 0.52 lREACT net after teardown (fork rehearsal); < 0.01 Base Sepolia ETH |
-| O2 TickContinue spike | 1.5 lREACT sent; ≈ 0.9 spent; `stop` returns the rest less 0.05 |
+| O1 S0.2 nested poke (10 pings) | Done (11 pings, torn down). Estimated 0.52 lREACT net after teardown (fork rehearsal); < 0.01 Base Sepolia ETH |
+| O2 TickContinue spike | Done (stopped). 1.5 lREACT sent; ≈ 0.9 spent by the estimate; `stop` returned the rest less the 0.05 margin |
 | O3 PreRegistry commits on Lasna | 1.23M gas (the PreRegistry itself is deployed by the Mini's `PHASE=lasna`) |
 | O4 Mini (121 ticks; FR-LAB, RR-A, RR-B) | lasna 29.76M gas plus 34 lREACT of funding; wire-lasna 9.78M gas; ≈ 38.1–38.6 lREACT with O3; wire-base 0.55M gas on Base Sepolia; the run ≈ 0.05 Base Sepolia ETH (budget 0.1). The funding covers FR-LAB ≈ 12 (ticks) + 5–10 (events) + ≈ 1 (acks, pokes) and the RRs with `watchMarkets: []` (no Morpho reactions). The RRs, measured (P5, `test/e2e/RRGas.t.sol`, spec v1.2 §9.4 O4): over the window each sees about 9 Cron1000 reactions, ≈ 0.105 lREACT; each depositor withdrawal that triggers a run adds ≈ 0.027 (the flow and its ack) and each run of vault B that FR-LAB pokes ≈ 0.012 (RR-B's ack); from wiring, about 1.0 lREACT a day each, so RR-A and RR-B are wired at most about a day before the replay or topped up (section 0.2) |
 | `make demo` | 0 (Foundry) |
@@ -154,35 +176,46 @@ from `deploy/fr-params.json`, so all get the same `TierParams`.
 Forge may read and write only under `reports/` (and read `deploy/`): every file a rehearsal makes up (an InitState, a
 commit plan, a profile) goes under `reports/tmp/`.
 
-**O2, TickContinue with a data word (first on-chain step; Lasna).** Prerequisites: none (independent of the v1.2
-code); the probe is written and rehearsed. What: `script/00_SpikeTickContinue.s.sol`, a probe RC self-subscribed to
-`TickContinue(uint64,uint8,uint256)` that emits it with a data word from a Cron-triggered `react()`, checks the word on
-receipt and burns about hop C's and hop A's gas (≈ 180k and ≈ 290k); details in section 8. Pass: 20 of 20 deliveries
-with the word intact and no out-of-gas at either size (`received` = 20, `bad` = 0). Fail on the data word only: P1
-switches the seam to `yPending` (spec v1.2 §7.1, §7.11). Fail on delivery or gas: stop split mode and escalate (pitch
-App. C lists the claims that drop). Deploy, wait about 18 minutes (ten ticks), read, then stop:
+**O2, TickContinue with a data word (first on-chain step; Lasna). Done: passed, then stopped** (status above).
+What: `script/00_SpikeTickContinue.s.sol`, a probe RC self-subscribed to `TickContinue(uint64,uint8,uint256)` that
+emits it with a data word from a Cron-triggered `react()`, checks the word on receipt and burns about hop C's and hop
+A's gas (≈ 180k and ≈ 290k); details in section 8. Pass: 20 of 20 deliveries with the word intact and no out-of-gas at
+either size (`received` = 20, `bad` = 0). It passed: `received` = 20, `bad` = 0, the least burned 183,113 and 293,357.
+Had it failed on the data word only, P1 would have switched the seam to `yPending` (spec v1.2 §7.1, §7.11); on
+delivery or gas, split mode would have stopped (pitch App. C). It was run as `PHASE=deploy`, about 18 minutes (ten
+ticks), the reads, then `PHASE=stop`; the probe is stopped, so neither phase is run again. The reads still work,
+read-only; the `Received` logs sit in the run's own blocks (deployment 9,857,829, stop 9,859,231), and Lasna refuses
+`eth_getLogs` over more than 30,000 blocks, so `cast logs` names that range:
 
 ```bash
-PHASE=deploy forge script script/00_SpikeTickContinue.s.sol --tc SpikeTickContinue --rpc-url $LASNA_RPC --account deployer --broadcast
 P=$(jq -r .probe reports/deployments/spike-o2.json)
 cast call $P 'received()(uint64)' --rpc-url $LASNA_RPC
 cast call $P 'bad()(uint64)' --rpc-url $LASNA_RPC
-cast logs --rpc-url $LASNA_RPC --address $P 'Received(uint64,uint8,bool,uint256,uint256)'
+cast logs --rpc-url $LASNA_RPC --address $P --from-block 9857829 --to-block 9859231 'Received(uint64,uint8,bool,uint256,uint256)'
+```
+
+As it was run (for the record; not to be run again):
+
+```bash
+PHASE=deploy forge script script/00_SpikeTickContinue.s.sol --tc SpikeTickContinue --rpc-url $LASNA_RPC --account deployer --broadcast
 PHASE=stop forge script script/00_SpikeTickContinue.s.sol --tc SpikeTickContinue --rpc-url $LASNA_RPC --account deployer --broadcast
 ```
 
-**O1, S0.2 nested poke (7 of 7 so far).** Prerequisite: the Mini's base side (done). What:
-`script/00_SpikeNestedPoke.s.sol` phases ping-deploy → lasna → sender → 10 × ping → restore (section 8); `ops/loops.ts`
-tracks each loop read-only. It reads the logs in spans each RPC accepts, oldest first (Lasna refuses more than 30,000
-blocks per `eth_getLogs`, Base Sepolia's public node more than 50,000; `--lasna-range` and `--base-range` set smaller
-spans, and a span a node still refuses is halved). Pass: 10 of 10 `RebalanceProcessed` with the spike RR's request
-ids.
+**O1, S0.2 nested poke. Done: passed, then torn down** (status above). Prerequisite: the Mini's base side (done).
+What: `script/00_SpikeNestedPoke.s.sol` phases ping-deploy → lasna → sender → pings → teardown (section 8);
+`ops/loops.ts` tracks each loop read-only. It reads the logs in spans each RPC accepts, oldest first (Lasna refuses
+more than 30,000 blocks per `eth_getLogs`, Base Sepolia's public node more than 50,000; `--lasna-range` and
+`--base-range` set smaller spans, and a span a node still refuses is halved). Pass: 10 of 10 `RebalanceProcessed` with
+the spike RR's request ids. It passed: 11 pings, 10 of 10 poked loops passing, 1 ping skipped by the poker's own
+min-gap gate, 0 failed (`reports/s02-loops.json`, verdict "S0.2: pass"); the spike RR is paused and back with
+`deployer`.
 
-**O1's fail path: the keeper fallback for vault B in the Mini** (spec v1.2 §4.1, §7.9). The store then runs allocator B
-itself, inside the callback that writes a publish carrying `FLAG_KEEPER`, and FR-LAB sets `FLAG_KEEPER` (with the 3.0M
-keeper gas limit) on material publishes only, so no publish sent while the gate is closed makes the store poke
-(phase F, `b74985d`; judged at the send, so a material publish whose callback lands after the gate closed still pokes
-once). It takes all three calls; any one alone does nothing:
+**O1's fail path: the keeper fallback for vault B in the Mini** (spec v1.2 §4.1, §7.9). **Not needed: O1 passed, so
+the Mini runs without it**; it stays here, unchanged, in case a later check of the nested poke fails. On this path the
+store runs allocator B itself, inside the callback that writes a publish carrying `FLAG_KEEPER`, and FR-LAB sets
+`FLAG_KEEPER` (with the 3.0M keeper gas limit) on material publishes only, so no publish sent while the gate is closed
+makes the store poke (phase F, `b74985d`; judged at the send, so a material publish whose callback lands after the
+gate closed still pokes once). It takes all three calls; any one alone does nothing:
 
 1. allocator B's owner (the curator; in the Mini, `deployer`): `allocB.setKeeper(store, true)`;
 2. the store's owner: `store.setKeeperTarget(FR-LAB, allocB, vaultB)`;
@@ -211,13 +244,15 @@ jq '.fr.lock = false' deploy/mini.json > reports/tmp/mini-keeper.json
 PHASE=check forge script script/Mini.s.sol:MiniWire --rpc-url $LASNA_RPC
 DEPLOY_CFG=reports/tmp/mini-keeper.json PHASE=wire-lasna forge script script/Mini.s.sol:MiniWire --rpc-url $LASNA_RPC --account deployer --broadcast --slow
 cast send $FR_LAB 'setFlags(uint8)' 21 --rpc-url $LASNA_RPC --account deployer
-cast logs --rpc-url $LASNA_RPC --address $FR_LAB 'FlagsSet(uint8)'
+cast logs --rpc-url $LASNA_RPC --address $FR_LAB --from-block $(( $(cast block-number --rpc-url $LASNA_RPC) - 5000 )) 'FlagsSet(uint8)'
 cast call $FR_LAB 'exportState()(uint256[6],uint256[6],uint256[2],uint128[4],uint128[4],int32[7][4],uint256[4],uint32,bool,bool,(uint256,uint256,uint256[9]))' --rpc-url $LASNA_RPC
 cast send $FR_LAB 'lockConfig()' --rpc-url $LASNA_RPC --account deployer
 cast call $FR_LAB 'configLocked()(bool)' --rpc-url $LASNA_RPC
 ```
 
-The last `FlagsSet` must show `0x…15` (21), the ninth value of `exportState` `true` and `configLocked` `true`; the rest
+The `cast logs` line reads only the last 5,000 Lasna blocks (Lasna refuses `eth_getLogs` over more than 30,000), so
+run it within about an hour and a half of `setFlags`, or give `--from-block` the block its transaction landed in. The last
+`FlagsSet` must show `0x…15` (21), the ninth value of `exportState` `true` and `configLocked` `true`; the rest
 of O4 (the address commitments and the bytecode checks) runs as written. The keeper publishes' callbacks are paid by
 the store on Base Sepolia at up to 3.0M gas each, so keep its proxy balance funded (section 4).
 
@@ -253,8 +288,8 @@ a harness check, not the Mini's configuration"; it writes only under `reports/tm
 july-train and checks the TypeScript twin against `reports/warmstart/` (spec v1.2 §10: the warm start's hashes; its
 publish path is not covered yet). None of these needs a key or an RPC.
 
-**O3, PreRegistry commits (Lasna).** Prerequisites: F1 done (`reports/prereg/v1.2.sha256`); O2 passed;
-`make warmstart`, `make mini-state` and `make mini` done. What: `script/Commit.s.sol` commits, from files and never by
+**O3, PreRegistry commits (Lasna; next, after F1).** Prerequisites: F1 done (`reports/prereg/v1.2.sha256`); O2
+passed (done); `make warmstart` (done), `make mini-state` and `make mini` done. What: `script/Commit.s.sol` commits, from files and never by
 hand (`deploy/commits.json`), the PREREG sha256, CONFIG (`tierParamsHash` and `modelParamsHash` of
 `deploy/fr-params.json`), MODEL (FR-LAB's warm-start `modelHash`), STATE (FR-LAB TAPE-TEST, FR-BASE, FR-E and the
 Mini's DEMO state), TAPE (the KelpDAO tape hash and schedule hash, the Mini window's), then the addresses after O4 and
@@ -269,8 +304,9 @@ prints the table and then the broadcast, sit in O4's block right after `PHASE=la
 the registry first with `NEW_REGISTRY=true` (it writes `reports/deployments/prereg-lasna.json`) and pass its address
 as `REGISTRY` to every later Commit run and to `PHASE=init`.
 
-**O4, the Mini (Lasna → Base Sepolia; on-chain replay, no claims).** Prerequisites: O1 and O2 passed; F1, `make
-mini-state` and `make mini` done (the rehearsal shows the counts and the scan). What: `script/Mini.s.sol`; the Base
+**O4, the Mini (Lasna → Base Sepolia; on-chain replay, no claims; next, after F1).** Prerequisites: O1 and O2
+passed (both done); the balances of section 0.2 (≥ 45 lREACT, ≥ 0.15 Base Sepolia ETH; the user is funding them);
+F1, `make mini-state` and `make mini` done (the rehearsal shows the counts and the scan). What: `script/Mini.s.sol`; the Base
 side is already deployed and `PHASE=base` refuses a second one. FR-LAB is funded with 30 lREACT and RR-A and RR-B with
 2 each, the RRs run the team's shipped `watchMarkets: []` (spec v1.2 D34), and FR-LAB is finished as `setKind(2 =
 DEMO, true)` → `initState` (its state at the end of tick 249) → `lockConfig`. `PHASE=wire-lasna` refuses until the
@@ -281,8 +317,8 @@ FR-LAB), O3's commits (a dry run that prints the table, then the broadcast), the
 missing), the Base wiring, the Lasna wiring (FR-LAB's finish and lock), the address commitments, and the bytecode
 checks against both chains. RR-A and RR-B burn about 1.0 lREACT a day each from wiring (spec v1.2 §9.4 O4; their
 cron reactions start at `PHASE=lasna`), and the 2 each last about 2 days: run this block at most about a day before
-the replay, or top them up (section 0.2). If O1 failed, the keeper fallback replaces the `PHASE=wire-lasna` line
-(O1's fail path, above):
+the replay, or top them up (section 0.2). O1 passed, so the block runs as written; only had it failed would the
+keeper fallback have replaced the `PHASE=wire-lasna` line (O1's fail path, above):
 
 ```bash
 PHASE=check forge script script/Mini.s.sol:MiniWire --rpc-url $LASNA_RPC
@@ -333,7 +369,7 @@ first run scans every block since the lock (section 5):
 while true; do npx tsx ops/health.ts --rpc $LASNA_RPC --deploy reports/deployments/mini-lasna.json --state reports/tmp/health-mini.json --window $LOCK_BLOCK; sleep 300; done
 ```
 
-**O5, FR-MAIN (Reactive mainnet → Base; Live, a shadow that steers no vault).** Prerequisites: O2 passed; F1 and O3's
+**O5, FR-MAIN (Reactive mainnet → Base; Live, a shadow that steers no vault).** Prerequisites: O2 passed (done); F1 and O3's
 PREREG, CONFIG and MODEL commits mined; REACT in hand for the chosen days. What: `script/DeployMainnet.s.sol`.
 `PHASE=base` deploys store-main on Base with its 0.01 ETH deposit. `PHASE=reactive` deploys FR-MAIN (with its libraries)
 funded, pauses it at once (no tick, event or publish is paid for before the committed model is in) and configures it; it
@@ -688,15 +724,19 @@ slice (56 ticks, 19:00–20:15 UTC) still runs locally with
 `REPRODUCE_WINDOW=onset REPRODUCE_DIR=reports/tmp/reproduce-onset make reproduce`, which replays the KelpDAO tape and
 so waits for F1.
 
-## 8. Spikes (v1.1 text: S0.2 has since run, and O2 is v1.2's first step; section 0)
+## 8. Spikes (v1.1 text; S0.2 and O2 have since run on chain and passed; section 0)
 
 **S0.2, nested poke** (`script/00_SpikeNestedPoke.s.sol`). Uses any team allocator and a vault it registered (the
 Mini profile's allocator B and vault B). The file holds three contracts, so every `forge script` call needs
 `--tc SpikeNestedPoke` (S0.3: `--tc SpikeMainnetPath`):
 
-Already run (O1): ping-deploy, lasna, sender and 8 pings (7 loops passing, 1 ping skipped by the poker's own min-gap
-gate); what is left is the remaining pings, then teardown. The whole sequence, from the deployment files: the 90 s
-pause between pings is longer than the spike's 60-block min gap on Lasna:
+Run in full (O1, `2f94bf3`): ping-deploy, lasna, sender, 11 pings (10 of 10 poked loops passing, 1 ping skipped by the
+poker's own min-gap gate, 0 failed) and teardown (the spike RR paused and back with `deployer`). The sequence, from
+the deployment files, for the record (the run sent one ping more than the loop below, since one was skipped):
+ping-deploy and lasna deploy new contracts, so it is not run again. The
+90 s pause between pings is longer than the spike's 60-block min gap on Lasna. To read the loops again, run
+`npx tsx ops/loops.ts`, which splits its log reads into spans each node accepts; a bare `cast logs` on Base Sepolia's
+public node refuses more than 50,000 blocks, so the line below reads only the last 5,000:
 
 ```bash
 ALLOC_B=$(jq -r .allocB reports/deployments/mini-base.json)
@@ -704,11 +744,12 @@ VAULT_B=$(jq -r '.vaults[2]' reports/deployments/mini-base.json)
 PHASE=ping-deploy forge script script/00_SpikeNestedPoke.s.sol --tc SpikeNestedPoke --rpc-url $BASE_SEPOLIA_RPC --account deployer --broadcast
 ALLOCATOR=$ALLOC_B VAULT=$VAULT_B PHASE=lasna forge script script/00_SpikeNestedPoke.s.sol --tc SpikeNestedPoke --rpc-url $LASNA_RPC --account deployer --broadcast
 ALLOCATOR=$ALLOC_B PHASE=sender forge script script/00_SpikeNestedPoke.s.sol --tc SpikeNestedPoke --rpc-url $BASE_SEPOLIA_RPC --account deployer --broadcast
+FIRST_PING_BLOCK=$(cast block-number --rpc-url $BASE_SEPOLIA_RPC)
 for i in $(seq 10); do
   PHASE=ping forge script script/00_SpikeNestedPoke.s.sol --tc SpikeNestedPoke --rpc-url $BASE_SEPOLIA_RPC --account deployer --broadcast
   sleep 90
 done
-cast logs --rpc-url $BASE_SEPOLIA_RPC --address $ALLOC_B 'RebalanceProcessed(address,uint64,uint8,uint256,bytes)'
+cast logs --rpc-url $BASE_SEPOLIA_RPC --address $ALLOC_B --from-block $FIRST_PING_BLOCK 'RebalanceProcessed(address,uint64,uint8,uint256,bytes)'
 PHASE=teardown forge script script/00_SpikeNestedPoke.s.sol --tc SpikeNestedPoke --rpc-url $LASNA_RPC --account deployer --broadcast
 ```
 
@@ -720,8 +761,8 @@ ALLOCATOR=$ALLOC_B PREVIOUS_SENDER=$PREV PHASE=restore forge script script/00_Sp
 ```
 
 Pass: 10 acks whose request ids are the spike RR's (`lastRequestId` base = its deployment block << 24). The
-allocator accepts only its reactive sender as rvmId, so each accepted run proves rvmId = RR. Otherwise, the keeper
-fallback, all three calls: the curator's `allocB.setKeeper(store, true)`, the store owner's
+allocator accepts only its reactive sender as rvmId, so each accepted run proves rvmId = RR. It passed (10 of 10,
+section 0), so what follows was not needed. Otherwise, the keeper fallback, all three calls: the curator's `allocB.setKeeper(store, true)`, the store owner's
 `store.setKeeperTarget(FR-LAB, allocB, vaultB)` and FR-LAB's `setFlags(21)` = `F_SPLIT | F_KEEPER | F_FREEZE_BIAS`
 (`setFlags(5)` would unfreeze the head bias, `setFlags(4)` would also drop split mode), before FR-LAB's `lockConfig`
 (after it, a public `FlagsSet` event, reported, PREREG D-8). FR then sets `FLAG_KEEPER` on material publishes only, so
@@ -740,6 +781,11 @@ The commands are in section 0.4 (O2).
 Pass: `received` = 20, `bad` = 0, every `Received.burned` at least 180,000 (hop 1) or 290,000 (hop 2). Funding 1.5 lREACT;
 about 0.9 is spent (20 continues and 10 cron reactions at 112 gwei); `stop` returns the rest less 0.05. Fail: stop;
 v1.2's split mode is not deployable as specified (build plan: escalate; the fallback packs `yPacked` into storage).
+
+Run on Lasna on 2026-12-03 and passed (section 0): Cron100 ticks 1–10, `received` = 20, `bad` = 0, the least burned
+183,113 (hop 1) and 293,357 (hop 2), about 832,578 gas available at the entry of each reaction, and both deliveries of
+each tick in one Lasna block, two blocks after the tick's Cron100 log. Stopped with `PHASE=stop` (cron off, 0.05 lREACT margin left), so split mode keeps
+its `TickContinue` data word and the storage fallback is not taken.
 
 **S0.3, mainnet path** (`script/00_SpikeMainnetPath.s.sol`, `deploy/mainnet.json`): `PHASE=reactive` (1597), then
 `PHASE=base` (8453), then `PHASE=configure` (1597); measure for 24 h; `PHASE=stop`. Record event counts, REACT burn and

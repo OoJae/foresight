@@ -22,7 +22,8 @@ function shape(p: readonly AbiParameter[]): string {
 }
 
 describe.skipIf(!compiledPath)("hand-written ABI matches the compiled ForesightReactive", () => {
-  const compiled = JSON.parse(readFileSync(compiledPath!, "utf8")).abi as (AbiFunction | AbiEvent)[];
+  // describe.skipIf still runs this body while collecting (CI has no forge out/), so read only when the file exists.
+  const compiled = (compiledPath ? JSON.parse(readFileSync(compiledPath, "utf8")).abi : []) as (AbiFunction | AbiEvent)[];
   for (const item of FR_ABI) {
     it(`${item.type} ${item.name}`, () => {
       const c = compiled.find((x) => x.type === item.type && x.name === item.name);

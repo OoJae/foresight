@@ -54,6 +54,17 @@ describe("on the repository as committed", () => {
     });
   });
 
+  it("reads S0.2's committed verdict and pass mark, and O2's stopped probe", () => {
+    const file = JSON.parse(readFileSync(join(REPO_DIR, FILES.s02), "utf8")) as { passMark: number; verdict: string };
+    expect(real.s02Snapshot?.passMark).toBe(file.passMark);
+    expect(real.s02Snapshot?.verdict).toBe(file.verdict);
+    expect(real.s02Snapshot?.verdict).toMatch(/^S0\.2: pass \(/);
+    expect(real.s02Snapshot?.loops).toHaveLength(11);
+    const o2 = JSON.parse(readFileSync(join(REPO_DIR, FILES.o2), "utf8")) as { probe: string };
+    expect(real.o2).toEqual({ file: FILES.o2, probe: o2.probe });
+    expect(real.o2?.probe).toBe("0x61C695eCdBa95A291d52dDDB2da8686FEe3B55d3");
+  });
+
   it("shows no hero series while reports/demo/demo.json is absent", () => {
     expect(real.demo).toEqual({ file: FILES.demo, present: false, hero: null, problems: [] });
   });
@@ -129,6 +140,16 @@ describe("once everything is deployed", () => {
   it("reads the committed S0.2 snapshot", () => {
     expect(data.s02Snapshot?.loops).toHaveLength(8);
     expect(data.s02Snapshot?.rrDeployBlock).toBe("9808828");
+    // An older snapshot without the verdict line and pass mark: both null, never invented.
+    expect(data.s02Snapshot?.passMark).toBeNull();
+    expect(data.s02Snapshot?.verdict).toBeNull();
+  });
+
+  it("has no O2 record without its file, and none from a zero address", () => {
+    const none = buildSiteData({ builtAt: "2026-12-03T00:00:00.000Z", read: overlay({ [FILES.o2]: null }) });
+    expect(none.o2).toBeNull();
+    const zero = buildSiteData({ builtAt: "2026-12-03T00:00:00.000Z", read: overlay({ [FILES.o2]: JSON.stringify({ probe: A(0) }) }) });
+    expect(zero.o2).toBeNull();
   });
 
   it("reads the frozen PREREG hash", () => {

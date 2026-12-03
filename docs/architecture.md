@@ -336,9 +336,10 @@ after deployment.
 - D2. **One team RR and allocator per steering arm.** RR has one `allocatorOf[chainId]` and the allocator one
   `reactiveSender`; sharing them would let one arm's scheduler run another's vault.
 - D3. **Ack-gated synchronous poke that reads RR's state.** Gating on the Stored ack removes the race between forecast
-  and run; reading `vaultInfo` keeps RR's backoff and `RetriesExhausted` intact. The keeper flag is the fallback if
-  S0.2 fails; it rides on material publishes only, so no publish sent while the gate is closed runs the allocator
-  through it (judged at the send: a gate-open publish whose callback lands after the close still runs it once).
+  and run; reading `vaultInfo` keeps RR's backoff and `RetriesExhausted` intact. The keeper flag is the fallback
+  for a failed S0.2 (S0.2 passed on chain, 10 of 10 poked loops, so the Mini does not use it); it rides on material publishes
+  only, so no publish sent while the gate is closed runs the allocator through it (judged at the send: a gate-open
+  publish whose callback lands after the close still runs it once).
 - D4. **Trim-only by default.** B is TRIM-only until EARNED; the research shows EARNED is not reachable as specified,
   so B never pre-positions in Phase 1–3 (section 11).
 - D5. **Never revert after authentication** (FR `react`, store `setForecast`, strategy). A revert is
@@ -394,9 +395,16 @@ ackTimeout 2,500 → 1,847, heartbeat 21,600 → 15,956), `minFlowAssets` in tWE
   skip was MIN_GAP, none IN_FLIGHT, FAILURES or ATTEMPTS).
   This is the gate working as designed, and it limits how often a forecast can be acted on.
 - **Nested poke on the real network** (S0.2): reactive-test-lib shows the callback's sender is the inner RC, as Lasna
-  did in the spec's read-only check, and S0.2 has since run on Lasna → Base Sepolia: 7 of 7 poked loops passed, pass
-  mark 10 of 10 ([`reports/s02-loops.json`](../reports/s02-loops.json)). The keeper flag, on material publishes only,
-  stays the fallback.
+  did in the spec's read-only check, and S0.2 has since run on Lasna → Base Sepolia and passed: 10 of 10 poked loops,
+  pass mark 10 of 10 ([`reports/s02-loops.json`](../reports/s02-loops.json); torn down at `2f94bf3`). The keeper flag,
+  on material publishes only, stays in the code as the fallback; the Mini does not need it.
+- **The split tick's continuation on the real network** (On-chain test, O2): a probe on Lasna that emits
+  `TickContinue` with a data word to itself received 20 of 20 deliveries over 10 cron ticks, the word intact, each
+  reaction burning at least hop C's or hop A's gas (the least: 183,113 and 293,357 gas against 180,000 and 290,000),
+  and both deliveries of a tick landed in one Lasna block, two blocks after the tick's Cron100 log; the probe emitted
+  both continuations from its cron reaction, so a continuation emitted from a continuation's own reaction (hop B to hop
+  C) first runs on chain in the Mini (O4) (`reports/deployments/spike-o2.json`; stopped at
+  `2f94bf3`). The data-word fallback (`yPending`) is not taken.
 - **The mainnet path, Ethereum origin to Base, is unproven** (S0.3). Script ready, not run.
 - **The July warm-up hash** must be reproduced on chain bit-exactly; `make reproduce` prints the hash for its tape,
   and the same procedure applies to July.

@@ -97,7 +97,8 @@ topic0 = 0x851ff6b28768713261ceeaa4ec99abd41eb1988dba525563e7d70d8530011b07
 
 ### 1.5 Keeper fallback (`FLAG_KEEPER`)
 
-The fallback for spec 5.4 if the nested RR poke (spike S0.2) is unavailable. The store owner sets a per-source target
+The fallback for spec 5.4 if the nested RR poke (spike S0.2) is unavailable. S0.2 passed on chain (10 of 10 poked
+loops, 2026-12-03), so the Mini does not use it; it stays in the code. The store owner sets a per-source target
 with `setKeeperTarget(source, allocator, vault)`, and the allocator's owner appoints the store with
 `allocator.setKeeper(store, true)`. A publish with `FLAG_KEEPER` that wrote something (`Stored`, `Clamped`,
 `Cleared`) then ends, after the ack, with `allocator.poke(vault)`, forwarding all gas but 30k. A failed poke never
