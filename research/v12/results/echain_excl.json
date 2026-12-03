@@ -1,0 +1,112 @@
+{
+ "created_utc": "2026-12-03T04:00:32+00:00",
+ "lock": {
+  "declarations": [
+   {
+    "file": "research/v12/DECLARE.md",
+    "sha256": "1d75f63f0e38533528351f271dcb7a225fe4a7f7bc126c7ba16d1c679414c021",
+    "created_utc": "2026-12-03T00:45:04+00:00",
+    "note": "written and hashed before any v12 script ran on a tape or a cached forecast (unit tests on synthetic data only)"
+   },
+   {
+    "file": "research/v12/DECLARE-2.md",
+    "sha256": "9736e3127a2a8a1b494953a33b9dcf1046dd6dfc6f6d2ec832a9709f749f073f",
+    "created_utc": "2026-12-03T00:50:16+00:00",
+    "note": "POST HOC: written after the declared netmarg.py and gate_onsets.py outputs were seen; hashed before the changed netmarg.py ran"
+   },
+   {
+    "file": "research/v12/DECLARE-3.md",
+    "sha256": "42a6a9953adc8828233130dd044d45805420d3b6de805561fddcfb9170ad9f5d",
+    "created_utc": "2026-12-03T01:47:45+00:00",
+    "note": "declared before parity.py, vault_v12.py, w0_blind.py and the changed twin.py ran on seen data (synthetic unit tests only); twin cache provenance and the lockout denominator note address the phase A verifier"
+   },
+   {
+    "file": "research/v12/DECLARE-4.md",
+    "sha256": "a395488de8229d3578eaaeea5df9f4255293213874b34605fdc8ed7d0f7a1183",
+    "created_utc": "2026-12-03T01:52:22+00:00",
+    "note": "POST HOC: written after parity.py's declared output (and vault_v12.py, w0_blind.py) were seen; hashed before parity_posthoc.py ran"
+   },
+   {
+    "file": "research/v12/DECLARE-5.md",
+    "sha256": "8e5947ac494013f9152e8784f243e38ebc38b5df7d43b3a7c671fb4a1e4b3ebf",
+    "created_utc": "2026-12-03T03:59:37+00:00",
+    "note": "POST HOC design change (spec D43, made after D-9's declared miss in DECLARE-3's run and after DECLARE-4's A5); hashed before parity_d43.py and echain_excl.py touched seen data (synthetic unit tests only); D-9 tolerances unchanged"
+   }
+  ],
+  "scripts": {
+   "research/v12/echain_excl.py": "bfb395748fc0c397d51e0b4f110776187e44a5322fcda0cb0b06038321ce7892",
+   "research/v12/v12_common.py": "d2ecd84312d5b04f3eb81aa4ff541369817098086c1ccfeaaccedda9da3fdf32",
+   "research/v12/vault_v12.py": "3035520a79bac68f3794abb73f09e46c220078b59cc4e1f11ac03487abd7dabc",
+   "research/v12/boot.py": "1f8b0038cf083b0de9a9dd843e9e05b08071f917d523631f1e95f01ba452e085"
+  }
+ },
+ "study": "S0.1e (float twin, seen data, descriptive; POST HOC count)",
+ "definitions": "POST HOC (DECLARE-5.md section 2): how many of E_chain's executed poke runs came at a tick where no other trigger was\ndue. vault_v12.py's counters `pokes_made_a_run` and `pokes_led_to_executed_run` count every poke that arrived when the\nRR's minimum gap had elapsed, including ticks where the vault's own flow, a watched-market flow or the heartbeat would\nhave run the vault at that same tick. So \"1,329 of 2,671 material publishes (49.8%) led to an executed run\" is an upper\nbound on runs the poke caused. This script adds the exclusive count. It changes no number in vault_v12.json.\n\n    cd research && .venv/bin/python v12/echain_excl.py      # writes v12/results/echain_excl.json (about a minute)\n\nDefinitions:\n- `sim_x` is vault_v12.sim (itself S0.1c's vault_e.simulate, line for line) with three counters added and nothing else\n  changed. At tick k, **other** = the run decision before the arm's extra trigger is looked at: (a watched-market flow\n  trigger or the vault's own served withdrawal) with the minimum gap elapsed, or the heartbeat due.\n- **exclusive poke run**: a poke at k with the minimum gap elapsed and other false; **exclusive executed run**: such a\n  run that executed (the allocator's cooldown allowed it and it did not fail). **Coincident**: the poke's executed runs\n  at ticks where other was true (the vault would have run then anyway).\n- Even an exclusive run is not a counterfactual effect: a poke-made run resets the minimum gap and the cooldown, which\n  moves later runs. This is a count of ticks, not of runs caused.\n- Sets and inputs: exactly vault_v12.py's E_chain (bank-clean first-of-cluster, 398 episodes, 1x and 5x; KelpDAO\n  board b, 1x and 5x; S0.1c's CPg forecasts from eval_runs.pkl; vault_v12.echain).\n- Stop rule: for every episode, sim_x gives vault_v12.sim's stuck-minutes, runs, failed runs, executed ticks and\n  counters exactly, and the summed counters equal vault_v12.json's E_chain `trigger` block.\n",
+ "sets": {
+  "bank-clean_x1": {
+   "material_publishes": 2671,
+   "pokes_delivered": 2664,
+   "pokes_made_a_run": 1329,
+   "pokes_led_to_executed_run": 1329,
+   "exclusive_poke_runs": 1277,
+   "exclusive_executed_runs": 1277,
+   "episodes_with_exclusive_executed_run": 375,
+   "coincident_executed_runs": 52,
+   "share_material_led_to_executed_run": 0.49756645451141895,
+   "share_material_exclusive_executed_run": 0.4780980906027705,
+   "episodes": 398,
+   "sim_x_equals_sim": true
+  },
+  "bank-clean_x5": {
+   "material_publishes": 2671,
+   "pokes_delivered": 2664,
+   "pokes_made_a_run": 1328,
+   "pokes_led_to_executed_run": 1328,
+   "exclusive_poke_runs": 1276,
+   "exclusive_executed_runs": 1276,
+   "episodes_with_exclusive_executed_run": 375,
+   "coincident_executed_runs": 52,
+   "share_material_led_to_executed_run": 0.4971920628977911,
+   "share_material_exclusive_executed_run": 0.47772369898914263,
+   "episodes": 398,
+   "sim_x_equals_sim": true
+  },
+  "kelpdao_x1|board_b": {
+   "material_publishes": 53,
+   "pokes_delivered": 52,
+   "pokes_made_a_run": 9,
+   "pokes_led_to_executed_run": 9,
+   "exclusive_poke_runs": 9,
+   "exclusive_executed_runs": 9,
+   "episodes_with_exclusive_executed_run": 1,
+   "coincident_executed_runs": 0,
+   "share_material_led_to_executed_run": 0.16981132075471697,
+   "share_material_exclusive_executed_run": 0.16981132075471697,
+   "episodes": 1,
+   "sim_x_equals_sim": true
+  },
+  "kelpdao_x5|board_b": {
+   "material_publishes": 53,
+   "pokes_delivered": 52,
+   "pokes_made_a_run": 9,
+   "pokes_led_to_executed_run": 9,
+   "exclusive_poke_runs": 9,
+   "exclusive_executed_runs": 9,
+   "episodes_with_exclusive_executed_run": 1,
+   "coincident_executed_runs": 0,
+   "share_material_led_to_executed_run": 0.16981132075471697,
+   "share_material_exclusive_executed_run": 0.16981132075471697,
+   "episodes": 1,
+   "sim_x_equals_sim": true
+  }
+ },
+ "reproduces_vault_v12": {
+  "all": true,
+  "rows": {
+   "bank-clean_x1": true,
+   "bank-clean_x5": true,
+   "kelpdao_x1|board_b": true,
+   "kelpdao_x5|board_b": true
+  }
+ }
+}

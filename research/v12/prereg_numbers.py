@@ -5,7 +5,10 @@
 It touches no tape and no forecast: it reads published result files (S0.1c, S0.1e) and checks that each quoted text
 equals the source value formatted as quoted. Numbers quoted from documents or the team's config are checked against
 their source text and, where the source gives inputs, recomputed (DOC_CHECKS); the rest are listed with
-`checked: false`. The claims lint (ops/claims_lint.ts, P7) reads `numbers[].text`; a number in a judge-facing file that
+`checked: false`. A quote that is found in its source but whose underlying fact is not recorded anywhere (UNVERIFIED:
+the 32,768 fuzz runs) is `checked: false`, `matches: null`, with `quote_in_source` and a note saying what is missing.
+Rows from parity.py's chain mode and parity_d43.py carry a chain-semantics study label (spec D24 or D43), not the float
+twin's. The claims lint (ops/claims_lint.ts, P7) reads `numbers[].text`; a number in a judge-facing file that
 is not listed here must carry a study label.
 
 Entry: id, text (as quoted, ASCII minus), value, source ("path#/json/pointer" or a document section), study, checked,
@@ -26,6 +29,11 @@ import v12_common as VC  # noqa: E402
 S01C = "S0.1c (float twin, seen data)"
 S01E = "S0.1e (float twin, seen data, descriptive)"
 S01EP = "S0.1e (float twin, seen data, descriptive; POST HOC)"
+S01EPC = "S0.1e (float twin, seen data, descriptive; POST HOC count)"
+# parity.py's chain mode and parity_d43.py are a Python recomputation of the chain's integer semantics (Q15 commits, Q24
+# ACI, integer Hedge), not the float twin; their rows carry their own label (phase B verifier).
+S01E_D24 = "S0.1e (chain-semantics recomputation in Python, spec D24, Q15/Q24, seen data, descriptive)"
+S01E_D43 = "S0.1e (chain-semantics recomputation in Python, spec D43, Q15/Q24, seen data, descriptive; POST HOC design change)"
 RES = "research/ensemble/results.json"
 VAULT = "research/ensemble/vault.json"
 NM = "research/v12/results/netmarg.json"
@@ -159,6 +167,20 @@ add("vault.e_chain_minus_a.x1", VV, Q + ["e_chain_minus_a_x1", "diff"], "{:+.0f}
     "E_chain (FR-E's TRIGGER poke) minus the team bot, stuck-minutes, bank-clean 1x")
 add("vault.e_chain_minus_a.x1.favour", VV, Q + ["e_chain_minus_a_x1"], of, "3 of 8", S01E)
 add("vault.e_chain_minus_a.x1.p", VV, Q + ["e_chain_minus_a_x1", "sign_p"], "{:.2f}", "0.73", S01E)
+VEC = ["sets", "bank-clean_x1", "arms", "E_chain", "trigger"]
+add("vault.e_chain.material_publishes", VV, VEC + ["material_publishes"], INT, "2,671", S01E,
+    "material TRIGGER publishes over the 398 bank-clean episodes, 1x")
+add("vault.e_chain.pokes_executed", VV, VEC + ["pokes_led_to_executed_run"], INT, "1,329", S01E,
+    "UPPER BOUND on runs the poke caused: counts pokes at ticks where the vault's own flow, a watched-market flow or the "
+    "heartbeat was also due; the exclusive count is vault.e_chain.exclusive_executed")
+add("vault.e_chain.share_executed", VV, VEC + ["share_material_led_to_executed_run"], PCT1, "49.8%", S01E,
+    "upper bound (see vault.e_chain.pokes_executed); exclusive share 47.8%")
+EX = "research/v12/results/echain_excl.json"
+add("vault.e_chain.exclusive_executed", EX, ["sets", "bank-clean_x1", "exclusive_executed_runs"], INT, "1,277", S01EPC,
+    "executed poke runs at ticks where no other trigger was due (DECLARE-5 section 2); a count of ticks, not of runs "
+    "caused (a poke-made run moves later runs)")
+add("vault.e_chain.exclusive_share", EX, ["sets", "bank-clean_x1", "share_material_exclusive_executed_run"], PCT1, "47.8%",
+    S01EPC, "of 2,671 material publishes")
 W0R = "research/v12/results/w0_blind.json"
 W0V = ["variants"]
 add("w0.team_default.median_min", W0R, W0V + ["team_default", "median", "value"], F0, "61", S01E,
@@ -172,10 +194,45 @@ add("w0.fr_trigger.after_onset", W0R, W0V + ["team_default_plus_fr_trigger", "sh
 PY = "research/v12/results/parity.json"
 add("parity.kelp.ens_coverage_off", PY, ["sets", "kelp", "chain", "halla", "cov_ref"], F3, "0.903", S01E,
     "KelpDAO ENS coverage, float twin")
-add("parity.kelp.ens_coverage_chain", PY, ["sets", "kelp", "chain", "halla", "cov_alt"], F3, "0.833", S01E,
-    "KelpDAO ENS coverage with spec D24's clamped mixing in fixed point (D-9; misses the 0.2 pp tolerance)")
+add("parity.kelp.ens_coverage_chain", PY, ["sets", "kelp", "chain", "halla", "cov_alt"], F3, "0.833", S01E_D24,
+    "KelpDAO ENS coverage with spec D24's clamped mixing in fixed point (D-9, declared run; misses the 0.2 pp tolerance)")
 add("parity.kelp.log10E_max_chain", PY, ["eprocess_scaled_ens_vs_cp1", "kelp", "log10E_max_chain"], "{:.2f}", "0.19",
-    S01E, "scaled-Delta e-process ENS vs CP1 on KelpDAO under D24 (float twin: 1.86)")
+    S01E_D24, "scaled-Delta e-process ENS vs CP1 on KelpDAO under D24 (float twin: 1.86)")
+add("parity.kelp.log10E_max_off", PY, ["eprocess_scaled_ens_vs_cp1", "kelp", "log10E_max_off"], "{:.2f}", "1.86", S01E,
+    "scaled-Delta e-process ENS vs CP1 on KelpDAO, float twin (PREREG R-TAPE's E about 73)")
+# ---- S0.1e (DECLARE-5, POST HOC design change): D-9 under spec D43 (lanes in [0, 65,535] Q15, store value min(lane, 1))
+PD = "research/v12/results/parity_d43.json"
+DD = ["sets"]
+add("parity_d43.kelp.ens_coverage", PD, DD + ["kelp", "declared", "d43", "halla", "cov_alt"], F3, "0.901", S01E_D43,
+    "KelpDAO ENS coverage under D43 (float 0.903, D24 0.833); declared D-9 metric")
+add("parity_d43.kelp.log10E_max", PD, ["eprocess_scaled_ens_vs_cp1", "kelp", "d43", "log10E_max"], "{:.2f}", "1.77",
+    S01E_D43, "scaled-Delta e-process ENS vs CP1 on KelpDAO under D43, peak (float 1.86, D24 0.19)")
+add("parity_d43.kelp.E_peak", PD, ["eprocess_scaled_ens_vs_cp1", "kelp", "d43", "log10E_max"], lambda v: f"{10 ** v:.0f}",
+    "59", S01E_D43, "E at the peak, 10^1.77 (float about 73)")
+add("parity_d43.train.ens_l90", PD, DD + ["train", "declared", "d43", "halla", "rel"], lambda v: f"{100 * v:+.2f}%",
+    "+0.22%", S01E_D43, "ENS L90 change against float, july-train (tolerance 0.1%: missed)")
+add("parity_d43.kelp.ens_l90", PD, DD + ["kelp", "declared", "d43", "halla", "rel"], lambda v: f"{100 * v:+.2f}%",
+    "+0.11%", S01E_D43, "ENS L90 change against float, KelpDAO (tolerance 0.1%: missed)")
+add("parity_d43.eproc_max_diff", PD, ["eprocess_scaled_ens_vs_cp1", "train", "d43", "max_abs_diff_log10E"], "{:.2f}",
+    "0.26", S01E_D43, "largest |delta log10 E| against float over the three sets (july-train; tolerance 0.05: missed)")
+add("parity_d43.kelp.b_board_b_late_open", PD, ["kelpdao_tier_change_ticks", "B|b", "change_ticks", "d43", 6], INT, "909",
+    S01E_D43, "B's last KelpDAO interval under board (b) opens at tick 909 (float 930); the crunch window is unchanged")
+add("parity_d43.kelp.b_board_b_late_open_float", PD, ["kelpdao_tier_change_ticks", "B|b", "change_ticks", "off", 6], INT,
+    "930", S01E, "the same interval in the float twin")
+# scored on the lanes, as the chain scores them under D43 (R-TAPE's chain expectation; information rows of parity_d43)
+l90_ratio = lambda a, b: lambda d: f"{d[a]['L90_alt'] / d[b]['L90_alt']:.3f}"  # noqa: E731
+add("parity_d43.kelp.ens_cpg_lane", PD, DD + ["kelp", "lane", "d43"], l90_ratio("halla", "cp1"), "0.889", S01E_D43,
+    "KelpDAO ENS/CPg L90 ratio scored on the lanes (float 0.847: S0.1c clipped forecasts to [0, 1])")
+add("parity_d43.kelp.ens_cpg_declared", PD, DD + ["kelp", "declared", "d43"], l90_ratio("halla", "cp1"), "0.850",
+    S01E_D43, "the same ratio under the declared (clipped) metric")
+add("parity_d43.kelp.lane_log10E_max", PD, ["lane_eprocess_scaled_ens_vs_cp1", "kelp", "d43", "log10E_max"], "{:.2f}",
+    "1.78", S01E_D43, "e-process ENS vs CP1 on KelpDAO scored on the lanes, peak")
+add("parity_d43.kelp.lane_E_peak", PD, ["lane_eprocess_scaled_ens_vs_cp1", "kelp", "d43", "log10E_max"],
+    lambda v: f"{10 ** v:.0f}", "60", S01E_D43, "E at that peak")
+add("parity_d43.kelp.esn_frz_wide_lane", PD, DD + ["kelp", "lane", "esn_over_esn_frz", "d43|esn/esn_frz_wide", "alt"],
+    F3, "0.865", S01E_D43, "ESN/ESN-FRZ L90 ratio on KelpDAO, FRZ on the wide lane (spec D43), scored on the lanes")
+add("parity_d43.kelp.esn_frz_float", PD, DD + ["kelp", "lane", "esn_over_esn_frz", "d43|esn/esn_frz_wide", "ref"], F3,
+    "0.854", S01E, "the same ratio in the float twin")
 
 # ---- quoted from documents, each checked against its source (DECLARE-3 section 5)
 TEAM_EX = "lib/morpho-vault-v2-reallocation/deploy/example.json"  # the team repo, pinned submodule bf6f162
@@ -255,8 +312,20 @@ def chk_cost(kind: str):
 
 
 def chk_fuzz():
+    """The quote is in docs/vault.md 2.3, but no 32,768-run fuzz is recorded (phase B verifier): foundry.toml's profiles
+    set fewer runs and no log or command exists. Listed with checked: false until a run is recorded."""
+    import re
+
     sec = md_section("docs/vault.md", "### 2.3")
-    return 32768, "passed 32,768 runs each" in sec, "docs/vault.md 2.3: the liquidity fuzzers passed 32,768 runs each"
+    prof = dict(re.findall(r"\[profile\.([A-Za-z0-9_]+)\.fuzz\]\s*\nruns\s*=\s*(\d+)", _text("foundry.toml")))
+    note = ("NOT VERIFIED: the quote matches docs/vault.md 2.3 ('passed 32,768 runs each'"
+            f"{'' if 'passed 32,768 runs each' in sec else ' -- NO LONGER IN THE TEXT'}), but no run with 32,768 fuzz "
+            "runs is recorded in this repository: foundry.toml sets "
+            + ", ".join(f"{k} {int(v):,d}" for k, v in sorted(prof.items()))
+            + " and no log or command for 32,768 runs exists (reports/phase1.md: 'the vault package also reports "
+              "32,768 runs'). Drop the number or qualify it as the vault package's own report until the run and its "
+              "log are recorded under reports/.")
+    return 32768, "passed 32,768 runs each" in sec, note
 
 
 def chk_horizon():
@@ -279,10 +348,14 @@ DOC_CHECKS = [
      lambda: chk_cost("ensemble")),
     ("cost.rule_only_react_per_day", "51", "spec estimate (fees at 100 gwei)", f"{SPEC} 9.3", "{:.0f}",
      lambda: chk_cost("rule")),
-    ("fuzz.runs", "32,768", "Foundry fuzz", "docs/vault.md 2.3", "{:,d}", chk_fuzz),
     ("horizon.minutes", "10.7", "spec 3.2 (H = 8 ticks of 80 s)", f"{SPEC} 3.2", "{:.1f}", chk_horizon),
     ("lead.crunches_faster_than_gap", "633 of 701", "S0.1 (v1 configuration)", "docs/research/S0.1-skill-report.md",
      None, chk_lead),
+]
+
+# ---- quoted from documents, the quote found in its source but the underlying fact not verified (checked: false)
+UNVERIFIED = [
+    ("fuzz.runs", "32,768", "Foundry fuzz (vault package's own report; no run recorded)", "docs/vault.md 2.3", chk_fuzz),
 ]
 
 # ---- quoted from documents, not checked here
@@ -308,13 +381,17 @@ def build() -> dict:
         v = get(cache[src], ptr)
         got = fmt(v) if callable(fmt) else fmt.format(round(v) if fmt == INT else v)
         got = got.replace("−", "-")
-        out.append({"id": id_, "text": text, "value": v, "source": f"{src}#/" + "/".join(ptr), "study": study,
+        out.append({"id": id_, "text": text, "value": v, "source": f"{src}#/" + "/".join(map(str, ptr)), "study": study,
                     "checked": True, "matches": got == text, "formatted": got, "note": note})
     for id_, text, study, src, fmt, fn in DOC_CHECKS:
         v, ok, note = fn()
         got = text if fmt is None else fmt.format(v)
         out.append({"id": id_, "text": text, "value": v, "source": src, "study": study, "checked": True,
                     "matches": bool(ok and got == text), "formatted": got, "note": note})
+    for id_, text, study, src, fn in UNVERIFIED:
+        v, in_src, note = fn()
+        out.append({"id": id_, "text": text, "value": v, "source": src, "study": study, "checked": False,
+                    "matches": None, "quote_in_source": bool(in_src), "note": note})
     for id_, text, src, note in DOC_ENTRIES:
         out.append({"id": id_, "text": text, "value": None, "source": src, "study": note, "checked": False,
                     "matches": None, "note": note})

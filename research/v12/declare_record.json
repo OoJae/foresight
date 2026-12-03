@@ -23,6 +23,12 @@
    "sha256": "a395488de8229d3578eaaeea5df9f4255293213874b34605fdc8ed7d0f7a1183",
    "created_utc": "2026-12-03T01:52:22+00:00",
    "note": "POST HOC: written after parity.py's declared output (and vault_v12.py, w0_blind.py) were seen; hashed before parity_posthoc.py ran"
+  },
+  {
+   "file": "research/v12/DECLARE-5.md",
+   "sha256": "8e5947ac494013f9152e8784f243e38ebc38b5df7d43b3a7c671fb4a1e4b3ebf",
+   "created_utc": "2026-12-03T03:59:37+00:00",
+   "note": "POST HOC design change (spec D43, made after D-9's declared miss in DECLARE-3's run and after DECLARE-4's A5); hashed before parity_d43.py and echain_excl.py touched seen data (synthetic unit tests only); D-9 tolerances unchanged"
   }
  ]
 }

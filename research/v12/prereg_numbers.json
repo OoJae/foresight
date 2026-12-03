@@ -1,6 +1,6 @@
 {
- "created_utc": "2026-12-03T01:54:40+00:00",
- "doc": "Every number the PREREG, README, docs/video.md and app/** quote, with its source and study label (spec 11, J13).\n\n    cd research && .venv/bin/python v12/prereg_numbers.py      # writes research/v12/prereg_numbers.json\n\nIt touches no tape and no forecast: it reads published result files (S0.1c, S0.1e) and checks that each quoted text\nequals the source value formatted as quoted. Numbers quoted from documents or the team's config are checked against\ntheir source text and, where the source gives inputs, recomputed (DOC_CHECKS); the rest are listed with\n`checked: false`. The claims lint (ops/claims_lint.ts, P7) reads `numbers[].text`; a number in a judge-facing file that\nis not listed here must carry a study label.\n\nEntry: id, text (as quoted, ASCII minus), value, source (\"path#/json/pointer\" or a document section), study, checked,\nmatches, note. `matches` is false when the source no longer gives the quoted text (the build reports it; nothing is\nrewritten silently).\n",
+ "created_utc": "2026-12-03T04:07:10+00:00",
+ "doc": "Every number the PREREG, README, docs/video.md and app/** quote, with its source and study label (spec 11, J13).\n\n    cd research && .venv/bin/python v12/prereg_numbers.py      # writes research/v12/prereg_numbers.json\n\nIt touches no tape and no forecast: it reads published result files (S0.1c, S0.1e) and checks that each quoted text\nequals the source value formatted as quoted. Numbers quoted from documents or the team's config are checked against\ntheir source text and, where the source gives inputs, recomputed (DOC_CHECKS); the rest are listed with\n`checked: false`. A quote that is found in its source but whose underlying fact is not recorded anywhere (UNVERIFIED:\nthe 32,768 fuzz runs) is `checked: false`, `matches: null`, with `quote_in_source` and a note saying what is missing.\nRows from parity.py's chain mode and parity_d43.py carry a chain-semantics study label (spec D24 or D43), not the float\ntwin's. The claims lint (ops/claims_lint.ts, P7) reads `numbers[].text`; a number in a judge-facing file that\nis not listed here must carry a study label.\n\nEntry: id, text (as quoted, ASCII minus), value, source (\"path#/json/pointer\" or a document section), study, checked,\nmatches, note. `matches` is false when the source no longer gives the quoted text (the build reports it; nothing is\nrewritten silently).\n",
  "sources_sha256": {
   "research/ensemble/results.json": "996c9fbf8d7c45f9482ec30ab9cc8e62fe045b810ef51b8d458f31fd2c34158e",
   "research/ensemble/vault.json": "8a4587998aa8f47ee70a55972a21242f7067eb21a4bdbb5139875621428b5fb9",
@@ -8,8 +8,10 @@
   "research/v12/results/gate_onsets.json": "3092914a1cced3ce3db8fc7e9c089605406675ca5f4455a454328eaa028a4268",
   "research/v12/results/boot.json": "db33d9061bc63246d92ac4eaeaf00ccc4c5d1672de554b46e5302addbb34e433",
   "research/v12/results/vault_v12.json": "bac9256b3a045e1a9129924f3dc6f64fa54452d82123a2f76449440a41e50aff",
+  "research/v12/results/echain_excl.json": "4d4221cb96fc1d9315852810fe1d10168dc5d93e9824a766c7cd7ccd52a357bc",
   "research/v12/results/w0_blind.json": "1df4285de57e1928386d9ec9654be16f6cef6c4664c5ce33d36ffc1ee2671c14",
-  "research/v12/results/parity.json": "10855b20dc098192d53253e7761e041913b5bda21f0c52f350bfc7f296f673e5"
+  "research/v12/results/parity.json": "10855b20dc098192d53253e7761e041913b5bda21f0c52f350bfc7f296f673e5",
+  "research/v12/results/parity_d43.json": "b62944fa5169efdca20551ec773fb4b703636191ab7ba7fc887ecd6100163045"
  },
  "numbers": [
   {
@@ -1276,6 +1278,61 @@
    "note": ""
   },
   {
+   "id": "vault.e_chain.material_publishes",
+   "text": "2,671",
+   "value": 2671,
+   "source": "research/v12/results/vault_v12.json#/sets/bank-clean_x1/arms/E_chain/trigger/material_publishes",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "2,671",
+   "note": "material TRIGGER publishes over the 398 bank-clean episodes, 1x"
+  },
+  {
+   "id": "vault.e_chain.pokes_executed",
+   "text": "1,329",
+   "value": 1329,
+   "source": "research/v12/results/vault_v12.json#/sets/bank-clean_x1/arms/E_chain/trigger/pokes_led_to_executed_run",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "1,329",
+   "note": "UPPER BOUND on runs the poke caused: counts pokes at ticks where the vault's own flow, a watched-market flow or the heartbeat was also due; the exclusive count is vault.e_chain.exclusive_executed"
+  },
+  {
+   "id": "vault.e_chain.share_executed",
+   "text": "49.8%",
+   "value": 0.49756645451141895,
+   "source": "research/v12/results/vault_v12.json#/sets/bank-clean_x1/arms/E_chain/trigger/share_material_led_to_executed_run",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "49.8%",
+   "note": "upper bound (see vault.e_chain.pokes_executed); exclusive share 47.8%"
+  },
+  {
+   "id": "vault.e_chain.exclusive_executed",
+   "text": "1,277",
+   "value": 1277,
+   "source": "research/v12/results/echain_excl.json#/sets/bank-clean_x1/exclusive_executed_runs",
+   "study": "S0.1e (float twin, seen data, descriptive; POST HOC count)",
+   "checked": true,
+   "matches": true,
+   "formatted": "1,277",
+   "note": "executed poke runs at ticks where no other trigger was due (DECLARE-5 section 2); a count of ticks, not of runs caused (a poke-made run moves later runs)"
+  },
+  {
+   "id": "vault.e_chain.exclusive_share",
+   "text": "47.8%",
+   "value": 0.4780980906027705,
+   "source": "research/v12/results/echain_excl.json#/sets/bank-clean_x1/share_material_exclusive_executed_run",
+   "study": "S0.1e (float twin, seen data, descriptive; POST HOC count)",
+   "checked": true,
+   "matches": true,
+   "formatted": "47.8%",
+   "note": "of 2,671 material publishes"
+  },
+  {
    "id": "w0.team_default.median_min",
    "text": "61",
    "value": 61.333333333333336,
@@ -1335,22 +1392,361 @@
    "text": "0.833",
    "value": 0.8334883720930233,
    "source": "research/v12/results/parity.json#/sets/kelp/chain/halla/cov_alt",
-   "study": "S0.1e (float twin, seen data, descriptive)",
+   "study": "S0.1e (chain-semantics recomputation in Python, spec D24, Q15/Q24, seen data, descriptive)",
    "checked": true,
    "matches": true,
    "formatted": "0.833",
-   "note": "KelpDAO ENS coverage with spec D24's clamped mixing in fixed point (D-9; misses the 0.2 pp tolerance)"
+   "note": "KelpDAO ENS coverage with spec D24's clamped mixing in fixed point (D-9, declared run; misses the 0.2 pp tolerance)"
   },
   {
    "id": "parity.kelp.log10E_max_chain",
    "text": "0.19",
    "value": 0.19017654620652644,
    "source": "research/v12/results/parity.json#/eprocess_scaled_ens_vs_cp1/kelp/log10E_max_chain",
-   "study": "S0.1e (float twin, seen data, descriptive)",
+   "study": "S0.1e (chain-semantics recomputation in Python, spec D24, Q15/Q24, seen data, descriptive)",
    "checked": true,
    "matches": true,
    "formatted": "0.19",
    "note": "scaled-Delta e-process ENS vs CP1 on KelpDAO under D24 (float twin: 1.86)"
+  },
+  {
+   "id": "parity.kelp.log10E_max_off",
+   "text": "1.86",
+   "value": 1.864630496735995,
+   "source": "research/v12/results/parity.json#/eprocess_scaled_ens_vs_cp1/kelp/log10E_max_off",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "1.86",
+   "note": "scaled-Delta e-process ENS vs CP1 on KelpDAO, float twin (PREREG R-TAPE's E about 73)"
+  },
+  {
+   "id": "parity_d43.kelp.ens_coverage",
+   "text": "0.901",
+   "value": 0.9013953488372093,
+   "source": "research/v12/results/parity_d43.json#/sets/kelp/declared/d43/halla/cov_alt",
+   "study": "S0.1e (chain-semantics recomputation in Python, spec D43, Q15/Q24, seen data, descriptive; POST HOC design change)",
+   "checked": true,
+   "matches": true,
+   "formatted": "0.901",
+   "note": "KelpDAO ENS coverage under D43 (float 0.903, D24 0.833); declared D-9 metric"
+  },
+  {
+   "id": "parity_d43.kelp.log10E_max",
+   "text": "1.77",
+   "value": 1.7715506226754536,
+   "source": "research/v12/results/parity_d43.json#/eprocess_scaled_ens_vs_cp1/kelp/d43/log10E_max",
+   "study": "S0.1e (chain-semantics recomputation in Python, spec D43, Q15/Q24, seen data, descriptive; POST HOC design change)",
+   "checked": true,
+   "matches": true,
+   "formatted": "1.77",
+   "note": "scaled-Delta e-process ENS vs CP1 on KelpDAO under D43, peak (float 1.86, D24 0.19)"
+  },
+  {
+   "id": "parity_d43.kelp.E_peak",
+   "text": "59",
+   "value": 1.7715506226754536,
+   "source": "research/v12/results/parity_d43.json#/eprocess_scaled_ens_vs_cp1/kelp/d43/log10E_max",
+   "study": "S0.1e (chain-semantics recomputation in Python, spec D43, Q15/Q24, seen data, descriptive; POST HOC design change)",
+   "checked": true,
+   "matches": true,
+   "formatted": "59",
+   "note": "E at the peak, 10^1.77 (float about 73)"
+  },
+  {
+   "id": "parity_d43.train.ens_l90",
+   "text": "+0.22%",
+   "value": 0.0022215622978405403,
+   "source": "research/v12/results/parity_d43.json#/sets/train/declared/d43/halla/rel",
+   "study": "S0.1e (chain-semantics recomputation in Python, spec D43, Q15/Q24, seen data, descriptive; POST HOC design change)",
+   "checked": true,
+   "matches": true,
+   "formatted": "+0.22%",
+   "note": "ENS L90 change against float, july-train (tolerance 0.1%: missed)"
+  },
+  {
+   "id": "parity_d43.kelp.ens_l90",
+   "text": "+0.11%",
+   "value": 0.0011381966660832799,
+   "source": "research/v12/results/parity_d43.json#/sets/kelp/declared/d43/halla/rel",
+   "study": "S0.1e (chain-semantics recomputation in Python, spec D43, Q15/Q24, seen data, descriptive; POST HOC design change)",
+   "checked": true,
+   "matches": true,
+   "formatted": "+0.11%",
+   "note": "ENS L90 change against float, KelpDAO (tolerance 0.1%: missed)"
+  },
+  {
+   "id": "parity_d43.eproc_max_diff",
+   "text": "0.26",
+   "value": 0.2569426736820425,
+   "source": "research/v12/results/parity_d43.json#/eprocess_scaled_ens_vs_cp1/train/d43/max_abs_diff_log10E",
+   "study": "S0.1e (chain-semantics recomputation in Python, spec D43, Q15/Q24, seen data, descriptive; POST HOC design change)",
+   "checked": true,
+   "matches": true,
+   "formatted": "0.26",
+   "note": "largest |delta log10 E| against float over the three sets (july-train; tolerance 0.05: missed)"
+  },
+  {
+   "id": "parity_d43.kelp.b_board_b_late_open",
+   "text": "909",
+   "value": 909,
+   "source": "research/v12/results/parity_d43.json#/kelpdao_tier_change_ticks/B|b/change_ticks/d43/6",
+   "study": "S0.1e (chain-semantics recomputation in Python, spec D43, Q15/Q24, seen data, descriptive; POST HOC design change)",
+   "checked": true,
+   "matches": true,
+   "formatted": "909",
+   "note": "B's last KelpDAO interval under board (b) opens at tick 909 (float 930); the crunch window is unchanged"
+  },
+  {
+   "id": "parity_d43.kelp.b_board_b_late_open_float",
+   "text": "930",
+   "value": 930,
+   "source": "research/v12/results/parity_d43.json#/kelpdao_tier_change_ticks/B|b/change_ticks/off/6",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "930",
+   "note": "the same interval in the float twin"
+  },
+  {
+   "id": "parity_d43.kelp.ens_cpg_lane",
+   "text": "0.889",
+   "value": {
+    "cp1": {
+     "ref": "cp1",
+     "L90_ref": 8.46788539134985,
+     "L90_alt": 9.84491331999389,
+     "rel": 0.162617686116856,
+     "cov_ref": 0.8784496124031008,
+     "cov_alt": 0.877829457364341,
+     "cov_diff_pp": -0.06201550387597843,
+     "l90_ok": false,
+     "cov_ok": true
+    },
+    "cp2": {
+     "ref": "cp2",
+     "L90_ref": 7.734571304933496,
+     "L90_alt": 9.303732078390139,
+     "rel": 0.2028762437623084,
+     "cov_ref": 0.8824806201550388,
+     "cov_alt": 0.8815503875968992,
+     "cov_diff_pp": -0.09302325581396209,
+     "l90_ok": false,
+     "cov_ok": true
+    },
+    "cp3": {
+     "ref": "cp3",
+     "L90_ref": 6.889488515636968,
+     "L90_alt": 8.59512703115704,
+     "rel": 0.24757113850307033,
+     "cov_ref": 0.888062015503876,
+     "cov_alt": 0.8877519379844961,
+     "cov_diff_pp": -0.031007751937983663,
+     "l90_ok": false,
+     "cov_ok": true
+    },
+    "esn": {
+     "ref": "esn",
+     "L90_ref": 6.779458088221351,
+     "L90_alt": 8.086379551153088,
+     "rel": 0.19277668597175723,
+     "cov_ref": 0.8933333333333333,
+     "cov_alt": 0.8948837209302326,
+     "cov_diff_pp": 0.15503875968992942,
+     "l90_ok": false,
+     "cov_ok": true
+    },
+    "lin": {
+     "ref": "lin",
+     "L90_ref": 7.628763696731485,
+     "L90_alt": 10.0384338589521,
+     "rel": 0.31586640483477413,
+     "cov_ref": 0.8874418604651163,
+     "cov_alt": 0.8865116279069768,
+     "cov_diff_pp": -0.09302325581395099,
+     "l90_ok": false,
+     "cov_ok": true
+    },
+    "halla": {
+     "ref": "halla",
+     "L90_ref": 7.170238840107973,
+     "L90_alt": 8.750702228144554,
+     "rel": 0.22041990835730396,
+     "cov_ref": 0.9026356589147286,
+     "cov_alt": 0.9013953488372093,
+     "cov_diff_pp": -0.12403100775193465,
+     "l90_ok": false,
+     "cov_ok": true
+    },
+    "esn_frz": {
+     "ref": "esn_frz",
+     "L90_ref": 7.935950032764998,
+     "L90_alt": 7.960148115746843,
+     "rel": 0.0030491727999721885,
+     "cov_ref": 0.9001550387596899,
+     "cov_alt": 0.8995348837209303,
+     "cov_diff_pp": -0.062015503875967326,
+     "l90_ok": false,
+     "cov_ok": true
+    },
+    "esn_frz_wide": {
+     "ref": "esn_frz",
+     "L90_ref": 7.935950032764998,
+     "L90_alt": 9.34644877492653,
+     "rel": 0.17773533557268317,
+     "cov_ref": 0.9001550387596899,
+     "cov_alt": 0.8995348837209303,
+     "cov_diff_pp": -0.062015503875967326,
+     "l90_ok": false,
+     "cov_ok": true
+    }
+   },
+   "source": "research/v12/results/parity_d43.json#/sets/kelp/lane/d43",
+   "study": "S0.1e (chain-semantics recomputation in Python, spec D43, Q15/Q24, seen data, descriptive; POST HOC design change)",
+   "checked": true,
+   "matches": true,
+   "formatted": "0.889",
+   "note": "KelpDAO ENS/CPg L90 ratio scored on the lanes (float 0.847: S0.1c clipped forecasts to [0, 1])"
+  },
+  {
+   "id": "parity_d43.kelp.ens_cpg_declared",
+   "text": "0.850",
+   "value": {
+    "cp1": {
+     "L90_ref": 8.46788539134985,
+     "L90_alt": 8.443607167650141,
+     "rel": -0.002867094035602924,
+     "labels": 3225,
+     "cov_ref": 0.8784496124031008,
+     "cov_alt": 0.877829457364341,
+     "cov_diff_pp": -0.06201550387597843,
+     "l90_ok": false,
+     "cov_ok": true,
+     "max_abs_diff": 0.0006362125782298778
+    },
+    "cp2": {
+     "L90_ref": 7.734571304933496,
+     "L90_alt": 7.7791623762417,
+     "rel": 0.005765163905045556,
+     "labels": 3225,
+     "cov_ref": 0.8824806201550388,
+     "cov_alt": 0.8815503875968992,
+     "cov_diff_pp": -0.09302325581396209,
+     "l90_ok": false,
+     "cov_ok": true,
+     "max_abs_diff": 0.001049021047287213
+    },
+    "cp3": {
+     "L90_ref": 6.889488515636968,
+     "L90_alt": 6.90804207021954,
+     "rel": 0.002693023515528248,
+     "labels": 3225,
+     "cov_ref": 0.888062015503876,
+     "cov_alt": 0.8877519379844961,
+     "cov_diff_pp": -0.031007751937983663,
+     "l90_ok": false,
+     "cov_ok": true,
+     "max_abs_diff": 0.0011286170765482106
+    },
+    "esn": {
+     "L90_ref": 6.779458088221351,
+     "L90_alt": 6.772411655645275,
+     "rel": -0.0010393799156777073,
+     "labels": 3225,
+     "cov_ref": 0.8933333333333333,
+     "cov_alt": 0.8948837209302326,
+     "cov_diff_pp": 0.15503875968992942,
+     "l90_ok": false,
+     "cov_ok": true,
+     "max_abs_diff": 0.0008018376721474763
+    },
+    "lin": {
+     "L90_ref": 7.628763696731485,
+     "L90_alt": 7.651867696842726,
+     "rel": 0.0030285379164567416,
+     "labels": 3225,
+     "cov_ref": 0.8874418604651163,
+     "cov_alt": 0.8865116279069768,
+     "cov_diff_pp": -0.09302325581395099,
+     "l90_ok": false,
+     "cov_ok": true,
+     "max_abs_diff": 0.0008544921875
+    },
+    "halla": {
+     "L90_ref": 7.170238840107973,
+     "L90_alt": 7.178399982050804,
+     "rel": 0.0011381966660832799,
+     "labels": 3225,
+     "cov_ref": 0.9026356589147286,
+     "cov_alt": 0.9013953488372093,
+     "cov_diff_pp": -0.12403100775193465,
+     "l90_ok": false,
+     "cov_ok": true,
+     "max_abs_diff": 0.00040756310313017075
+    },
+    "esn_frz": {
+     "L90_ref": 7.935950032764998,
+     "L90_alt": 7.960148115746843,
+     "rel": 0.0030491727999721885,
+     "labels": 3225,
+     "cov_ref": 0.9001550387596899,
+     "cov_alt": 0.8995348837209303,
+     "cov_diff_pp": -0.062015503875967326,
+     "l90_ok": false,
+     "cov_ok": true,
+     "max_abs_diff": 0.0004889307537417897
+    }
+   },
+   "source": "research/v12/results/parity_d43.json#/sets/kelp/declared/d43",
+   "study": "S0.1e (chain-semantics recomputation in Python, spec D43, Q15/Q24, seen data, descriptive; POST HOC design change)",
+   "checked": true,
+   "matches": true,
+   "formatted": "0.850",
+   "note": "the same ratio under the declared (clipped) metric"
+  },
+  {
+   "id": "parity_d43.kelp.lane_log10E_max",
+   "text": "1.78",
+   "value": 1.778576396025808,
+   "source": "research/v12/results/parity_d43.json#/lane_eprocess_scaled_ens_vs_cp1/kelp/d43/log10E_max",
+   "study": "S0.1e (chain-semantics recomputation in Python, spec D43, Q15/Q24, seen data, descriptive; POST HOC design change)",
+   "checked": true,
+   "matches": true,
+   "formatted": "1.78",
+   "note": "e-process ENS vs CP1 on KelpDAO scored on the lanes, peak"
+  },
+  {
+   "id": "parity_d43.kelp.lane_E_peak",
+   "text": "60",
+   "value": 1.778576396025808,
+   "source": "research/v12/results/parity_d43.json#/lane_eprocess_scaled_ens_vs_cp1/kelp/d43/log10E_max",
+   "study": "S0.1e (chain-semantics recomputation in Python, spec D43, Q15/Q24, seen data, descriptive; POST HOC design change)",
+   "checked": true,
+   "matches": true,
+   "formatted": "60",
+   "note": "E at that peak"
+  },
+  {
+   "id": "parity_d43.kelp.esn_frz_wide_lane",
+   "text": "0.865",
+   "value": 0.8651820328643114,
+   "source": "research/v12/results/parity_d43.json#/sets/kelp/lane/esn_over_esn_frz/d43|esn/esn_frz_wide/alt",
+   "study": "S0.1e (chain-semantics recomputation in Python, spec D43, Q15/Q24, seen data, descriptive; POST HOC design change)",
+   "checked": true,
+   "matches": true,
+   "formatted": "0.865",
+   "note": "ESN/ESN-FRZ L90 ratio on KelpDAO, FRZ on the wide lane (spec D43), scored on the lanes"
+  },
+  {
+   "id": "parity_d43.kelp.esn_frz_float",
+   "text": "0.854",
+   "value": 0.8542717708946174,
+   "source": "research/v12/results/parity_d43.json#/sets/kelp/lane/esn_over_esn_frz/d43|esn/esn_frz_wide/ref",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "0.854",
+   "note": "the same ratio in the float twin"
   },
   {
    "id": "rr.heartbeat_h",
@@ -1397,17 +1793,6 @@
    "note": "spec 9.3/9.4 text checked; arithmetic: 326.0k gas x 100 gwei per tick x 1067 ticks/day + events 16.46 = 51.25 REACT/day (estimate)"
   },
   {
-   "id": "fuzz.runs",
-   "text": "32,768",
-   "value": 32768,
-   "source": "docs/vault.md 2.3",
-   "study": "Foundry fuzz",
-   "checked": true,
-   "matches": true,
-   "formatted": "32,768",
-   "note": "docs/vault.md 2.3: the liquidity fuzzers passed 32,768 runs each"
-  },
-  {
    "id": "horizon.minutes",
    "text": "10.7",
    "value": 10.666666666666666,
@@ -1428,6 +1813,17 @@
    "matches": true,
    "formatted": "633 of 701",
    "note": "S0.1 (v1 configuration): fast onsets within one RR minGap"
+  },
+  {
+   "id": "fuzz.runs",
+   "text": "32,768",
+   "value": 32768,
+   "source": "docs/vault.md 2.3",
+   "study": "Foundry fuzz (vault package's own report; no run recorded)",
+   "checked": false,
+   "matches": null,
+   "quote_in_source": false,
+   "note": "NOT VERIFIED: the quote matches docs/vault.md 2.3 ('passed 32,768 runs each' -- NO LONGER IN THE TEXT), but no run with 32,768 fuzz runs is recorded in this repository: foundry.toml sets ci 4,096, default 512 and no log or command for 32,768 runs exists (reports/phase1.md: 'the vault package also reports 32,768 runs'). Drop the number or qualify it as the vault package's own report until the run and its log are recorded under reports/."
   },
   {
    "id": "hedge.beta30.l90",
