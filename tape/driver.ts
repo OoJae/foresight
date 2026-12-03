@@ -313,7 +313,9 @@ export async function runDriver(opts: DriverOptions): Promise<DriverResult> {
     const set = await send("setExpectedSchedule", [expected]);
     if (set.receipt.status !== "success") throw new Error(`setExpectedSchedule reverted (${set.receipt.transactionHash})`);
     log(`opening ${tape.open.label}`);
-    const { receipt } = await send("openTape", [tape.open], 20_000_000n);
+    // openTape costs about 3.5M (fork-measured); its limit stays under EIP-7825's 2^24 per-transaction cap, which
+    // Base Sepolia enforces ("gas limit too high" above it).
+    const { receipt } = await send("openTape", [tape.open], TX_GAS_CAP);
     if (receipt.status !== "success") throw new Error(`openTape reverted (${receipt.transactionHash})`);
     state = await readState(pc, opts.driver);
   } else if (state.tapeId !== tape.open.tapeId) {
