@@ -10,6 +10,9 @@ import { IPayable } from "@reactive/src/interfaces/IPayable.sol";
 import { CallbackProxy } from "@system/omni/CallbackProxy.sol";
 import { ERC1967Proxy } from "@system/omni/proxies/ERC1967Proxy.sol";
 import { IVaultV2 } from "@vault-v2/interfaces/IVaultV2.sol";
+import { IVaultV2Factory } from "@vault-v2/interfaces/IVaultV2Factory.sol";
+import { IMorphoMarketV1AdapterV2 } from "@vault-v2/adapters/interfaces/IMorphoMarketV1AdapterV2.sol";
+import { IMorphoMarketV1AdapterV2Factory } from "@vault-v2/adapters/interfaces/IMorphoMarketV1AdapterV2Factory.sol";
 import { MarketParams } from "@morpho-blue/interfaces/IMorpho.sol";
 
 import { ReactiveAllocator } from "@team/ReactiveAllocator.sol";
@@ -25,6 +28,9 @@ import { FR, Pub, Core } from "../../../src/reactive/lib/FRStorage.sol";
 import { ForesightTypes as T } from "../../../src/interfaces/IForecastStore.sol";
 import { RevivableLock, IReallocationReactiveLifecycle } from "../../../src/lab/RevivableLock.sol";
 import { Frame, Tick, SrcLog, OpenParams, TapeFormat as F } from "../../../src/lab/TapeTypes.sol";
+import { ExperimentMeter } from "../../../src/lab/ExperimentMeter.sol";
+import { IWithdrawRecorder } from "../../../src/lab/WithdrawProbe.sol";
+import { ITapeDriverView } from "../../../src/lab/interfaces/ILabHooks.sol";
 
 import { LabFixture } from "../../lab/helpers/LabFixture.sol";
 import { FRConfig } from "../../../script/lib/FRConfig.sol";
@@ -46,6 +52,12 @@ import { FRConfig } from "../../../script/lib/FRConfig.sol";
 /// with `StackConfig.armE`, arm E: FR-E (TRIGGER: CP1, no gate, a material move of 2 pp pokes) owning its own RR-E,
 /// allocator-E, and vault 1 registered on the team's Equalize (FR-E's publishes are inert for it; only the poke
 /// differs from arm A). RR-AC then runs vault A alone.
+///
+/// **The Mini's topology** (`StackConfig.miniArms`; deploy/mini.json `arms` = 5, script/Mini.s.sol, LabDeploy mask 0x5;
+/// spec-v1.2 5.5, D34) deploys arms A and B only: vaults A and B (no vault in slots 1 and 3), allocators AC and B, the
+/// store with FR-LAB as its only source, RR-AC on vault A alone (the Mini's RR-A, handed to the RevivableLock) and RR-B
+/// owned by FR-LAB; no C2, no D, no RR-D, no FR-BASE, no arm E. Base and Lasna funding are deploy/mini.json's. The 12
+/// clone markets and the driver's four triplets stay, as on the Mini's Base side. `make mini` and `make demo` use it.
 ///
 /// **v1.2 FR deployment** (build plan P5 L2; `script/lib/FRConfig.sol`): `ModelParams`, `EnsParams` and `TierParams`
 /// from `deploy/fr-params.json` for every instance (the same `TierParams`, spec-v1.2 6); after the wiring,
@@ -129,6 +141,9 @@ abstract contract LabStack is ReactiveTest, LabFixture {
     /// @param initLab InitState file for FR-LAB (`FRConfig` format, hash-checked); "" = no `initState`.
     /// @param initBase ... for FR-BASE. @param initE ... for FR-E.
     /// @param lock `lockConfig()` on every FR, last.
+    /// @param miniArms deploy/mini.json's topology (`arms` = 5): arms A and B only, RR-AC on vault A alone, no C2, no D,
+    /// no RR-D, no FR-BASE (allocD, rrD, frBase stay zero, as do vaults[1], vaults[3] and their adapters); the Mini's
+    /// funding. Not combinable with `armE`. False (the default) keeps the lab's four arms.
     struct StackConfig {
         bytes32 tapeId;
         bytes32[3] marketIds;
@@ -142,7 +157,15 @@ abstract contract LabStack is ReactiveTest, LabFixture {
         string initBase;
         string initE;
         bool lock;
+        bool miniArms;
     }
+
+    /// @dev deploy/mini.json `.funding` (spec-v1.2 9.4 O4): Base prepaid callback credit (store, each allocator) and the
+    /// Lasna balances PHASE=lasna sends (each RR, FR-LAB). `StackConfig.miniArms` only; the lab keeps spec 5.6's.
+    uint256 internal constant MINI_STORE_WEI = 0.005 ether;
+    uint256 internal constant MINI_ALLOCATOR_WEI = 0.01 ether;
+    uint256 internal constant MINI_RR_WEI = 2 ether;
+    uint256 internal constant MINI_FR_WEI = 30 ether;
 
     StackConfig internal cfg;
     FeeMode internal fees = FeeMode.Subsidized;
@@ -175,13 +198,18 @@ abstract contract LabStack is ReactiveTest, LabFixture {
 
     /// @notice Deploys and wires the whole stack in the order of the spec section 10 runbook.
     function _deployStack(StackConfig memory c) internal {
+        require(!(c.miniArms && c.armE), "LabStack: miniArms (arms A and B) has no slot 1, so no arm E");
+        // The lab's four arms, or the Mini's two (`miniArms`: A and B; deploy/mini.json `arms` = 5).
+        bool lab = !c.miniArms;
         cfg = c;
         _reactiveSetUp(LASNA);
         _registerLiveChain(BASE_SEPOLIA);
 
-        // 1. Base Sepolia: mocks, oracles, clone markets, vaults and adapters, driver, probe, meter (lab fixture).
+        // 1. Base Sepolia: mocks, oracles, clone markets, vaults and adapters, driver, probe, meter (lab fixture). The
+        //    Mini's base has vaults A and B only.
         _switchToChain(BASE_SEPOLIA);
-        _deployLab(true, c.startTime);
+        _deployLab(lab, c.startTime);
+        if (!lab) _deployMiniVaults();
         t0 = c.startTime;
         equalize = new EqualizeUtilizationsStrategy();
         strategy = new ForesightStrategy();
@@ -193,17 +221,17 @@ abstract contract LabStack is ReactiveTest, LabFixture {
         vm.startPrank(rrOperator);
         rrAC = new ReallocationReactive(FR.CRON1000, 8);
         rrB = new ReallocationReactive(FR.CRON1000, 8);
-        rrD = new ReallocationReactive(FR.CRON1000, 8);
+        if (lab) rrD = new ReallocationReactive(FR.CRON1000, 8);
         if (c.armE) rrE = new ReallocationReactive(FR.CRON1000, 8);
         vm.stopPrank();
         frLab = new ForesightReactive(_frDeployment(FR.MODE_MODEL));
-        frBase = new ForesightReactive(_frDeployment(FR.MODE_BASELINE));
+        if (lab) frBase = new ForesightReactive(_frDeployment(FR.MODE_BASELINE));
         if (c.armE) frE = new ForesightReactive(_frDeployment(FR.MODE_TRIGGER));
         _registerContract(LASNA, address(rrAC));
         _registerContract(LASNA, address(rrB));
-        _registerContract(LASNA, address(rrD));
+        if (lab) _registerContract(LASNA, address(rrD));
         _registerContract(LASNA, address(frLab));
-        _registerContract(LASNA, address(frBase));
+        if (lab) _registerContract(LASNA, address(frBase));
         if (c.armE) {
             _registerContract(LASNA, address(rrE));
             _registerContract(LASNA, address(frE));
@@ -213,45 +241,52 @@ abstract contract LabStack is ReactiveTest, LabFixture {
         _switchToChain(BASE_SEPOLIA);
         allocAC = new ReactiveAllocator(IPayable(payable(proxy)), address(rrAC), curator);
         allocB = new ReactiveAllocator(IPayable(payable(proxy)), address(rrB), curator);
-        allocD = new ReactiveAllocator(IPayable(payable(proxy)), address(rrD), curator);
+        if (lab) allocD = new ReactiveAllocator(IPayable(payable(proxy)), address(rrD), curator);
         if (c.armE) allocE = new ReactiveAllocator(IPayable(payable(proxy)), address(rrE), curator);
 
-        // 2. Vault wiring. Slot 1: C2 (STATIC under allocator AC) or E (the team's Equalize under allocator E).
+        // 2. Vault wiring. Slot 1: C2 (STATIC under allocator AC) or E (the team's Equalize under allocator E); none
+        //    in the Mini.
         _wireVault(ARM_A, allocAC, _equalizeSettings());
-        if (c.armE) _wireVault(ARM_E, allocE, _equalizeSettings());
-        else _wireVault(ARM_C2, allocAC, _foresightSettings(allocAC, ForesightStrategy.Mode.STATIC, address(0)));
+        if (c.armE) {
+            _wireVault(ARM_E, allocE, _equalizeSettings());
+        } else if (lab) {
+            _wireVault(ARM_C2, allocAC, _foresightSettings(allocAC, ForesightStrategy.Mode.STATIC, address(0)));
+        }
         _wireVault(ARM_B, allocB, _foresightSettings(allocB, ForesightStrategy.Mode.FORECAST, address(frLab)));
-        _wireVault(ARM_D, allocD, _foresightSettings(allocD, ForesightStrategy.Mode.FORECAST, address(frBase)));
+        if (lab) {
+            _wireVault(ARM_D, allocD, _foresightSettings(allocD, ForesightStrategy.Mode.FORECAST, address(frBase)));
+        }
 
         // 3. Store: the lab sources, slots primed with the ids each publishes (its own triplet's clone ids). FR-E is a
-        //    source too (its ack gates its poke), though no strategy reads it.
+        //    source too (its ack gates its poke), though no strategy reads it. The Mini's only source is FR-LAB.
         vm.startPrank(storeOwner);
         store.setSource(address(frLab), true, _cloneIds(ARM_B));
-        store.setSource(address(frBase), true, _cloneIds(ARM_D));
+        if (lab) store.setSource(address(frBase), true, _cloneIds(ARM_D));
         if (c.armE) store.setSource(address(frE), true, _cloneIds(ARM_E));
         vm.stopPrank();
-        // Funding (spec 5.6): 0.02 ETH per store, 0.05 ETH per allocator.
-        vm.deal(address(store), 0.02 ether);
-        vm.deal(address(allocAC), 0.05 ether);
-        vm.deal(address(allocB), 0.05 ether);
-        vm.deal(address(allocD), 0.05 ether);
-        if (c.armE) vm.deal(address(allocE), 0.05 ether);
+        // Funding: the lab's spec 5.6 (0.02 ETH per store, 0.05 ETH per allocator), or the Mini's deploy/mini.json.
+        uint256 allocWei = lab ? 0.05 ether : MINI_ALLOCATOR_WEI;
+        vm.deal(address(store), lab ? 0.02 ether : MINI_STORE_WEI);
+        vm.deal(address(allocAC), allocWei);
+        vm.deal(address(allocB), allocWei);
+        if (lab) vm.deal(address(allocD), allocWei);
+        if (c.armE) vm.deal(address(allocE), allocWei);
 
         _registerContract(BASE_SEPOLIA, address(driver));
         _registerContract(BASE_SEPOLIA, address(store));
         _registerContract(BASE_SEPOLIA, address(allocAC));
         _registerContract(BASE_SEPOLIA, address(allocB));
-        _registerContract(BASE_SEPOLIA, address(allocD));
+        if (lab) _registerContract(BASE_SEPOLIA, address(allocD));
         if (c.armE) _registerContract(BASE_SEPOLIA, address(allocE));
         for (uint256 j; j < 4; ++j) {
-            _registerContract(BASE_SEPOLIA, address(vaults[j]));
+            if (address(vaults[j]) != address(0)) _registerContract(BASE_SEPOLIA, address(vaults[j]));
         }
         if (c.watchClones) _registerContract(BASE_SEPOLIA, address(morpho));
 
         // 4 (cont). Lasna wiring: the team RRs, RR-AC handed to the lock, then each FR and its RR.
         _switchToChain(LASNA);
         _wireRR(rrAC, allocAC, ARM_A);
-        if (!c.armE) {
+        if (lab && !c.armE) {
             vm.prank(rrOperator);
             rrAC.addVault(BASE_SEPOLIA, address(vaults[ARM_C2]), _rrParams());
             if (c.watchClones) _watch(rrAC, ARM_C2);
@@ -262,30 +297,95 @@ abstract contract LabStack is ReactiveTest, LabFixture {
         lock = new RevivableLock(IReallocationReactiveLifecycle(address(rrAC)));
 
         _wireRR(rrB, allocB, ARM_B);
-        _wireRR(rrD, allocD, ARM_D);
+        if (lab) _wireRR(rrD, allocD, ARM_D);
         if (c.armE) _wireRR(rrE, allocE, ARM_E);
         _wireFR(frLab, rrB, allocB, ARM_B);
-        _wireFR(frBase, rrD, allocD, ARM_D);
+        if (lab) _wireFR(frBase, rrD, allocD, ARM_D);
         if (c.armE) _wireFR(frE, rrE, allocE, ARM_E);
         if (c.labH != 0 || c.permissiveLabTiers) _tuneLab(c.labH, c.permissiveLabTiers);
 
         // v1.2 order, last (spec-v1.2 5.2 step 4, 7.9): setKind(kind, true) -> initState -> lockConfig.
         _finishFR(frLab, c.initLab);
-        _finishFR(frBase, c.initBase);
+        if (lab) _finishFR(frBase, c.initBase);
         if (c.armE) _finishFR(frE, c.initE);
 
-        vm.deal(address(frLab), 10 ether);
-        vm.deal(address(frBase), 10 ether);
-        vm.deal(address(rrAC), 10 ether);
-        vm.deal(address(rrB), 10 ether);
-        vm.deal(address(rrD), 10 ether);
+        uint256 frWei = lab ? 10 ether : MINI_FR_WEI;
+        uint256 rrWei = lab ? 10 ether : MINI_RR_WEI;
+        vm.deal(address(frLab), frWei);
+        vm.deal(address(rrAC), rrWei);
+        vm.deal(address(rrB), rrWei);
+        if (lab) {
+            vm.deal(address(frBase), frWei);
+            vm.deal(address(rrD), rrWei);
+        }
         if (c.armE) {
-            vm.deal(address(frE), 10 ether);
-            vm.deal(address(rrE), 10 ether);
+            vm.deal(address(frE), frWei);
+            vm.deal(address(rrE), rrWei);
         }
 
         // Apply every subscription made above.
         _reactUntilQuiescent(FeeMode.Subsidized, 4);
+    }
+
+    /// @dev `StackConfig.miniArms`: the lab fixture's vaults (LabFixture._deployVaults: the canonical factories, the
+    /// caps, the forceDeallocate penalty, L as liquidity market, the probe as the only depositor of 50 tWETH, the
+    /// starting split M1 20 / M2 10 / L 20) for arms A and B only, as LabDeploy deploys mask 0x5 (deploy/mini.json:
+    /// `startSplitBps` [4000, 2000] of `assetsPerVault` 50 tWETH). The fixture built the meter before any vault
+    /// existed; it is rebuilt over [A, 0, B, 0] and set as the probe's recorder and the driver's meter hook.
+    function _deployMiniVaults() internal {
+        IVaultV2Factory vaultFactory = IVaultV2Factory(deployCode("VaultV2Factory.sol:VaultV2Factory"));
+        IMorphoMarketV1AdapterV2Factory adapterFactory = IMorphoMarketV1AdapterV2Factory(
+            deployCode(
+                "MorphoMarketV1AdapterV2Factory.sol:MorphoMarketV1AdapterV2Factory", abi.encode(address(morpho), irm)
+            )
+        );
+        uint8[2] memory arms = [ARM_A, ARM_B];
+        for (uint256 k; k < 2; ++k) {
+            uint256 j = arms[k];
+            IVaultV2 v = IVaultV2(vaultFactory.createVaultV2(operator, address(tWETH), bytes32(j)));
+            IMorphoMarketV1AdapterV2 a =
+                IMorphoMarketV1AdapterV2(adapterFactory.createMorphoMarketV1AdapterV2(address(v)));
+            vaults[j] = v;
+            adapters[j] = a;
+            vm.startPrank(operator);
+            tWETH.setAllowed(address(v), true);
+            tWETH.setAllowed(address(a), true);
+            v.setCurator(curator);
+            vm.stopPrank();
+            _curatorDo(v, abi.encodeCall(IVaultV2.addAdapter, (address(a))));
+            _curatorDo(v, abi.encodeCall(IVaultV2.setIsAllocator, (allocator, true)));
+            _cap(v, abi.encode("this", address(a)));
+            _cap(v, abi.encode("collateralToken", address(mwstETH)));
+            _cap(v, abi.encode("collateralToken", address(mweETH)));
+            for (uint256 r; r < 3; ++r) {
+                _cap(v, abi.encode("this/marketParams", address(a), clones[j * 3 + r]));
+            }
+            _curatorDo(v, abi.encodeCall(IVaultV2.setForceDeallocatePenalty, (address(a), FORCE_DEALLOCATE_PENALTY)));
+            vm.startPrank(allocator);
+            v.setLiquidityAdapterAndData(address(a), abi.encode(clones[j * 3 + 2]));
+            v.setMaxRate(MAX_MAX_RATE);
+            vm.stopPrank();
+        }
+        vm.startPrank(operator);
+        tWETH.mint(address(probe), 2 * VAULT_ASSETS);
+        probe.setVaults(vaults);
+        probe.fund(VAULT_ASSETS);
+        vm.stopPrank();
+        for (uint256 k; k < 2; ++k) {
+            _move(arms[k], 2, 0, 20e18);
+            _move(arms[k], 2, 1, 10e18);
+        }
+        address[4] memory va;
+        address[4] memory ad;
+        for (uint256 j; j < 4; ++j) {
+            va[j] = address(vaults[j]);
+            ad[j] = address(adapters[j]);
+        }
+        meter = new ExperimentMeter(ITapeDriverView(address(driver)), address(probe), va, ad);
+        vm.startPrank(operator);
+        probe.setRecorder(IWithdrawRecorder(address(meter)));
+        driver.setHooks(probe, meter);
+        vm.stopPrank();
     }
 
     /// @dev Registers a chain with reactive-test-lib, then replaces its callback proxy with one carrying the live Base
@@ -384,7 +484,7 @@ abstract contract LabStack is ReactiveTest, LabFixture {
         if (permissive) {
             I.TierParams memory tp = _permissiveTiers();
             frLab.setTierParams(tp);
-            frBase.setTierParams(tp);
+            if (address(frBase) != address(0)) frBase.setTierParams(tp);
             if (cfg.armE) frE.setTierParams(tp);
         }
     }
