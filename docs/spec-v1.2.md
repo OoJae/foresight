@@ -8,7 +8,11 @@ declared miss and **D43** (wide expert lanes, post hoc, before F1), the measured
 implementation details confirmed in §7.11, the hop-B event order (§3.7). **Revised again after phase C** (`24a4dca`,
 `450883b`, `3928b4c`, `5ba911f`, `612bb0c`; red-team log Pass 5): **D44** (the chain scores the store value; q\*_FRZ on
 the wide grid; post hoc, before F1), the gas and sizes measured after D44 (§9), the canonical study labels (§11), and a
-clarification that a downgrade's windDown never pokes (§4.1). **Base:** `dev` at `7b46380`, spec v1.1
+clarification that a downgrade's windDown never pokes (§4.1). **Revised again in phase E** (after phase D's commits
+`0315601`, `9ab6f56`, `d527cae`, `90c97a7`, `8a9a91f`, `16d898e`, `96e4d15`; red-team log Pass 6): the code now
+implements §4.1's closed-gate rule (P1), the gas and sizes after that fix (§9), the warm start rerun on the phase E tree
+(§5.3), the Mini's window and lock check (D21, §5.5, §5.6), the twin's warm-start reproduction (§10), and two §11
+wording rows. **Base:** `dev` at `7b46380`, spec v1.1
 (`docs/spec.md`). **Role:** spec
 owner. This file changes spec v1.1 only where it says so; every v1.1 section it does not name stands. Sections 3–10
 are normative and self-contained for implementers. Companions:
@@ -180,10 +184,10 @@ Where the three inputs disagree, the research wins over the pitch. A measured re
 | D18 | `Committed` (per tick) replaces `Forecast` + `contrib`. `EnsembleStep(tick, hx[])` is emitted in hop B on every scored tick. The network's marginal effect is computed off chain | none (arch recommends, pitch S3) | +2.7k gas (E) in hop B, which has ≥ 27k headroom [A §3.2]. It makes the network's marginal effect a published number (D38). Pass 2: the chart strip shows that effect in bp against the 2 pp threshold, not the weight (J6) |
 | D19 | The pitch's "lock veto" (cut allocations into markets with q90 ≥ 0.99) is **not built** | Pitch §1.4 S2 | No evidence; it changes `src/vault` and needs a re-fuzz; the sketch shows the forecast adds nothing over a tuned rule or a static floor [C §8]. A future study, july-train first |
 | D20 | **FR-MAIN deploys v1.2 only**; no v1.1 shadow on mainnet | Pitch A2: "deploy whatever is green at Dec 3 12:00 UTC, v1.1 if needed" | One model, one record, one REACT spend. FR-MAIN steers nothing, so a later start loses live hours, not claims. A v1.1 shadow would publish the network alone, against the ensemble pitch. "Live through judging" replaces "72 h before the deadline". **Approved by the user on 2026-12-02 (U3).** PREREG C1's MAIN-FORWARD look needs 7 × 24 h live after `lockConfig` (≈ 840 REACT at §9.3's rate) |
-| D21 | **Mini = KelpDAO ticks 250–370 at 1× (17:35–20:16 UTC), kind DEMO**, from the Foundry-computed state at tick 250 (model + coverage board); vaults A and B | Pitch A3: ticks 0–260 at 10×, then 1× | About 121 ticks instead of 370, with no 10× disclosure. The gate state at 17:35 equals the official run's by construction (except the reservoir and EWMA restart). DEMO is never used for claims |
+| D21 | **Mini = KelpDAO ticks 250–370 at 1× (17:35–20:16 UTC), kind DEMO**, from the Foundry-computed **state at the end of tick 249** (model + coverage board; `make mini-state`), the window prepared as `prepare_tape --ticks 249-370 --continues reports/mini-state/tape.json` (row 249 is the opening snapshot; §5.5); vaults A and B | Pitch A3: ticks 0–260 at 10×, then 1× | About 121 ticks instead of 370, with no 10× disclosure. The gate state at 17:35 equals the official run's by construction (except the reservoir and EWMA restart). DEMO is never used for claims. The window and its adjacency check are the orchestrator's phase D decision (red-team log Pass 5, SOLC-2) |
 | D22 | S0.3 (mainnet path probe) is folded into the FR-MAIN deployment | none (pitch agrees) | Saves a separate REACT spend; FR-MAIN's first hour is the probe (build plan O5) |
 | D23 | The FR-level TypeScript twin (R12) is built, off the critical path | Arch: the twin is the warm-start source | Deployment needs Foundry (D10). The twin closes R12 and unlocks "bit-exact FR twin" wording only when its traces pass (§10) |
-| D24 | Chain mixing semantics are normative: committed Q15 experts, Q15 cached weights, Q24-rounded parameters. As first written, every expert lane was **clamped to [0, 1]**; **D43 amends this** (lanes in [0, 65,535] Q15; only the store value is clamped to [0, 1]), and **D44** makes the chain score the store value min(lane, 1) | Research mixes unclamped float experts [A §3.2] | The chain cannot carry unbounded lanes (uint16). A parity rerun (HALLA in the chain's arithmetic) on july-train, the holdout and KelpDAO is reported. **Tolerances (Pass 2, S14):** L90 ±0.1% per predictor; pooled coverage ±0.2 pp; the tier-change ticks on KelpDAO equal under (a) and (b); the e-process path within 0.05 in log10 E; ESN/ESN-FRZ within ±0.1%. Coverage moves about 0.35 pp per Q15 ulp of bias, so ±0.5% L90 alone would not see a coverage shift [RT2 S14]. A miss is reported, never re-tuned (build plan P6). **D-9 ran under the [0, 1] clamp and missed (declared, DECLARE-3; [S0.1e §9]):** ENS coverage on KelpDAO 0.903 (float) against 0.833 (chain-semantics recomputation, spec D24), its e-process peak log10 E 1.86 against 0.19, ENS L90 +1.29% (july-train) and +0.78% (holdout), B's tier changes after tick 375, and the experts' coverage by up to 0.46 pp and L90 by up to 0.58%. The crunch window (open at 347, 358 and 367) held in every mode. That result stays published (PREREG §9); D43 and D44 follow from it, and post hoc they still miss (D44) |
+| D24 | Chain mixing semantics are normative: committed Q15 experts, Q15 cached weights, Q24-rounded parameters. As first written, every expert lane was **clamped to [0, 1]**; **D43 amends this** (lanes in [0, 65,535] Q15; only the store value is clamped to [0, 1]), and **D44** makes the chain score the store value min(lane, 1) | Research mixes unclamped float experts [A §3.2] | The chain cannot carry unbounded lanes (uint16). A parity rerun (HALLA in the chain's arithmetic) on july-train, the holdout and KelpDAO is reported. **Tolerances (Pass 2, S14):** L90 ±0.1% per predictor; pooled coverage ±0.2 pp; the tier-change ticks on KelpDAO equal under (a) and (b); the e-process path within 0.05 in log10 E; ESN/ESN-FRZ within ±0.1%. Coverage moves about 0.35 pp per Q15 ulp of bias, so ±0.5% L90 alone would not see a coverage shift [RT2 S14]. A miss is reported, never re-tuned (build plan P6). **D-9 ran under the [0, 1] clamp and missed (declared, DECLARE-3; [S0.1e §9]):** ENS coverage on KelpDAO 0.903 (float) against 0.833 ("S0.1e (chain-semantics recomputation, spec D24, seen data, descriptive)"), its e-process peak log10 E 1.86 against 0.19, ENS L90 +1.29% (july-train) and +0.78% (holdout), B's tier changes after tick 375, and the experts' coverage by up to 0.46 pp and L90 by up to 0.58%. The crunch window (open at 347, 358 and 367) held in every mode. That result stays published (PREREG §9); D43 and D44 follow from it, and post hoc they still miss (D44) |
 | D25 | Two "large flow" strata are reported, each labelled: research's (drain ≥ 25% of free liquidity at any of ticks k−3..k) and the chain's (drain ≥ 10% in the commit tick) | Definitions differ ([VAR §3] against [S11 §4.3]) | Both are descriptive (P2-S) |
 | D26 | The lab's RRs keep watching clone Borrow/Repay/Liquidate, as v1.1 deploys them | Pitch: the team ships `watchMarkets: []`, so the lab understates the gap | A better-informed team bot is the conservative comparator. Disclosed. The twin study W0 measures both (PREREG C9). **Exception:** the Mini (DEMO, no claims) uses the team's shipped `watchMarkets: []` (D34) |
 | D27 | Theta word repacked (7 × int24 θ); the big-flow counters leave storage | none | [A §2.4]; the chain's stratum bit stays in the committed word, so P2-S can be computed from `Scored` |
@@ -194,7 +198,7 @@ Where the three inputs disagree, the research wins over the pitch. A measured re
 | D32 | **No FLOOR action in v1.2.** `src/vault/**` stays unchanged. The forecast-sized floor design [FO] is deferred to v1.3 and is built only after a study meeting [FO §8] shows a gain: the exact on-chain rule in the sketch, arms C2-F, P-F, D-F, B-F and B-T idle-matched on july-train, and a CI excluding no difference against both C2-F and P-F on forward or new data | Feasibility study: FLOOR is buildable (22 prototype tests pass through the team's real allocator; +1,467 B runtime; +153k in-plan gas unpacked) | U1's test came out negative [FL]: no dynamic floor beat the static frontier at matched idle in any bank cell, and current utilization matched both forecasts on stuck-minutes at a fixed configuration. The verification did not refute it (wording corrections only). Shipping FLOOR would need `src/vault` edits and a re-run of the vault package's fuzzers for no measured gain, and utilization-driven floors hold back more liquidity from crunching markets than a static floor of equal idle [FL] |
 | D33 | **Claims and verdicts (Pass 2).** C3 becomes a replay check (R-GATE), not a claim. "Beats the tuned rule" is CI-only, on forward sources only: the e-process route (C4a's clause, C5(b)) is deleted. TAPE-TEST and seen BANK are never claim evidence. C1 is the only confirmatory claim | PREREG draft: C3 primary; C4a/C5(b) by E ≥ 80; TAPE-TEST in C1/C8 evidence | [RT2 S1, S3, S9, S10]. Seen data already met the old e-process rule (HALLA vs CPg E ≈ 9,188 on bank-causal), and ESN vs CPg reached E ≈ 3.8e9 on bank-clean where ESN's total loss is higher (1.005): the scaled-Δ test measures conditional, not total-loss, superiority |
 | D34 | **The Mini's RR-A and RR-B use the team's shipped `watchMarkets: []`** (DEMO only) | D26 (watch on everywhere) | [RT2 J6]: with watching on, the team bot sees the crunch through Borrow events and the blind spot never appears on screen. DEMO makes no claims; every claim venue (Foundry `make reproduce`, twin, official lab) keeps D26's watch-on comparator. Labelled on screen. Also lowers the RRs' lREACT use |
-| D35 | **Zero-wallet path `make demo`:** a Foundry replay of KelpDAO ticks 250–370 from the committed Mini state; it prints the event hash chain (`TierChanged` → `setForecast` → `ForecastAck` → `RRPoked` → `RebalanceProcessed`), every `explainVault` diff and the hero-chart data. No key, no tokens, ≤ 2 min. The first command in the README | — | [RT2 J5]: judges get something to run, as rivals offer |
+| D35 | **Zero-wallet path `make demo`:** a Foundry replay of KelpDAO ticks 250–370 from the committed Mini state; it prints the event hash chain (`TierChanged` → `setForecast` → `ForecastAck` → `RRPoked` → `RebalanceProcessed`), every `explainVault` diff and the hero-chart data. No key, no tokens, ≤ 2 min once the forge build exists (a cold via-IR build alone takes longer, phase E; the README says so). The first command in the README; until F1, `make demo-fixture` runs the same pipeline on the synthetic fixture (§5.5) | — | [RT2 J5]: judges get something to run, as rivals offer |
 | D36 | **Read-only `/live` page** (`app/`) over FR-MAIN's views: tier with its reason and one plain sentence ("NO_EVIDENCE is the expected state on calm markets"), coverage with N, last `TrainStep` age, debt, the network's marginal effect in bp (client-side from `predictNow` and `SlotView.mix`/`thetaQ24`), and the MAIN-FORWARD verdict date. README rows are labelled Live (mainnet shadow), On-chain replay (the Mini), **On-chain test** (added in phase A: a testnet check of one mechanism with no tape, such as S0.2's transport), Foundry or Twin (§11 "Labels") | Pitch: "a `/live` page only if time is left" | [RT2 J5, J18]. No contract change. The fifth label was proposed by P7·R1 for S0.2, which is neither a replay nor mainnet; approved |
 | D37 | **Sabotage test.** A Foundry test installs, through `initState`, a head whose output clamps to 0, runs FR-LAB at u ≈ 0.85, and reports (i) ticks until the gate leaves CALIBRATED and (ii) ticks until ESN's Hedge weight is below 5%. The trust story cites (i) | Pitch: "probation" as the safety rail | [RT2 J16]: at β = 0.012 the Hedge needs hundreds of ticks to mute a broken expert (red-team arithmetic); the clamp, the coverage gate, the TTL and the per-run guarantee are the rails |
 | D38 | **The network's effect is measured before it is described.** P6 computes, exactly in the twin on KelpDAO and bank-clean, and from events of `make reproduce`, the Mini and FR-MAIN: D-2 (\|q\*_ENS − mix_{−net}\| in bp: median, p95, max) and W5 (runs whose plan, and material publishes whose poke decision, flip when the network's share is removed; §7.8). The pitch's AI section leads with these numbers. If the network pulled q90 down on M1/M2 before the locks, that is disclosed. **Ran in the float twin on 2026-12-03** [S0.1e §3, §4]: median 7.5 bp on bank-clean, 0.5 bp on KelpDAO (16 bp where the clamp does not bind, post hoc); run plans flipped 14 of 3,206 and 0 of 26; material publishes flipped 643 of 2,248 and 5 of 22 (declared); M1/M2 pulled down before the locks (median −16 and −9 bp). The wording is §11's. The venue numbers (`make reproduce`, the Mini, FR-MAIN) follow from events | — | [RT2 J1]. The red team's estimate (median near 11 bp, 8–30 bp pull) is retired |
@@ -203,7 +207,7 @@ Where the three inputs disagree, the research wins over the pitch. A measured re
 | D41 | **The worst case includes the poke channel** (§11 "Worst case"). Optional property test in `test/vault/ForesightStrategy.t.sol`: after a poke-induced run, is W_after ≥ min(W_now, floor target) under TRIM? Its margin, or the counterexample, is reported either way | Pitch: "the worst case is yield drag" | [RT2 J7]: the per-run guarantee compares with the bot's run from the same snapshot, not with the bot's own schedule; arm E shows sooner runs of plain Equalize can hurt |
 | D42 | **P1's hop work starts before O2 reports** (2026-12-03). Hop C reads its label word through **one seam**: a single internal function that returns `yPacked` (today from `TickContinue`'s `arg`; under §7.1's data-word fallback from the storage word of §7.11). Only that function and hop B's write change if the fallback is taken. A delivery or gas failure in O2 still stops split mode and escalates (build plan §4) | Build plan (J10): "hop work starts only after O2 has reported" | O2 needs the operator, who was not available when M0 landed; waiting would idle the critical path for hours. The seam keeps the data-word fallback local (≈ +5k gas in hop B, re-measured if taken). Accepted risk: if deliveries or ≈ 290k reactions fail on Lasna, the split-mode hop work is lost and pitch App. C applies. No claim or configuration changes |
 | D43 | **Wide forecast lanes** (decided 2026-12-03, **post hoc**: after D-9's declared miss on seen data, before F1). Every committed forecast lane (CP1, CP2, CP3, ESN and LIN in MODEL; CP1 and the published lane in BASELINE and TRIGGER), q\*_FRZ written into lane 240 at maturity, and the mixed ensemble lane 192 are uint16 Q15 clamped to **[0, 65,535]** (= [0, 65,535/32,768] ≈ [0, 2)), half to even, by the new `Q.q15Wide(int256 qQ24)` next to `Q.q15Clamped`. `mixQ15` = `q15Wide(udivHE(num ≪ 9, den) + θ_ENS)` (§3.5). Labels y stay in [0, 32,768] (u ≤ 1). As first written, scoring (loss10, ACI, coverage, the Hedge losses, the e-process, `evaluate`) ran unchanged on these lane values; **D44 replaces this: the chain scores min(lane, 32,768)**. **Only the value that leaves the chain is clamped to [0, 1]:** the q90 sent to ForecastStore (and anything the Base side reads) is min(lane, 32,768) × `WAD_PER_Q15`; `_material`'s delta test and `lastQ90` use that value too, so `ForecastStore`, `ForesightStrategy`, `src/vault/**` and the publish and poke decisions are unchanged for any lane at or above 1. Views that return a lane (`predictNow`) return the committed lane value, which may exceed 1 WAD. FRZ's int16 θ lane at commit and the brain input `w2 & FEAT_MASK` are unchanged | D24 as first written: every expert lane clamped to [0, 1] | D-9 missed (D24 above), and the post-hoc A5 (DECLARE-4; [S0.1e §9]) located the main cause in that clamp: with experts capped at exactly 1 and a slightly negative θ_ENS, q\*_ENS sits just under a locked label (u = 1), so ENS misses at locked market-ticks where the float design, which mixes unclamped experts, covers (at KelpDAO's locked ticks ENS covers 0.96 in float and 0.80 in the chain-semantics recomputation under D24; pooled 0.903 against 0.833). D43 restores the float design's mixing semantics on the Q15 grid; it changes no parameter and re-tunes nothing. **Disclosed (PREREG §10):** a design change made after D-9's declared result on seen data (KelpDAO, july-train, holdout) and before F1. D-9's declared result stays published. P6 reruns D-9 under D43 with a script declared and hashed before it runs (`research/v12/DECLARE-5.md`), and R-TAPE's chain expectation comes from that rerun. D43 does not address the experts' own shifts (Q24-rounded parameters and the integer ACI path, A4), so the rerun may still miss; it is reported either way (it did miss, post hoc: D44). **Superseded by D44 (this last clause no longer holds):** as first written, D43 kept a difference from S0.1c. S0.1c computed the Hedge losses, the e-process and the loss floor on forecasts clipped to [0, 1] (`research/ensemble/predictors.py` `hedge_tape`, `evidence.py`), while the chain scored a lane above 1 as it is (e.g. CP1 = 1 + θ_CP1 on a locked market was charged θ_CP1, and the e-process could bet where the float twin had den = 0). Coverage and the ACI steps are the same either way, because y ≤ 1. The DECLARE-5 rerun modelled both (modes `d43` and `d43_hcap`); D44 adopts the clipped scoring |
-| D44 | **The chain scores the store value** (decided by the orchestrator 2026-12-03 ≈ 06:15 UTC, **post hoc**: after DECLARE-5's D43 rerun had been seen, before F1; it resolves the Pass 4 escalation P0-1 and the FRZ question, red-team log Pass 5). **(1)** Every lane the chain scores is read as min(lane, 2^15 = 32,768): the seven losses in `ForesightScore.labelV12` (pub, CP1, ESN, FRZ, LIN, CP2, CP3), hence the block sums, the window ratio, the loss floor and the Hedge losses; and the e-process denominator in `ForesightScore._scoreOne`, den += 9·\|min(q_pub, 2^15) − min(q_CP1, 2^15)\| (the numerator already comes from the capped losses). The ACI miss tests are unchanged in effect: y ≤ 2^15, so y > lane exactly when y > min(lane, 2^15). The lanes themselves stay wide: the commits, the ACI offsets, the mix, the `Committed` and `Scored` events and `predictNow`. **(2)** q\*_FRZ at maturity goes on the wide grid like every other lane: `Q.q15Wide` in `ForesightTick._mature` and `ForesightViews.predictNow`. With (1) this changes no score. Nothing in production calls `Q.q15Clamped` any more | D43 as first written (the chain scored a lane above 1 as it is); the phase C code, which kept q\*_FRZ on `q15Clamped` against D43's text (§7.2), so that ESN and ESN-FRZ were scored on unlike values | (1) is S0.1c's float semantics exactly (S0.1c scored forecasts clipped to [0, 1]: `research/ensemble/predictors.py` `hedge_tape` `Qc`, and `evidence.py`'s stream clip), and the chain now scores exactly the number it publishes. **Evidence, computed before D44 was chosen; no new run:** DECLARE-5's results (`research/v12/results/parity_d43.json`) hold this design as mode `d43_hcap` under the declared (store-value) metric (`research/v12/ADDENDUM-D44.md`, post hoc; [S0.1e §16]). Post hoc, against the float twin: KelpDAO ENS L90 +0.106%, ENS coverage 0.9014 against 0.9026, ESN/ESN-FRZ 0.8508 against 0.8543 (−0.41%), ENS/CP1 0.8501 against 0.8468, e-process largest \|Δ log10 E\| 0.222 (peak 1.772 against 1.865, the same tick 1,063); july-train ENS L90 +0.223%, coverage 0.9098 against 0.9107, e-process gap 0.256; holdout +0.028%, 0.9034 against 0.9049, gap 0.273. Tier changes equal the float twin's on boards B(a), D(a) and D(b); B(b) changes at 909 instead of 930; the gate is open at 347, 358 and 367 in every mode. Scoring the raw lanes instead (D43 as first written) gives e-process gaps up to 0.97 and bets on all 1,075 KelpDAO steps (float twin 633). **D-9 still misses its declared tolerances** (L90 ±0.1%, coverage ±0.2 pp, log10 E 0.05; post hoc) and is reported as missed, beside the declared D24 result. **Disclosed (PREREG §10):** D44 was chosen after seeing these numbers. Implemented in phase D (P1/P2 files, Sol-A): reactive suites 267 of 267; `reports/sabotage.json` unchanged; gas and sizes in §9. The warm-start hashes must come from code that includes D44 |
+| D44 | **The chain scores the store value** (decided by the orchestrator 2026-12-03 ≈ 06:15 UTC, **post hoc**: after DECLARE-5's D43 rerun had been seen, before F1; it resolves the Pass 4 escalation P0-1 and the FRZ question, red-team log Pass 5). **(1)** Every lane the chain scores is read as min(lane, 2^15 = 32,768): the seven losses in `ForesightScore.labelV12` (pub, CP1, ESN, FRZ, LIN, CP2, CP3), hence the block sums, the window ratio, the loss floor and the Hedge losses; and the e-process denominator in `ForesightScore._scoreOne`, den += 9·\|min(q_pub, 2^15) − min(q_CP1, 2^15)\| (the numerator already comes from the capped losses). The ACI miss tests are unchanged in effect: y ≤ 2^15, so y > lane exactly when y > min(lane, 2^15). The lanes themselves stay wide: the commits, the ACI offsets, the mix, the `Committed` and `Scored` events and `predictNow`. **(2)** q\*_FRZ at maturity goes on the wide grid like every other lane: `Q.q15Wide` in `ForesightTick._mature` and `ForesightViews.predictNow`. With (1) this changes no score. Nothing in production calls `Q.q15Clamped` any more | D43 as first written (the chain scored a lane above 1 as it is); the phase C code, which kept q\*_FRZ on `q15Clamped` against D43's text (§7.2), so that ESN and ESN-FRZ were scored on unlike values | (1) is S0.1c's float semantics exactly (S0.1c scored forecasts clipped to [0, 1]: `research/ensemble/predictors.py` `hedge_tape` `Qc`, and `evidence.py`'s stream clip), and the chain now scores exactly the number it publishes. **Evidence, computed before D44 was chosen; no new run:** DECLARE-5's results (`research/v12/results/parity_d43.json`) hold this design as mode `d43_hcap` under the declared (store-value) metric (`research/v12/ADDENDUM-D44.md`, post hoc; [S0.1e §16]). Post hoc, against the float twin: KelpDAO ENS L90 +0.106%, ENS coverage 0.9014 against 0.9026, ESN/ESN-FRZ 0.8508 against 0.8543 (−0.41%), ENS/CP1 0.8501 against 0.8468, e-process largest \|Δ log10 E\| 0.222 (peak 1.772 against 1.865, the same tick 1,063); july-train ENS L90 +0.223%, coverage 0.9098 against 0.9107, e-process gap 0.256; holdout +0.028%, 0.9034 against 0.9049, gap 0.273. Tier changes equal the float twin's on boards B(a), D(a) and D(b); B(b) changes at 909 instead of 930; the gate is open at 347, 358 and 367 in every mode. Scoring the raw lanes instead (D43 as first written) gives e-process gaps up to 0.97 and bets on all 1,075 KelpDAO steps (float twin 633). **D-9 still misses its declared tolerances** (L90 ±0.1%, coverage ±0.2 pp, log10 E 0.05; post hoc) and is reported as missed, beside the declared D24 result. **Disclosed (PREREG §10):** D44 was chosen after seeing these numbers. Implemented in phase D (P1/P2 files, Sol-A; committed in `9ab6f56`): reactive suites 267 of 267; `reports/sabotage.json` unchanged; gas and sizes in §9. The warm-start hashes come from code that includes D44 (`9ab6f56`, §5.3) |
 
 ---
 
@@ -379,21 +383,41 @@ store  = min(q*_ENS, 32,768) × WAD_PER_Q15                       // the q90 sen
 
 | Mode | Commits | Scores and ACI | Gate (`evaluate`) | `_material` (poke trigger) | Publish flags |
 |---|---|---|---|---|---|
-| MODEL (FR-LAB, FR-MAIN) | all experts + ENS | yes | yes | only while tier ≥ CALIBRATED | tier-based (v1.1) |
-| BASELINE (FR-BASE, arm D) | CP1 (+ hand rule, disabled) in lanes 192 and 208 | yes | **yes (new)** | **only while tier ≥ CALIBRATED (new)** | tier-based |
+| MODEL (FR-LAB, FR-MAIN) | all experts + ENS | yes | yes | only while tier ≥ CALIBRATED, both at the send and at the ack (phase E) | tier-based (v1.1) |
+| BASELINE (FR-BASE, arm D) | CP1 (+ hand rule, disabled) in lanes 192 and 208 | yes | **yes (new)** | **only while tier ≥ CALIBRATED (new)**, both at the send and at the ack (phase E) | tier-based |
 | TRIGGER (FR-E, arm E; new, `MODE_TRIGGER = 2`) | as BASELINE | yes | **no** (tier stays CLOSED) | Δq ≥ 2 pp regardless of the tier | gateOpen = 0 always |
 
-A CLOSED MODEL or BASELINE instance never pokes. Its vault runs the team's plan, schedule included. A test pins zero
+A CLOSED MODEL or BASELINE instance never pokes. Once the last forecast's wind-down has expired (its TTL, at most 15
+minutes; TRIM only until then, v1.1 §4.3), its vault runs the team's plan, schedule included. A test pins zero
 `RRPoked` while CLOSED [P K3b].
 
-**A downgrade to CLOSED (clarified in phase D; red-team log Pass 5).** Its tier change publishes windDown (§4.5), but
-that publish is not material and its Stored or Clamped ack does not poke: with the tier CLOSED, the rule above holds
-without exception. This overrides v1.1 §5.4's "a tier change or windDown" poke trigger for that case only; a downgrade
-from EARNED to CALIBRATED still publishes windDown with the gate open and may poke as in v1.1, and TRIGGER is
-unchanged (§6). At `612bb0c` the code still marks every tier and windDown publish material whatever the tier
-(`ForesightReactive._publish`, and the `_requeue` resend). P1 is asked to fix it before F1 and to add a test that a
-downgrade to CLOSED acked Stored emits neither `RRPoked` nor `RRPokeSkipped` (red-team log Pass 5, escalated to the
-orchestrator: the alternative is to keep the code and reword this paragraph, §11 "Worst case" and pitch K3b).
+**A downgrade to CLOSED, and an ack after the gate closed (clarified in phase D, red-team log Pass 5; implemented in
+phase E).** The tier change publishes windDown (§4.5), but that publish is not material and its Stored or Clamped ack
+does not poke: with the tier CLOSED, the rule above holds without exception. This overrides v1.1 §5.4's "a tier change
+or windDown" poke trigger for that case only. A downgrade from EARNED to CALIBRATED still publishes windDown with the
+gate open, is material and may poke as in v1.1, and TRIGGER is unchanged (§6).
+
+**The code (phase E, P1; normative detail in §7.11).**
+- `ForesightReactive._publish` marks a publish material (`P_MATERIAL`) only when a delta, tier or windDown trigger sends
+  it **and** the tier at the send is not CLOSED or the mode is TRIGGER.
+- A publish given up by a timeout or `resetPublish` is resent through `_publish` (`_requeue`). Its materiality is
+  therefore decided again at the tier of the resend: a material publish resent after the gate closed is not material.
+- `_onAck` pokes on a material Stored or Clamped ack only if the tier is still not CLOSED at the ack, or the mode is
+  TRIGGER. Otherwise it attempts nothing, so it emits neither `RRPoked` nor `RRPokeSkipped`.
+- **Tests.** `test/reactive/ClosedGatePoke.t.sol` (8 tests, a real idle RR past its min gap at every ack):
+  - a downgrade's windDown acked Stored, and acked Clamped;
+  - a material publish sent while CALIBRATED and acked after the gate closed (with the windDown that follows it);
+  - a material publish resent with the gate closed, after a timeout and after `resetPublish`;
+  - EARNED → CALIBRATED still pokes;
+  - TRIGGER pokes while CLOSED, a resend included.
+
+  Against the old code the five tests of the first three bullets fail and the other three pass.
+  `test_noPokeWhileClosed_modelAndBaseline` is kept.
+  `test/e2e/UnhappyPaths.t.sol`'s windDown test now asserts the windDown acked Stored, with no `RRPoked`, no
+  `RRPokeSkipped` and no run of vault B.
+- **Effect on the warm start** (july-train, §5.3): each instance's 12 downgrades to CLOSED no longer attempt a poke.
+  Under the old code FR-LAB had poked on 10 of them and skipped 2 for the min gap, and FR-BASE 11 and 1. No hash
+  changes.
 
 ### 4.2 CALIBRATED (TRIM) = research's G1
 
@@ -560,8 +584,24 @@ window coverage 401/512 = 0.783 (below `covOpenLo` 0.86), and FR-BASE CLOSED, MI
 lanes, the recomputation's port of the chain's board also ends CLOSED, MISCALIBRATED since 5,342, at 400/512 (post
 hoc, [S0.1e §17]), and the board-(b) intervals above come from a gate run on from those lanes into KelpDAO, where it
 opens as KelpDAO's labels replace July's in the 512-label window. A closed start is therefore what the board-(b)
-expectation already assumes. The D44 warm start's end state is read at F1 from `reports/warmstart/summary.json` and
-recorded in PREREG §1.3.
+expectation already assumes.
+
+**The D44 warm start** (`9ab6f56`, committed): the same 24 tier changes in each instance as D43's and the same end
+states (FR-LAB CLOSED, MISCALIBRATED since 5,342, 401/512; FR-BASE CLOSED, MISCALIBRATED since 5,363, 398/512). Only
+FR-LAB's e-process end minimum moved (`eMinQ24` 8,699,904 → 11,239,424). The DECLARE-6 comparison against it ran,
+post hoc [S0.1e §17]: FR-BASE equal in every field; FR-LAB 23 of 24 tier changes equal (the 5th at 1,310 in the
+recomputation against 1,288), window 400 against 401 of 512 (cause: the float brain, which DECLARE-6 leaves out).
+
+**Rerun on the phase E tree (P4, P1's poke fix, §4.1).**
+- `make warmstart` reran (≈ 2 min 40 s) and `make warmstart-check` wrote every file byte-identical.
+- Every hash is unchanged: FR-LAB `stateHash` `0xcb9141ae…15ec` and `modelHash` `0x207dcc93…8e41`; FR-BASE
+  `0x6479bced…16b7` and `0x49e87d97…787b`; FR-E `0xed715158…88f7` and `0x49e87d97…787b`. P4 recomputed each with
+  `cast keccak`, and each equals `hashes.json` and the `ConfigLocked` hashes.
+- In `summary.json` only `pokes` changed: FR-LAB 56 → 46 and FR-BASE 64 → 53. Every other field is unchanged: the
+  publishes (947 and 976), FR-E's 240 publishes and 68 pokes, and every tier field.
+- That `summary.json` is committed with P1's fix: the code commit at F1 (PREREG §2) holds both.
+
+The end states are copied into PREREG §1.3 at F1.
 
 ### 5.4 Requirement and confirmation
 
@@ -585,10 +625,21 @@ recorded in PREREG §1.3.
   row, and `deploy/mini.json` says "state at the end of tick 249".
 - **Run.** The Mini installs that state under kind DEMO and replays ticks 250–370 at 1×.
   - The reservoir, EWMAs and ring restart at tick 250 (tape-change semantics).
-  - About 40 ticks pass before the onset at 19:00 UTC.
+  - 63 ticks (250–312, about 84 min) pass before 19:00 UTC, where v1.1's onset slice began (19:00 falls in tick 313,
+    which opens at 18:59:42). The earlier "about 40 ticks" was an arithmetic slip.
   - RR-A and RR-B run the team's shipped `watchMarkets: []` (D34), so the team bot sees only the vault's own flows and
     its heartbeat, as shipped. On screen: "team default configuration".
+- **The lock is gated like FR-MAIN's (P5, `d527cae`).** `Mini.s.sol` PHASE=wire-lasna refuses, before its broadcast,
+  unless the Mini's PreRegistry holds PREREG, CONFIG ×2 (the `tierParamsHash` and `modelParamsHash` of `.fr.params`)
+  and STATE (the `stateHash` of FR-LAB's InitState file) (`script/lib/PreRegCheck.sol`). That is the check FR-MAIN's
+  PHASE=init makes (§5.6), without MODEL. So PREREG, CONFIG ×2 and STATE are committed (O3) before wire-lasna sends
+  `lockConfig`. `SKIP_COMMIT_CHECK=true` skips the check, for rehearsals only.
 - **Zero-wallet replay.** `make demo` (D35) runs the same window in Foundry from the committed state.
+- **Rehearsal on the fixture (P4, phase E).** `make mini-state`, `make mini` and `make demo` (`MiniRehearsal.t.sol`,
+  `Demo.t.sol`) refuse before preparing anything while `reports/prereg/v1.2.sha256` is absent (F1).
+  `make mini-state-fixture`, `make mini-fixture` and `make demo-fixture` run the same pipeline now on the synthetic
+  fixture (state after ticks 0–45, window `--ticks 45-90 --continues`) and write only under
+  `reports/tmp/fixture-window/`. They exercise the code path and carry no result.
 - **Claims.** None. Captions read "REPLAY, no claims: state at 17:35 UTC computed by the identical bytecode in
   Foundry, hash committed". The kind name DEMO stays below the README fold (§11 "Labels").
 
@@ -598,6 +649,15 @@ recorded in PREREG §1.3.
 - **Install order (orchestrator decision, phase D).** `DeployMainnet` PHASE=init sends `setKind`, then `initState`,
   then `lockConfig`, all while FR-MAIN is still paused, and `resume` last, so no Cron tick or Morpho event runs on the
   constructor's state.
+- **Hash check before the lock (P5, `d527cae`).** PHASE=init refuses, before any broadcast, unless the Lasna PreRegistry
+  holds every commitment the lock refers to (`script/lib/PreRegCheck.sol`):
+  - PREREG (the frozen document's sha256);
+  - CONFIG ×2: the `ConfigLocked` hashes of `.fr.params`, `tierParamsHash` and `modelParamsHash`;
+  - MODEL: the `modelHash`, which must equal FR-LAB's warm start (D30);
+  - STATE: FR-MAIN's `stateHash`.
+
+  `SKIP_COMMIT_CHECK=true` skips the check, for rehearsals only. The Mini's wire-lasna makes the same check without
+  MODEL (§5.5).
 - **Funding (orchestrator decision, phase D).** PHASE=reactive requires `FR_MAIN_FUND_WEI` or `FR_MAIN_DAYS`, refuses
   less than (119 × days + 10) REACT and prints the runway. There is no default amount (the days are the user's choice,
   build plan §4 O0).
@@ -620,7 +680,7 @@ recorded in PREREG §1.3.
 | `ForesightScore.score` | e-process and `evaluate` run in MODEL and BASELINE on the published lane 192. TRIGGER skips both (tier stays CLOSED) |
 | `ForesightTick._scored` | `c.tier` follows the board in MODEL and BASELINE |
 | `ForesightTick._material` | `tier == CLOSED → no delta` in MODEL and BASELINE. TRIGGER: the delta test (\|Δq90\| ≥ 2 pp against the last publish) ignores the tier |
-| `ForesightReactive._afterTick` / `_publish` | `tr = c.tier` in every mode; the `baseline ? TIER_EARNED : tr` branch is deleted. CLOSED publishes the 30-tick status with gateOpen = 0 |
+| `ForesightReactive._afterTick` / `_publish` | `tr = c.tier` in every mode; the `baseline ? TIER_EARNED : tr` branch is deleted. CLOSED publishes the 30-tick status with gateOpen = 0. Since phase E, `_publish` decides `P_MATERIAL` at the tier of the send, and `_onAck` pokes only while the tier is not CLOSED (TRIGGER at any tier) (§4.1, §7.11) |
 | Deployment | FR-LAB, FR-BASE and FR-E get the same `TierParams` (equal `tierParamsHash` in `ConfigLocked`, asserted by the e2e test) and the same TAPE-TEST kind |
 
 **A TRIGGER delta publish** sets `P_DELTA` and `P_MATERIAL` although the tier is CLOSED. It carries gateOpen = 0,
@@ -850,8 +910,8 @@ Only the constant `KIND_TAPE_TEST = 3` is added.
 - **Locked by `lockConfig()`:** `setTierParams`, `setModelParams`, `setEnsParams`, `initState`.
 - **Allowed after the lock**, as in v1.1 [RV R20]: `freezeTwin`, `setKind`, `resetSlots`, `setFlags`, pause, and the
   RR calls.
-- New owner functions go to ForesightState or ForesightViews. ForesightReactive has 1,615 B left under EIP-170 after
-  D44 (22,961 B), 439 B under its soft gate (§9.2).
+- New owner functions go to ForesightState or ForesightViews. ForesightReactive has 1,496 B left under EIP-170 after
+  phase E's poke fix (23,080 B; 22,961 B after D44), 320 B under its soft gate (§9.2).
 
 ### 7.10 Library boundary (ForesightScore/Q against the rest)
 
@@ -892,7 +952,8 @@ they are now normative. The FR-level twin (§10, P3) mirrors every row: its stat
 | Store value (phase C, D43) | `Q.storeWad(lane)` = min(lane, 32,768) × `WAD_PER_Q15` is the only setForecast payload (`ForesightReactive._publish`); the windDown path resends `lastQ90`, which is only ever written from store values; `_material` (TRIGGER's 2 pp test included) compares `storeWad(lane)` with `lastQ90` |
 | Scoring cap (phase D, D44) | `labelV12` reads each lane and applies `if gt(q, 0x8000) { q := 0x8000 }` before any use: pub (bit 192), CP1 (208), ESN (144), FRZ (240), LIN (224), CP2 (80), CP3 (96); `_scoreOne` caps qP and qC before `den += 9·\|qP − qC\|`. `Scored` still carries the raw word (lane 240 = the wide q\*_FRZ); the commits, `mixQ15`, the ACI offsets, `storeWad`, `lastQ90` and `_material` are unchanged. Pinned by `test_d44_lockedMarket_noLossAtOrAboveOne` and `testFuzz_d44_scoreIsTheStoreValueScore` (`Score.t.sol`) and `test_d44_frzWide` (`Commit.t.sol`) |
 | q\*_FRZ (phase D, D44 (2)) | `ForesightTick._mature` and `ForesightViews.predictNow` use `Q.q15Wide`; a frozen head with bias 1.5 gives `predictNow` FRZ = 1.5e18 and `Scored` lane 240 = 49,152 |
-| The FR-level twin's switch (phase D) | `twin/frq.ts` mirrors D44 behind a switch whose default must be D44 (scoring cap and wide FRZ on), to match the bytecode (§10) |
+| The FR-level twin's switch (phase D) | `twin/frq.ts` mirrors D44 behind a switch whose default is D44 (scoring cap and wide FRZ on), to match the bytecode (§10); done in `90c97a7`, with a d43 mode for `612bb0c`'s files |
+| Publish materiality and the ack's poke (phase E, P1; §4.1) | `_publish` computes `material` before its `try`: the trigger includes `P_DELTA`, `P_TIER` or `P_WIND`, and (`tr ≠ TIER_CLOSED` or `mode == MODE_TRIGGER`), with `tr` the tier at the send. `P_MATERIAL` is set from it. `_requeue` keeps its triggers (a publish sent material is resent with `P_DELTA`, a windDown with `P_TIER \| P_WIND`) and the resend goes back through `_publish`, so it is judged at the tier of the resend. `_onAck` keeps its early returns; only a material Stored or Clamped ack reads the tier and mode (one warm SLOAD of the core word, `Pack.tierAndMode`) and calls `_poke` only if `tr ≠ TIER_CLOSED` or `mode == MODE_TRIGGER`; otherwise nothing is attempted (no `RRPoked`, no `RRPokeSkipped`). No new `RRPokeSkipped` reason and no interface change. Pinned by `test/reactive/ClosedGatePoke.t.sol`, `Pack.t.sol`'s fuzz of `tierAndMode` against Solidity's layout, and `test/e2e/UnhappyPaths.t.sol` |
 
 ---
 
@@ -939,26 +1000,34 @@ they are now normative. The FR-level twin (§10, P3) mirrors every row: its stat
 
 ### 9.1 Gas gates (M = 3; asserted in `test/reactive/Gas.t.sol`; prototype values [A §0.2, §9.3])
 
-Measured columns: **phase C** (`612bb0c`, D43; re-measured by the phase D Sol lane, equal to phase C's verifier) and
-**after D44** (phase D, Sol-A, D44 on `612bb0c`; the current values). Phase B's values (`1ba95eb`, before D43) are in
-this table as committed at `5ba911f`.
+Measured columns: **after D44** (phase D, Sol-A, committed in `9ab6f56`) and **phase E** (P1's closed-gate poke fix,
+§4.1, measured by P1 on the working tree; the current values). Phase C's values (`612bb0c`, D43) are in this table as
+committed at `96e4d15`, and phase B's (`1ba95eb`) as committed at `5ba911f`.
 
-| Path | Gate | Target | Prototype (H = 8) | Phase C (`612bb0c`, D43) | After D44 (phase D) |
+| Path | Gate | Target | Prototype (H = 8) | After D44 (phase D, `9ab6f56`) | Phase E (poke fix) |
 |---|---|---|---|---|---|
-| Hop A max (lab clock) / gate open | ≤ 300,000 | ≤ 290,000 | 284,481 (M) | 277,354 / 276,208 | **277,357 / 276,211** |
-| Hop A after a missing tick | ≤ 300,000 | | 286,680 (M) | 283,189 | **283,192** |
-| Hop B, no publish / completing a block | ≤ 300,000 | ≤ 285,000 | 226,011 (M, with CAL; NI cheaper ≈ −4k E; + `EnsembleStep` +2.7k E) | 206,978 / 206,978 | **207,378 / 207,378** |
-| Hop B with publish / opening tick / gate-open publish | ≤ 300,000 | ≤ 285,000 | 268,067 (M) + 2.7k (E) | 236,184 / 258,158 / 241,385 | **236,554 / 258,558 / 241,800** |
-| Hop B downgrade + windDown: gap path (no labels) / coverage downgrade at a block close (3 labels, `closeBlock`, `TierChanged`, windDown; asserted against 285,000 since phase C) | ≤ 300,000 | ≤ 285,000 | 117,886 (M) | 132,077 / 254,125 | **132,071 / 254,543** |
-| Hop C / first learning hop C / first scoring hop B | ≤ 300,000 / < 760,000 / < 760,000 | | 177,330 / 237,669 (M) / — | 175,762 / 240,264 / 237,597 | **175,765 / 240,267 / 237,907** |
-| Cron100 A / B / C (FR-MAIN) | ≤ 300,000 each | | 248,141 / 242,715 / 170,314 (M) | 248,643 / 237,001 / 170,107 | **248,646 / 237,365 / 170,110** |
-| FR-BASE one-hop, gated / opening tick | ≤ 456,000 | | 226,282 (M) | 215,535 / 244,492 | **215,571 / 244,532** |
-| FR-E one-hop (TRIGGER) | ≤ 456,000 | | ≈ 220k (E: BASELINE without `evaluate` and e-process) | 219,358 | **219,394** |
-| One-hop MODEL, M = 3 (tests only) | < 760,000 | | 551,923 (M) | 564,233 | **564,605** |
-| One-hop MODEL, M = 2: steady / gate open | report (≤ 456,000 if supported) | | ≈ 427k (E) | 435,193 / 444,366 | **435,417 / 442,157** |
-| One-hop MODEL, M = 2: opening tick (block close, tier change and publish in one reaction; **report-only row**) | report; < 760,000 asserted | | — | 461,273, **5,273 over 456,000** | **459,031, 3,031 over 456,000** (phase B: 457,495, 1,495 over) |
-| ForecastAck + RR poke / plain ack | ≤ 150,000 / ≤ 40,000 | | 96,836 (M) / 27,104 (v1.1) | 92,524 / 27,366 | **92,524 / 27,366** |
-| Morpho event (max, Supply) / Aave update | ≤ 100,000 / ≤ 40,000 | | unchanged code | 71,491 / 27,882 | **71,491 / 27,882** |
+| Hop A max (lab clock) / gate open | ≤ 300,000 | ≤ 290,000 | 284,481 (M) | 277,357 / 276,211 | **277,369 / 276,223** |
+| Hop A after a missing tick | ≤ 300,000 | | 286,680 (M) | 283,192 | **283,204** |
+| Hop B, no publish / completing a block | ≤ 300,000 | ≤ 285,000 | 226,011 (M, with CAL; NI cheaper ≈ −4k E; + `EnsembleStep` +2.7k E) | 207,378 / 207,378 | **207,454 / 207,454** |
+| Hop B with publish / opening tick / gate-open publish | ≤ 300,000 | ≤ 285,000 | 268,067 (M) + 2.7k (E) | 236,554 / 258,558 / 241,800 | **236,638 / 258,588 / 241,830** |
+| Hop B downgrade + windDown: gap path (no labels) / coverage downgrade at a block close (3 labels, `closeBlock`, `TierChanged`, windDown; asserted against 285,000 since phase C) | ≤ 300,000 | ≤ 285,000 | 117,886 (M) | 132,071 / 254,543 | **132,160 / 254,632** |
+| Hop C / first learning hop C / first scoring hop B | ≤ 300,000 / < 760,000 / < 760,000 | | 177,330 / 237,669 (M) / — | 175,765 / 240,267 / 237,907 | **175,777 / 240,279 / 237,983** |
+| Cron100 A / B / C (FR-MAIN) | ≤ 300,000 each | | 248,141 / 242,715 / 170,314 (M) | 248,646 / 237,365 / 170,110 | **248,658 / 237,449 / 170,122** |
+| FR-BASE one-hop, gated / opening tick | ≤ 456,000 | | 226,282 (M) | 215,571 / 244,532 | **215,656 / 244,563** |
+| FR-E one-hop (TRIGGER) | ≤ 456,000 | | ≈ 220k (E: BASELINE without `evaluate` and e-process) | 219,394 | **219,460** |
+| One-hop MODEL, M = 3 (tests only) | < 760,000 | | 551,923 (M) | 564,605 | **564,690** |
+| One-hop MODEL, M = 2: steady / gate open | report (≤ 456,000 if supported) | | ≈ 427k (E) | 435,417 / 442,157 | **435,527 / 442,213** |
+| One-hop MODEL, M = 2: opening tick (block close, tier change and publish in one reaction; **report-only row**) | report; < 760,000 asserted | | — | 459,031, 3,031 over 456,000 (phase B: 457,495, 1,495 over; phase C: 461,273, 5,273 over) | **459,087, 3,087 over 456,000** |
+| ForecastAck + RR poke / plain ack | ≤ 150,000 / ≤ 40,000 | | 96,836 (M) / 27,104 (v1.1) | 92,524 / 27,366 | **92,759 / 27,379** |
+| Morpho event (max, Supply) / Aave update | ≤ 100,000 / ≤ 40,000 | | unchanged code | 71,491 / 27,882 | **71,503 / 27,894** |
+
+**Phase E (P1, measured; every gate holds).** The fix adds one local in `_publish` and, on the ack path that may poke,
+one warm SLOAD of the core word (`Pack.tierAndMode`): ForecastAck + RR poke +235, plain ack +13. Hop B's rows (Cron100
+B included) move by +30 to +89 and the one-hop rows by +31 to +110. Hop A, hop C and the event rows move by +12 or +13
+(own-adapter Supply 29,646 → 29,658, AccrueInterest 42,822 → 42,834), and the unrouted log by +7 (5,722 → 5,729). The
+uniform +12 on paths the change does not touch, and
+ForesightTick's +12 B, come from the via-IR compiler's layout, not from new logic (P1: putting the tier check in `_poke`
+instead gave the same numbers within 3 gas and 2 B).
 
 **Library gates (P2; `ScoreHarness`, per call; build plan P2).**
 
@@ -971,13 +1040,16 @@ this table as committed at `5ba911f`.
 | `mixQ15` | ≤ 1,000 | 792 | **792** |
 | `scoreV12` with 3 labels (report) | — | 99,163 | **99,705** |
 
-**Phases B–D (measured).** Every gated row is met with no cut, so the cut orders below were not applied. D43 (phase C)
+Phase E changes no library code (`Q`, `ForesightScore`), so these rows were not re-reported in phase E.
+
+**Phases B–E (measured).** Every gated row is met with no cut, so the cut orders below were not applied. D43 (phase C)
 swapped `q15Clamped` for `q15Wide` and added one `min` at the publish; D44 (phase D) adds the scoring cap (one `min` per
 scored lane in `labelV12`, two in `_scoreOne`) and puts q\*_FRZ on the wide grid: about +400 gas on hop B, +3 on hop A
 and hop C, and +134 per MODEL label. P1 re-measured every row after each change landed (done). **The one-hop M = 2
 path stays the second O2 fallback only with the hop-B cut order below applied** (consolidate `Scored`; make
 `EnsembleStep` view-only), re-measured under 456,000 before it is used. As measured after D44, its opening tick is over
-by 3,031; it moved from 461,273 because the fixture's path changes when the scored losses change.
+by 3,031; it moved from 461,273 because the fixture's path changes when the scored losses change. After phase E's poke
+fix it is over by 3,087 (459,087).
 
 **The D11 seed's gas (M0, measured).** The prototype values above predate the seed. With the D11 seed the brain's step
 frame went from 11,673 to 11,884 gas, which adds ≈ +630 to +660 gas to hop A at M = 3. On the v1.1 code (H = 16) hop
@@ -997,17 +1069,18 @@ applies the cut order below early if the v1.2 hop A approaches it. (For referenc
 
 ### 9.2 Sizes (EIP-170, 24,576 B)
 
-| Artifact | v1.1 (M) | After M0 (M, `625f2cc`; v1.1 code + the seed and stubs) | v1.2 estimate | Phase B (`1ba95eb`) | Phase C (`612bb0c`, D43) | After D44 (phase D) | Soft gate |
+| Artifact | v1.1 (M) | After M0 (M, `625f2cc`; v1.1 code + the seed and stubs) | v1.2 estimate | Phase C (`612bb0c`, D43) | After D44 (phase D, `9ab6f56`) | Phase E (poke fix) | Soft gate |
 |---|---|---|---|---|---|---|---|
-| ForesightReactive | 23,362 | 23,362 | ≈ 23,250 | 22,940 | 22,961 | **22,961** | ≤ 23,400 |
-| ForesightTick (includes ForesightScore) | 18,580 | 18,580 | ≈ 20,000 (≈ 20,900 in [A §0.3], minus the D3/D4 cuts) | 19,859 | 20,040 | **20,102** | ≤ 22,500 |
+| ForesightReactive | 23,362 | 23,362 | ≈ 23,250 | 22,961 | 22,961 | **23,080** | ≤ 23,400 |
+| ForesightTick (includes ForesightScore) | 18,580 | 18,580 | ≈ 20,000 (≈ 20,900 in [A §0.3], minus the D3/D4 cuts) | 20,040 | 20,102 | **20,114** | ≤ 22,500 |
 | ForesightAdmin | 22,468 | 22,414 | ≈ 23,150 | 22,301 | 22,301 | **22,301** | ≤ 23,400 |
 | ForesightState | 4,156 | 4,156 | ≈ 6,500 (+ modelHash, b-cov) | 6,253 | 6,253 | **6,253** | ≤ 12,000 |
-| ForesightViews | 5,064 | 5,064 | ≈ 7,000 (+ `exportState`) | 7,436 | 7,477 | **7,436** | ≤ 12,000 |
+| ForesightViews | 5,064 | 5,064 | ≈ 7,000 (+ `exportState`) | 7,477 | 7,436 | **7,436** | ≤ 12,000 |
 | ForesightBrain | 11,330 | **11,359** (+29 B: the D11 seed's immediates are longer) | 11,359 (no v1.2 change) | 11,359 | 11,359 | **11,359** | — |
-| Mirror | — | — | — | — | 4,761 | **4,761** | — |
+| Mirror | — | — | — | 4,761 | 4,761 | **4,761** | — |
 
-Every artifact is under EIP-170 and every soft gate holds after D44.
+Every artifact is under EIP-170 and every soft gate holds after phase E: ForesightReactive is 320 B under its soft
+gate and 1,496 B under EIP-170. Phase B's column (`1ba95eb`) is in this table as committed at `96e4d15`.
 
 ### 9.3 Fees (100 gwei × (gas + 100k) per reaction)
 
@@ -1020,9 +1093,9 @@ Every artifact is under EIP-170 and every soft gate holds after D44.
 | Morpho event / Aave update / ack + poke | 66–74k / 28k / 97k (+100k) | ≈ 0.017 / 0.013 / 0.020 |
 | Comparison only (D40): a rule-only (BASELINE) mainnet instance, per day | ≈ 0.033 × 1,067 ticks + ≈ 16 events | ≈ 51 REACT/day, against FR-MAIN's ≈ 119 |
 
-With the hops measured after D44 (§9.1) the lab tick is 277.4k + 207.4k + 175.8k + 300k ≈ 961k (≈ 0.096 lREACT) and
-the FR-MAIN tick 248.6k + 237.4k + 170.1k + 300k ≈ 956k (≈ 118 REACT/day with events), within the estimates' rounding
-(phases B and C gave the same). The quoted ≈ 119 and ≈ 51 stay until FR-MAIN's burn is measured (pitch K20).
+With the hops measured after phase E (§9.1) the lab tick is 277.4k + 207.5k + 175.8k + 300k ≈ 961k (≈ 0.096 lREACT)
+and the FR-MAIN tick 248.7k + 237.4k + 170.1k + 300k ≈ 956k (≈ 118 REACT/day with events), within the estimates'
+rounding (phases B to D gave the same). The quoted ≈ 119 and ≈ 51 stay until FR-MAIN's burn is measured (pitch K20).
 
 ### 9.4 Token budgets per step (details and pass criteria: build plan §4)
 
@@ -1032,7 +1105,7 @@ the FR-MAIN tick 248.6k + 237.4k + 170.1k + 300k ≈ 956k (≈ 118 REACT/day wit
 | Mini base on Base Sepolia (allocators, vaults, store) | 0.0254 ETH (rehearsal); **deployed** (`reports/deployments/mini-base.json`) | commit `96c5dbb`, `e9d502f` |
 | O2 TickContinue-with-data spike | < 1 lREACT. Not yet run (2026-12-03, phase D; it needs the operator). P1's hop work does not wait for it (D42). No Mini (O4) or FR-MAIN (O5) deployment exists yet | 3 reactions per tick × ~20 ticks at ≈ 0.04 |
 | O3 PreRegistry + commits on Lasna | < 1 lREACT | v1.1 contract |
-| O4 Mini (121 ticks; FR-LAB, RR-A, RR-B) | FR-LAB ≈ 12 (ticks) + 5–10 (events) + ≈ 1 (acks/pokes); RRs ≈ 1–2 with `watchMarkets: []` (D34); **fund 35 lREACT**; ≈ 0.05 Base Sepolia ETH for the run (budget 0.1) | §9.3; v1.1 Mini: ≈ 5.6 lREACT of events in 56 onset ticks [OPS §7]; frames ≈ 1M gas each [LAB §9] |
+| O4 Mini (121 ticks; FR-LAB, RR-A, RR-B) | FR-LAB ≈ 12 (ticks) + 5–10 (events) + ≈ 1 (acks/pokes); RRs ≈ 1–2 with `watchMarkets: []` (D34); **fund 35 lREACT**; ≈ 0.05 Base Sepolia ETH for the run (budget 0.1). No team RR reaction's gas is measured in this repo: `make mini`'s lREACT estimate (P4, phase E) uses §9.3's fee rule with the FR gas of §9.1 and assumes 50,000 gas for every RR reaction and every FR reaction outside §9.1's table, Morpho events at the largest measured value (71,503) and AccrueInterest at 42,834. A measured RR figure is requested (red-team log Pass 6) | §9.3; v1.1 Mini: ≈ 5.6 lREACT of events in 56 onset ticks [OPS §7]; frames ≈ 1M gas each [LAB §9] |
 | `make demo` (D35) | 0 | Foundry |
 | O5 FR-MAIN | ≈ 0.096 × 1,067 ticks/day ≈ 103 + events (≈ 300 Morpho × 0.017 + 874 Aave × 0.013 ≈ 16) ≈ **119 REACT/day**; 7 days (PREREG C1's MAIN-FORWARD look) ≈ 840 REACT; store-main 0.01 ETH on Base. **The number of days is conditional:** it is set by the judging window, which the user has not yet confirmed (build plan §4 O0). `DeployMainnet` PHASE=reactive refuses less than (119 × days + 10) REACT and has no default (§5.6) | §9.3; event counts [S11 header] |
 | O6 Official lab (A, C2, D, B; post-deadline) | FR-LAB ≈ 1,080 × 0.099 + ≈ 17 ≈ 124; FR-BASE ≈ 52; RRs ≈ 10–15: **≈ 190 lREACT**; ≈ 4B gas on Base Sepolia | §9.3; [ARC §8.3], [LAB §9] |
@@ -1045,8 +1118,9 @@ the FR-MAIN tick 248.6k + 237.4k + 170.1k + 300k ≈ 956k (≈ 118 REACT/day wit
 **Goal.** Given the same reaction log, the twin reproduces every event FR emits and every state word FR stores, bit
 for bit. It reuses `twin/brain.ts` for the six brain kernels [A §3.7].
 
-**Files:** `twin/fr.ts`, `twin/frq.ts`, `twin/frVectors.ts`, `twin/frReplay.ts`, `twin/warmStart.ts` (a cross-check
-of `make warmstart`, not the source of the hash).
+**Files:** `twin/fr.ts`, `twin/frq.ts`, `twin/frTrain.ts`, `twin/warmStart.ts` (a cross-check of `make warmstart`,
+not the source of the hash), `test/twin/FRTraceWarmStart.t.sol`, `test/ts/fr.test.ts`; still to write:
+`twin/frVectors.ts`, `twin/frReplay.ts`.
 
 **Scope**, everything between the LogRecord and storage, in v1.2's built configuration only:
 
@@ -1078,6 +1152,33 @@ hash of the Foundry (or on-chain) events over the same run.
 
 Until then the wording is: "state computed by the identical bytecode in Foundry; brain kernels bit-exact with
 ReferenceBrain".
+
+**Status (phase D, `90c97a7`; phase E in progress).**
+- **The warm start is reproduced.** `twin/warmStart.ts --check` (`make twin-check`) replays july-train (5,400 ticks)
+  in both semantics modes: d44, the default and the bytecode's, and d43, against `612bb0c`'s files kept in
+  `reports/twin/d43-612bb0c`. It compares the result with that mode's Foundry reference
+  (`reports/twin/warmstart-check.json`, `allEqual: true` in both modes):
+  - every hash equal: the configuration, seed and tape hashes, and each instance's `stateHash`, `modelHash`,
+    `weightsHash` and its `StateInitialized` and `ConfigLocked` hashes (35 of 35 checks per mode in P3's count,
+    `90c97a7`);
+  - each instance's 68 `InitState` words;
+  - 48 of 48 compared `summary.json` fields per instance (`pokes` and `publishes` are not twinned);
+  - the per-tick storage dump: 16,203 of 16,203 lines (`F_MATERIAL` masked), with an equal chain hash.
+
+  So this section's warm-start item ("`twin/warmStart.ts` must give the same `stateHash` and `modelHash` as
+  `make warmstart`") is met. P4's phase E rerun changed only `summary.json`'s `pokes`, which the twin does not cover,
+  and `make twin-check` still passes (§5.3).
+- **TrainSteps.** `twin/frTrain.ts` recomputes all 5,392 july-train `TrainStep`s given the reservoir state x read from
+  storage. A `TrainStep` cannot be recomputed from logs alone: x is in no event. It is a function of every event the
+  instance saw, and outside the full twin it can be read only from the ring slot in storage.
+- **Not covered yet.** The publish path (triggers, materiality, timeouts, the ack and the poke) is not twinned; the
+  kernel vector sets and the fault traces are not written; `frReplay --trace-hash` does not exist. **R12 stays
+  open.**
+- **In progress (phase E, P3).** A comparison of the twin's event hashes with Foundry's. Its result is not recorded
+  here until P3 reports it.
+- **Wording until R12 closes.** Judge-facing text may state the scoped fact, with its scope in the same sentence: "the
+  TypeScript twin reproduces the warm start's hashes; its publish path is not covered yet". It never says "bit-exact
+  twin" or "recomputed locally" for an FR-level quantity (§11, item 5).
 
 ---
 
@@ -1113,19 +1214,19 @@ ensemble", "the tuned rule", "the replay (no claims)", "what a run holds back".
 | What Foresight adds mechanically | "It watches those withdrawals with a self-influence guard and pokes the team's own scheduler, unmodified. This part needs no AI." Gated in B and D (no poke while CLOSED); always in E (lab only). Never "the AI sees supply runs" (J12) |
 | Lead time (J4) | "The forecast looks about 11 minutes ahead, less than the team's 12-minute minimum gap between runs, so it gives no warning; 633 of 701 bank crunches are faster than one gap. Its only role in a run is how much the run holds back." [S01], §4.5 |
 | What reacting alone did | "In our bank simulation, poking the team's Equalize on supply runs, with no withdrawable floor, did not reduce stuck time: +199 stuck-minutes (95% CI −76 to +501; 3 of the 8 episodes that differed favoured the poke), bank-clean 1×. Equalize moves the vault's liquidity into the market being drained." [C §8], [RT2 S5] |
-| How soon the vault runs (C9, W0; no AI) | Only with C8's E vs A in the same sentence and the schedule caveat: "In our simulation, Foresight's trigger ran the team's vault about a minute after a market's utilization crossed 95% (median 1.3 minutes, against 61 with the team's shipped config, a figure set by the simulated depositors' own withdrawals); in 85% of crunches the first run still came after the market reached 99%, and reacting sooner did not reduce stuck time (+152 stuck-minutes, 3 of the 8 episodes that differed favoured the poke, p = 0.73)." [S0.1e §10, §11]. The trigger acts after the move; it is no forecast and no protection. **Always with the ungated-trigger qualifier**, in the same sentence or the cell beside it: "(the ungated trigger, as in the lab's trigger-only arm; in the gated vaults a poke also needs an open gate, open at 41.5% of bank onsets, S0.1e §5)" [S0.1e §5, §11] |
+| How soon the vault runs (C9, W0; no AI) | Only with C8's E vs A in the same sentence and the schedule caveat: "In our simulation, Foresight's trigger ran the team's vault about a minute after a market's utilization crossed 95% (median 1.3 minutes, against 61 with the team's shipped config, a figure set by the simulated depositors' own withdrawals); in 85% of crunches the first run still came after the market reached 99%, and reacting sooner did not reduce stuck time (+152 stuck-minutes, 3 of the 8 episodes that differed favoured the poke, p = 0.73). This is the ungated trigger, as in the lab's trigger-only arm; in the gated vaults a poke also needs an open gate, open at 41.5% of bank onsets (S0.1e §5)." [S0.1e §5, §10, §11]. The trigger acts after the move; it is no forecast and no protection. **The ungated-trigger qualifier is part of the wording** (its last sentence, phase E; P7C-10): it may also sit in the cell beside the number, never further away. The 41.5% is B's gate open at the onset tick in 165 of 398 bank-clean onsets [S0.1e §5] |
 | What protected (S5, S6) | "In the sketch, the arm with a static withdrawable floor that may also pull liquidity back from other markets (C2) had the least stuck time. At 5× withdrawals it had less than the team's bot in 9 of the 10 episodes that differed (exact sign test p = 0.021), holding about 0.8 pp more idle (2.99% against 2.17%). At 1× it had 47 against 331 stuck-minutes, better in 6 of 7 differing episodes (p = 0.125, not significant), at +1.0 pp idle. The same floor without the pull-back had 152 minutes at 1×." [C §8], [RT2 S5, S6]. Never without the idle cost; never "beats the bot": by the winner rule it does not, because its idle is 0.8–1.0 pp higher than A's |
 | Forecast-sized floor (S0.1d; FV1, FV2, FV6) | "Sizing that floor by the ensemble's forecast, by the tuned rule's forecast or by current utilization showed no benefit over a static floor of the same idle. No interval favoured a dynamic floor, though the test had little power at 1×. With the configuration held fixed, current utilization gave the same stuck-minutes as either forecast with 0.12–0.36 pp less idle. Floors that rise with utilization also held back more liquidity from crunching markets than a static floor of equal idle." [FL]. Never "the forecast floors need 1.6–2.9 pp more idle for the same protection": that measure also penalises static floors (C2 itself scores +0.70) [FL verification] |
-| What the AI changes, measured (J1, D38) | D38 ran in the float twin [S0.1e §3, §4, §6]. Wording: "In our simulations the network moves the published forecast by a median 7.5 bp on the bank twin (p95 49, max 418) and 0.5 bp on the KelpDAO replay (p95 77, max 210), against a 2 pp threshold for acting. Removing it changes 14 of 3,206 run plans on the bank twin and 0 of 26 on the KelpDAO replay; next to that, 643 of 2,248 and 5 of 22 material publishes flip, counted against the last published value, which includes the network. Before the KelpDAO locks it pulled the forecast down on M1 and M2 (median −16 and −9 bp)." Three rules go with it: (i) the KelpDAO median always carries "about half of KelpDAO's market-ticks are locked at 100%, where the effect is 0 by clamping; without them the median is 16 bp (post hoc)", or the bank's 7.5 bp leads alone; (ii) the run-plan count is never quoted without the material-publish count beside it; the own-reference counts (144 of 2,248; 6 of 22) are post hoc and say so; (iii) replay and chain numbers (`make reproduce`, the Mini, FR-MAIN) are added with their venue label when their events exist. The red-team estimate is retired: never "≈ 11 bp" |
+| What the AI changes, measured (J1, D38) | D38 ran in the float twin [S0.1e §3, §4, §6]. Wording: "In our simulations the network moves the published forecast by a median 7.5 bp on the bank twin (p95 49, max 418) and 0.5 bp on the KelpDAO replay (p95 77, max 210), against a 2 pp threshold for acting. Removing it changes 14 of 3,206 run plans on the bank twin and 0 of 26 on the KelpDAO replay; next to that, 643 of 2,248 and 5 of 22 material publishes flip, counted against the last published value, which includes the network. Before the KelpDAO locks it pulled the forecast down on M1 and M2 (median −16 and −9 bp)." Four rules go with it: (i) the KelpDAO median always carries "about half of KelpDAO's market-ticks are locked at 100%, where the effect is 0 by clamping; without them the median is 16 bp (post hoc)", or the bank's 7.5 bp leads alone; (ii) the run-plan count is never quoted without the material-publish count beside it; the own-reference counts (144 of 2,248; 6 of 22) are post hoc and say so; (iii) replay and chain numbers (`make reproduce`, the Mini, FR-MAIN) are added with their venue label when their events exist; (iv) (Pass 6) "the network" in this wording is the mix's learned share, the network and the linear head together: mix\_{−net} keeps only the three conformal rules (§7.8), and the learned share's Hedge weight is about 0.40 [S0.1e §3]. The first sentence that gives one of these numbers says so once (for example "the network, with the linear head"), so the README, the video and the `/live` page (which already says "without the network and the linear head") name the same quantity. The red-team estimate is retired: never "≈ 11 bp" |
 | On-chain learners (J1, J2, J12) | "Five learners train or adapt inside `react()`: three conformal rules, an echo-state network and a linear head. An on-chain Hedge combines them every tick and publishes its weights. At the rate chosen on July data it behaves as an equal average: the network's weight has stayed at about 0.20 (mean 0.201–0.207; equal share 0.20), the linear head's at 0.195–0.200. A faster Hedge (β = 30) went winner-take-all and was worse on July (L90 1.015 against 0.968 × the tuned rule)." [C §1, §3, §6] |
 | Measured cost of carrying the network (J11) | "Carrying the network is not distinguishable from the tuned rule: 0.985 [0.968, 1.004] on the July holdout, 1.005 [0.998, 1.012] on bank-clean (week-block [0.990, 1.016])." [C §4], [S0.1e §2] (ISO-week grouping, D39; the red team's grouping gave [0.994, 1.016]). Replaces any regret bound |
 | Online learning (C1) | "The ensemble beats its own frozen copy: −5.7% loss on bank-clean (95% CI −6.9% to −4.7%, week blocks); the network alone −20%. Much of the gain is re-fitting away from July weights, and the frozen copy is itself about 6–7% worse than the tuned rule, so online learning brings it back to the rule's level; it does not add skill over it. The forward record (MAIN-FORWARD, BANK-FORWARD) is the test." [C §4], [RT2 S8, S15] |
 | Calibration | "Coverage 0.903–0.905 on every out-of-sample set. Every ACI-wrapped predictor is calibrated, so it is the license to act, not evidence of skill, and the license mostly tracks the market regime: the tuned rule's gate agrees with ours 84–90% of the time." [C §5], [RT2 S4] |
 | The negative result | "Alone, the network does not beat a well-tuned conformal rule: every 95% CI includes 1 (holdout 0.969 [0.930, 1.009], bank-clean 1.005 [0.993, 1.015], bank-causal 0.978 [0.951, 1.005]). The ensemble is not distinguishable from the tuned rule on the holdout and bank-clean (0.985 [0.968, 1.004], 1.005 [0.998, 1.012])." [C §3]. If the S0.1 configuration's 1.354 is quoted, attach: "the tie came from grids designed knowing earlier bank results, so only BANK-FORWARD tests the retune" [RT2 S13] |
 | Gate on the replay (R-GATE; J9, S2, S3) | Only after R-GATE passes in Foundry: "On the KelpDAO replay the gate was open from HH:MM to HH:MM UTC, covering Aave's 99% at 19:45 and the locks at 19:59 and 20:11. It opened because the forecaster began to miss, and it is a revocable license: across 398 bank crunches it was open at the onset 41.5% of the time, less than on ordinary ticks (63%)." Fallback (before R-GATE, or if it fails): "In the float twin the gate was open 19:26–20:22 UTC with July's coverage window carried (disclosed), and 19:18–20:15 from a fresh board." Always with the bank onset rate |
-| Fixed-point parity (D-9, D43, D44) | README research section and PREREG results only, the declared result first and the post-hoc one beside it, each with its canonical label (above). Declared, "S0.1e (chain-semantics recomputation, spec D24, seen data, descriptive)": "Our first fixed-point check of the ensemble (D-9) missed its tolerances: on the KelpDAO replay the clamped ensemble covered 0.833 against 0.903 in the float twin, because clamping every learner's forecast at 100% made the published forecast sit just under markets locked at 100%." Post hoc, "S0.1e (chain-semantics recomputation, spec D43+D44, seen data, descriptive; POST HOC)": "After seeing that, we changed the design post hoc (spec D43 and D44: a forecast may exceed 1 inside the chain, and the chain scores and stores the value capped at 1). In our Python recomputation of that post-hoc design, the ensemble covers 0.901 on the KelpDAO replay (post hoc), and its e-process against the tuned rule peaks at E ≈ 59 against ≈ 73 in the float twin. Post hoc, D-9's tolerances are still not met (ensemble L90 +0.22% on july-train and +0.11% on KelpDAO, the e-process path off by up to 0.27 in log10 E, one later gate change at tick 909 instead of 930); the gate's crunch window is unchanged (open at 347, 358 and 367)." [S0.1e §9, §16]. Every sentence that carries a D43 or D44 number says "post hoc"; that the redesign meets D-9 or reproduces the float twin is not said |
+| Fixed-point parity (D-9, D43, D44) | README research section and PREREG results only, the declared result first and the post-hoc one beside it, each with its canonical label (above). Declared, "S0.1e (chain-semantics recomputation, spec D24, seen data, descriptive)": "Our first fixed-point check of the ensemble (D-9) missed its tolerances: on the KelpDAO replay the clamped ensemble covered 0.833 against 0.903 in the float twin, because clamping every learner's forecast at 100% made the published forecast sit just under markets locked at 100%." Post hoc, "S0.1e (chain-semantics recomputation, spec D43+D44, seen data, descriptive; POST HOC)": "After seeing that, we changed the design post hoc (spec D43 and D44: a forecast may exceed 1 inside the chain, and the chain scores and stores the value capped at 1). In our Python recomputation of that post-hoc design, the ensemble covers 0.901 on the KelpDAO replay against 0.903 in the float twin (post hoc), within the 0.2 pp tolerance, and its e-process against the tuned rule peaks at E ≈ 59 against ≈ 73 in the float twin. Post hoc, D-9's tolerances are still not met (ensemble L90 +0.22% on july-train and +0.11% on KelpDAO against ±0.1%, within it on the holdout at +0.03%; the e-process path off by up to 0.27 in log10 E against 0.05, on every set; one later gate change at tick 909 instead of 930); the gate's crunch window is unchanged (open at 347, 358 and 367)." [S0.1e §9, §16; `research/v12/prereg_numbers.json` `parity.kelp.*`, `parity_d43.*`, `parity_d44.*`]. Every sentence that carries a D43 or D44 number says "post hoc"; that the redesign meets D-9 or reproduces the float twin is not said. Phase E added the float comparator (0.903) and the holdout (+0.03%, the rounded `parity_d44.hold.ens_l90` +0.028%) to S0.1e §16's wording |
 | Liquidity per run | "After every run the vault is at least as liquid as the team's bot would have left it from the same state" [P K14]. Evidence: the vault package's fuzzers through the team's real `_shape` and `execute` (tightest margin 0 wei over 256 deterministic worlds, `docs/vault.md` §2.3). Quote no run count: the 32,768 runs per fuzzer in `docs/vault.md` §2.3 have no recorded command or log, and the repo's profiles run 512 (default) and 4,096 (CI). A count may be quoted once its run is recorded under `reports/` with the command. Never shortened to "never less liquid than the bot" |
-| Worst case (J7, D41) | "Per run, at least as liquid as the team's bot from the same state. A poke can make the team's strategy run sooner than its own schedule would, at most once per its minimum gap and only while the gate is open; our arm E shows that sooner runs of plain Equalize can hurt; B and D apply a 15% floor on those runs. A closed gate never pokes." If D41's property is run, add its margin or say that no such bound holds |
+| Worst case (J7, D41) | "Per run, at least as liquid as the team's bot from the same state. A poke can make the team's strategy run sooner than its own schedule would, at most once per its minimum gap and only while the gate is open; our arm E shows that sooner runs of plain Equalize can hurt; B and D apply a 15% floor on those runs. A closed gate never pokes." If D41's property is run, add its margin or say that no such bound holds. "A closed gate never pokes" holds in the code since phase E, at the send and at the ack, and a resend after the gate closed included (§4.1; `test/reactive/ClosedGatePoke.t.sol`). Until that change is committed, it is the v1.2 design's statement, as the README words it |
 | Safety rail (J16, D37) | "If the network breaks, the coverage gate is what stops the vault acting on it: in a Foundry test with a broken network the gate closed after N ticks." Only with D37's number |
 | Who can poke (J17) | "After `lockConfig` nobody can open the gate. The operator can still call `rrCall` on RR-B; any such call in a window is a public event, reported (zero expected)." |
 | Cost (J15, D40) | "The ensemble instance costs about 119 REACT a day on mainnet; a rule-only instance would cost about 51. In our bank simulation the network moves the forecast by a median 7.5 bp." [S0.1e §6]. Once FR-MAIN's events give a live value, it replaces the twin's, labelled Live |
