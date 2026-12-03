@@ -3,19 +3,21 @@
 **Status:** draft, 2026-12-02; **revised 2026-12-03** after red-team Pass 2 and the S0.1d floor study
 (`docs/design/v1.2-redteam-log.md`, Pass 2), and again after phase A (Pass 3: the v12 declaration hashes, the
 bootstrap scheme and week grouping actually used, D38's measured values), and after phase B (Pass 4: D-9's declared
-miss, spec D43 made post hoc before F1, DECLARE-3/4, the C8 and C9 seen-data rows). It supersedes
-`docs/PREREG.draft.md`, whose DECIDE-1…6 it settles (§3).
+miss, spec D43 made post hoc before F1, DECLARE-3/4, the C8 and C9 seen-data rows), and after phase C (Pass 5:
+DECLARE-5 and the D43 rerun, spec D44 made post hoc before F1, ADDENDUM-D44, DECLARE-6, R-TAPE's chain expectation,
+R-GATE reconciled with a warm start that ends CLOSED). It supersedes `docs/PREREG.draft.md`, whose DECIDE-1…6 it
+settles (§3).
 Nothing here is committed. It becomes final in three steps:
 
 | Freeze point | When | What happens |
 |---|---|---|
-| **F1** (git) | before the first full-day v1.2 KelpDAO run in Foundry (spec v1.2 D29) | the `[fill]` items of §12 are filled; the file is renamed `docs/PREREG.v1.2.md`; its sha256 is recorded in `reports/prereg/v1.2.sha256` |
+| **F1** (git) | before the first full-day v1.2 KelpDAO run in Foundry (spec v1.2 D29) | the `[fill …]` items (§1.3, §2) are filled and the §12 checklist is complete; the file is renamed `docs/PREREG.v1.2.md`; its sha256 is recorded in `reports/prereg/v1.2.sha256` |
 | **F2** (chain) | before any `lockConfig()` of FR-LAB (Mini), FR-BASE, FR-E or FR-MAIN | `PreRegistry.commit(PREREG, sha256, uri)` on Lasna |
 | **Later** | | anything changed after F1 is a disclosed deviation (§10), never a silent edit |
 
 **Companions.**
-- `docs/spec-v1.2.md`: configuration, gate, arms, budgets, the user decisions U1–U3 and the decisions D1–D43 cited
-  here. Its §11 holds the claim wording.
+- `docs/spec-v1.2.md`: configuration, gate, arms, budgets, the user decisions U1–U3 and the decisions D1–D44 cited
+  here. Its §11 holds the claim wording and the canonical study labels.
 - `docs/design/v1.2-build-plan.md`: who builds what, and the on-chain order.
 - `docs/design/v1.2-redteam-log.md`: every red-team finding and what was done with it.
 
@@ -32,7 +34,11 @@ Nothing here is committed. It becomes final in three steps:
 - S0.1e, the first v12 analyses (D-2, W5, D-3, the bootstraps): float twin, seen data, descriptive, under
   `research/v12/DECLARE.md` (§2) and the post-hoc `DECLARE-2.md` (§10). Its next items (S0.1e §9–§11: D-9 parity, the
   vault sketch with E_chain and D at 0.15, W0) ran under `DECLARE-3.md`, declared before they ran, with the post-hoc
-  `DECLARE-4.md` (§10). §9's chain rows are labelled "S0.1e (chain-semantics twin, spec D24, seen data, descriptive)".
+  `DECLARE-4.md` (§10). Then, post hoc: the D-9 rerun under spec D43 (S0.1e §14, `DECLARE-5.md`, declared before it
+  ran), spec D44's numbers taken from that rerun with no new computation (S0.1e §16, `ADDENDUM-D44.md`), and the
+  warm-start cross-check (S0.1e §17, `DECLARE-6.md`, declared before it ran). Canonical labels (spec §11): "S0.1e
+  (chain-semantics recomputation, spec D24, seen data, descriptive)" for §9's declared chain rows, and "S0.1e
+  (chain-semantics recomputation, spec D43+D44, seen data, descriptive; POST HOC)" for §14, §16 and §17.
 
 ## 0. What is already known, and what is not
 
@@ -64,8 +70,9 @@ Nothing here is committed. It becomes final in three steps:
    reproduce its trace; if it differs (lost hops, timing), both are reported and the chain's numbers decide.
 4. **Twin re-analyses** run after this draft: the chain-faithful arm E, D at floor 0.15, W0 blind minutes, the
    network's marginal effect (D-2, W5), gate behaviour at bank onsets, and the fixed-point parity check (D-9: the
-   declared run under spec D24's clamp missed; the rerun under spec D43 is declared in DECLARE-5). They run on seen data
-   and are **descriptive** (§1.4).
+   declared run under spec D24's clamp missed; post hoc, the rerun under spec D43 (DECLARE-5) and its D44 rows
+   (ADDENDUM-D44) missed too), and the warm-start cross-check (DECLARE-6, post hoc). They run on seen data and are
+   **descriptive** (§1.4).
 
 ## 1. Claims
 
@@ -80,16 +87,16 @@ seen-data status is recorded next to them, and spec v1.2 §11 governs every quot
 
 | ID | Claim | Evidence (rule in §5) | Seen-data values (not evidence) |
 |---|---|---|---|
-| **C1** (the AI learns online) | ENS has lower loss than its own fully frozen copy ENS-FRZ (end-of-warm-up Hedge log-weights over frozen experts, ensemble θ live) | MAIN-FORWARD at its checkpoint; BANK-FORWARD at its single look | S0.1c (float twin; the chain's value under spec D43 is not yet computed): bank-clean 0.943, week-block [0.931, 0.953]; KelpDAO 0.955, joint-256 blocks [0.918, 0.968]. Network alone (ESN/ESN-FRZ): 0.797, 0.854. **Reading:** the frozen copy is itself ≈ 6–7% worse than CPg on bank-clean (implied HALLA-FRZ/CPg ≈ 1.066), so C1 means recovering parity with the rule, not skill over it [RT2 S15]. Every quote of C1 carries "much of the gain is re-fitting away from July weights" |
+| **C1** (the AI learns online) | ENS has lower loss than its own fully frozen copy ENS-FRZ (end-of-warm-up Hedge log-weights over frozen experts, ensemble θ live) | MAIN-FORWARD at its checkpoint; BANK-FORWARD at its single look | S0.1c (float twin; ENS/ENS-FRZ was not computed under the chain's semantics, D43+D44): bank-clean 0.943, week-block [0.931, 0.953]; KelpDAO 0.955, joint-256 blocks [0.918, 0.968]. Network alone (ESN/ESN-FRZ): 0.797, 0.854. **Reading:** the frozen copy is itself ≈ 6–7% worse than CPg on bank-clean (implied HALLA-FRZ/CPg ≈ 1.066), so C1 means recovering parity with the rule, not skill over it [RT2 S15]. Every quote of C1 carries "much of the gain is re-fitting away from July weights" |
 
 ### 1.2 Secondary (forward only; reported against their rules; not family-wise controlled; never a headline)
 
 | ID | Claim | Rule source | Seen-data status (recorded, not re-decided) |
 |---|---|---|---|
 | **C2** (precondition, descriptive) | ENS's pooled coverage is in [0.86, 0.94] for each kind. A property of the ACI wrapper: every predictor shares it | every kind | 0.903–0.905 on every out-of-sample set (V5) |
-| **C4a** | ENS has lower loss than the tuned rule CPg | **CI only** (the e-process route is deleted, D33): BANK-FORWARD at its look | Not met (V1): holdout 0.985 [0.968, 1.004]; bank-clean 1.005 [0.998, 1.012]; bank-causal 0.976 [0.960, 0.990] (a single favourable set, not a verdict) |
+| **C4a** | Whether ENS has lower loss than the tuned rule CPg | **CI only** (the e-process route is deleted, D33): BANK-FORWARD at its look | Not met (V1): holdout 0.985 [0.968, 1.004]; bank-clean 1.005 [0.998, 1.012]; bank-causal 0.976 [0.960, 0.990] (a single favourable set, not a verdict) |
 | **C4b** (no-harm check) | ENS is not worse than CPg by more than 2% | MAIN-FORWARD (only with ≥ 1,000 stressed labels) and BANK-FORWARD | not evaluable on seen sets. Label: "no-harm check". In calm markets it passes almost automatically, because ENS contains CPg and every expert sits near u + θ (HCP/CPg on bank-clean 1.001 [1.001, 1.001]) [RT2 S15] |
-| **C5** | The network (ESN) has lower loss than CPg | **CI only:** BANK-FORWARD at its look. C5(b) (e-process) is deleted (D33) | Not met (V3): holdout 0.969 [0.930, 1.009]; bank-clean 1.005 [0.993, 1.015]; bank-causal 0.978 [0.951, 1.005] |
+| **C5** (the network, ESN) | Whether ESN has lower loss than CPg | **CI only:** BANK-FORWARD at its look. C5(b) (e-process) is deleted (D33) | Not met (V3): holdout 0.969 [0.930, 1.009]; bank-clean 1.005 [0.993, 1.015]; bank-causal 0.978 [0.951, 1.005] |
 | **C6** | Adding ESN + LIN to the rule pool helps | descriptive only (D-1, D-2, W5) | Not met (V2): HALL/HCP holdout 0.992 [0.973, 1.014]; bank-clean 0.998 [0.991, 1.005]; bank-causal 0.968 [0.951, 0.984]. KelpDAO 0.908 [0.852, 0.988] is **withdrawn**: with joint-market blocks it is [0.827, 1.021] (64 ticks) to [0.834, 1.144] (256) [RT2 S7] |
 | **C7** (S2) | Recurrence helps: ESN beats LIN | BANK-FORWARD at its look | Met in S0.1c, with a disclosure: bank-clean 0.944 [0.932, 0.955] (week-block [0.928, 0.958], ISO weeks per §5); bank-causal 0.971 [0.951, 0.990]; holdout 0.859 [0.806, 0.912]. The grids were designed knowing earlier bank results, so only BANK-FORWARD confirms |
 | **C8** (vault) | Three named questions by the winner rule: does reacting help (E vs A), does forecasting add to reacting (B vs E), does the ensemble add to the tuned rule (B vs D) | BANK-FORWARD only (twin vault sketch, frozen at F1) | Seen data, descriptive: no forecast arm wins at the idle tolerance; E − A +199 [−76, +501] at 1× (3 of 8 differing episodes favour E, sign test p = 0.73); B and D@0.15 identical in 397 of 398 episodes [C §8], [RT2 S5, S6]. **S0.1e §10** (`vault_v12.py`, DECLARE-3; every S0.1c and red-team number reproduced): with the chain-faithful trigger, E_chain − A +152 at 1× (3 of 8 differing episodes favour E_chain, p = 0.73; ISO-week CI [−97, +448]), +21 at 5× (9 of 16, p = 0.80); B − E_chain −257 at 1× (6 of 7, p = 0.13) at +0.92 pp idle, so not a win; B − D@0.15 +60 at 1× (0 of 1). The only comparison that meets every condition of this file's C8 rule on seen data is C2 − C2T at 5× (−384, 8 of 8, p = 0.008, idle +0.36 pp): the same static floor with and without the pull-back, a comparison of action sets, not of forecasting. TAPE-TEST and these re-analyses are descriptive (S9) |
@@ -99,9 +106,9 @@ seen-data status is recorded next to them, and spec v1.2 §11 governs every quot
 
 | ID | Check | Where | Expected (seen; recorded for parity, S9; each value labelled float twin or chain) |
 |---|---|---|---|
-| **R-GATE** (was C3; D33) | FR-LAB's tier is CALIBRATED or EARNED at ticks 347 (Aave ≥ 99%), 358 (L locks) and 367 (M2 locks) of the first full-day v1.2 Foundry run | TAPE-TEST | B open 77–226 and 333–375 under (b); 327–370 under (a); D 141–247 and 333–375. The crunch window is the same under (a) and (b) [RT2 S2], and D-9's chain-semantics run kept it (open at 347, 358 and 367 in every mode; S0.1e §9). It says nothing about when the gate opens relative to crunch onsets (D-3 reports the bank onset rate) |
-| **R-TAPE** | The fixed-point TAPE-TEST run reproduces the expected values within the D-9 tolerances | TAPE-TEST | **Float-twin values (S0.1c design, unclamped mixing; not the chain's expectation):** ENS/ENS-FRZ 0.955; ENS coverage 0.903; ENS/CPg 0.847; the HALLA scaled-Δ e-process against CPg from E = 1 peaks at E ≈ 73 (log10 1.86) [RT2 S9]; vault at 1×: every arm within one 80 s tick. **Chain expectation:** taken from P6's D-9 rerun under spec D43 (DECLARE-5): ENS coverage `[fill at F1]`, e-process peak log10 E `[fill at F1]`, ENS/ENS-FRZ `[fill at F1]`, ENS/CPg `[fill at F1]`. (Under spec D24's superseded [0, 1] clamp the chain-semantics twin gave ENS coverage 0.833 and peak log10 E 0.19: S0.1e (chain-semantics twin, spec D24, seen data, descriptive), §9) |
-| **R-PARITY** (D-9) | The chain's ensemble (Q15 lanes, integer Hedge and ACI, Q24-rounded parameters) against S0.1c's float HALLA | july-train, holdout, KelpDAO | spec D24 tolerances. **Declared run (DECLARE-3, spec D24's clamp): missed** (`research/v12/results/parity.json`, `all_within_tolerance: false`; post-hoc diagnosis in `parity_posthoc.json`, DECLARE-4). Rerun under spec D43: DECLARE-5, `[fill at F1]` |
+| **R-GATE** (was C3; D33) | FR-LAB's tier is CALIBRATED or EARNED at ticks 347 (Aave ≥ 99%), 358 (L locks) and 367 (M2 locks) of the first full-day v1.2 Foundry run | TAPE-TEST | B open 77–226 and 333–375 under (b); 327–370 under (a); D 141–247 and 333–375. The crunch window is the same under (a) and (b) [RT2 S2], and D-9's chain-semantics runs kept it: open at 347, 358 and 367 in every mode under D24 (S0.1e §9) and, post hoc, under D43+D44 (S0.1e §16, where B's board-(b) interval after the crunch opens at 909 instead of 930). **The start is a CLOSED board.** Board (b) runs the gate continuously over july-train, then KelpDAO, so these intervals already start from the end-of-july-train board. The Solidity warm start under D43 (`612bb0c`) ends july-train with FR-LAB CLOSED, MISCALIBRATED since tick 5,342, window coverage 401/512 = 0.783 (below the 0.86 open bound), and FR-BASE CLOSED, MISCALIBRATED since 5,363, 398/512; on the same july-train lanes the recomputation's port of the chain's board also ends CLOSED, MISCALIBRATED since 5,342, at 400/512 (post hoc, S0.1e §17), and the board-(b) intervals above (77–226, 333–375) come from a gate run on from those lanes into KelpDAO, opening as KelpDAO's labels replace July's in the window. The D44 warm start's end state, read from `reports/warmstart/summary.json`: FR-LAB `[fill at F1 from reports/warmstart/summary.json]`; FR-BASE `[fill at F1 from reports/warmstart/summary.json]`. Pass criterion: the three crunch ticks only; the earlier intervals may move with the carried board. It says nothing about when the gate opens relative to crunch onsets (D-3 reports the bank onset rate) |
+| **R-TAPE** | The fixed-point TAPE-TEST run reproduces the expected values within the D-9 tolerances | TAPE-TEST | **Float-twin values (S0.1c design, unclamped mixing; not the chain's expectation):** ENS/ENS-FRZ 0.955; ENS coverage 0.903; ENS/CPg 0.847; the HALLA scaled-Δ e-process against CPg from E = 1 peaks at E ≈ 73 (log10 1.86) [RT2 S9]; vault at 1×: every arm within one 80 s tick. **Chain expectation (post hoc; "S0.1e (chain-semantics recomputation, spec D43+D44, seen data, descriptive; POST HOC)", S0.1e §16):** the D44 rows of P6's D-9 rerun (DECLARE-5's `d43_hcap` mode, `parity_d43.json`; ADDENDUM-D44), which score the store value as the chain now does: ENS coverage 0.901 (float 0.903); ENS/CP1 = ENS/CPg 0.850 (float 0.847); the e-process (ENS against CP1, from E = 1) peaks at log10 E 1.77 at tick 1,063 (float 1.86, the same tick); ESN/ESN-FRZ 0.851 (float 0.854). **ENS/ENS-FRZ was not computed** under the chain's semantics (the frozen ensemble is not in the rerun), so it has no chain expectation; the Foundry run reports it against the float 0.955. The recomputation uses the float brain (S0.1e §17), so the ESN-dependent values may differ in Foundry; every difference is reported, nothing is tuned. (Under spec D24's superseded [0, 1] clamp the chain gave ENS coverage 0.833 and peak log10 E 0.19: "S0.1e (chain-semantics recomputation, spec D24, seen data, descriptive)", §9) |
+| **R-PARITY** (D-9) | The chain's ensemble (Q15 lanes, integer Hedge and ACI, Q24-rounded parameters) against S0.1c's float HALLA | july-train, holdout, KelpDAO | spec D24 tolerances. **Declared run (DECLARE-3, spec D24's clamp): missed** (`research/v12/results/parity.json`, `all_within_tolerance: false`; post-hoc diagnosis in `parity_posthoc.json`, DECLARE-4). **Post-hoc rerun under spec D43 (DECLARE-5, `parity_d43.json`): missed.** Its `d43_hcap` rows are spec D44's numbers (ADDENDUM-D44, no new computation), post hoc: ENS L90 +0.223% (july-train), +0.028% (holdout), +0.106% (KelpDAO) against ±0.1%; ENS coverage within ±0.2 pp on every set (KelpDAO 0.9014 against 0.9026); the e-process path off by up to 0.256, 0.273 and 0.222 in log10 E against 0.05; B's board-(b) tier change at 909 instead of 930; ESN/ESN-FRZ −0.41% against ±0.1%; the experts' declared misses unchanged. Reported as missed, beside the declared run |
 
 ### 1.4 Descriptive (always reported, never claimed)
 
@@ -116,9 +123,9 @@ seen-data status is recorded next to them, and spec v1.2 §11 governs every quot
 | D-6 | Vault: every arm's stuck-minutes, the number of episodes with stuck time, the number that differ per comparison and an exact sign test on them (S5), time-weighted idle and withdrawable, stuck-vs-idle frontiers across floors (S6), runs, forecast→run latency and the share of material publishes that led to an executed run (J4), externality (one-sided and net), at 1× (Foundry, chain) and 1×/5× (twin) |
 | D-7 | S3, the lead-time test (recall at ≥ 12 min lead, median lead, false-alarm hours at τ ∈ {0.95, 0.99}), if it is run. The lead-time wording that spec §11 item 8 forbids stays forbidden unless recall is higher **and** false-alarm hours are no higher than the comparator's |
 | D-8 | Operations: lost hops B and C (`LabelDropped(HOP_LOST)`, `LearnLost`), publish timeouts, `PublishStalled`, debt, poke outcomes (`RRPoked`, `RRPokeSkipped` reasons), and any `rrCall` inside a window (expected zero) |
-| D-9 | Fixed-point parity (R-PARITY): L90 ±0.1% per predictor, pooled coverage ±0.2 pp, tier-change ticks on KelpDAO under (a) and (b), the e-process path within 0.05 in log10 E, ESN/ESN-FRZ ±0.1% (spec D24). **Declared run (S0.1e §9, DECLARE-3; spec D24's [0, 1] clamp): missed.** ENS coverage on KelpDAO 0.903 → 0.833, e-process peak log10 E 1.86 → 0.19, ENS L90 +1.29% (july-train) and +0.78% (holdout), B's tier changes after tick 375, experts' coverage up to −0.46 pp and L90 up to +0.58%; the crunch window held. Post hoc (DECLARE-4): grid scoring still misses (A4); clamping at locked labels is the main cause (A5). **Published as declared.** Rerun under spec D43 (DECLARE-5): reported beside it, whatever it shows |
+| D-9 | Fixed-point parity (R-PARITY): L90 ±0.1% per predictor, pooled coverage ±0.2 pp, tier-change ticks on KelpDAO under (a) and (b), the e-process path within 0.05 in log10 E, ESN/ESN-FRZ ±0.1% (spec D24). **Declared run (S0.1e §9, DECLARE-3; spec D24's [0, 1] clamp): missed.** ENS coverage on KelpDAO 0.903 → 0.833, e-process peak log10 E 1.86 → 0.19, ENS L90 +1.29% (july-train) and +0.78% (holdout), B's tier changes after tick 375, experts' coverage up to −0.46 pp and L90 up to +0.58%; the crunch window held. Post hoc (DECLARE-4): grid scoring still misses (A4); clamping at locked labels is the main cause (A5). **Published as declared.** Post hoc, beside it ("S0.1e (chain-semantics recomputation, spec D43+D44, seen data, descriptive; POST HOC)", S0.1e §14, §16): under spec D43+D44 D-9 is still not met: ENS L90 +0.223% / +0.028% / +0.106% (july-train / holdout / KelpDAO), coverage within on every set (KelpDAO 0.901), the e-process path up to 0.273 in log10 E, B's board-(b) change at 909 instead of 930, ESN/ESN-FRZ −0.41%; scoring the raw lanes (D43 as first written) instead puts the e-process up to 0.97 off and betting at all 1,075 KelpDAO steps (float twin 633). The crunch window held in every mode |
 | D-10 | KelpDAO-only ratios (HALLA/CPg 0.847, ESN/CPg 0.801, CP3/CPg 0.814), labelled "one day, a shock in which the fast rule CP3 also wins" |
-| D-11 | Sabotage test (spec D37): ticks until the gate leaves CALIBRATED, and ticks until ESN's Hedge weight is below 5%, with a broken network |
+| D-11 | Sabotage test (spec D37): ticks until the gate leaves CALIBRATED, and ticks until ESN's Hedge weight is below 5%, with a broken network. Foundry, synthetic fixture (`reports/sabotage.json`, unchanged by D44): the gate leaves CALIBRATED after 30 ticks; ESN's weight is below 5% after 162, 189 and 167 ticks (per market) |
 | D-12 | Cost per day by mode (MODEL ≈ 119 REACT, rule-only ≈ 51) next to D-2 (spec D40) |
 | D-13 | S0.1d (recorded, seen data): no dynamic floor beat the static frontier at matched idle; with the configuration fixed, current utilization matched both forecasts on stuck-minutes with 0.12–0.34 pp less idle than the tuned rule and 0.15–0.36 pp less than the ensemble (post hoc); utilization-driven floors held back more liquidity from crunching markets than a static floor of equal idle. Its pre-declared test had little power at 1× [FL] |
 
@@ -126,16 +133,17 @@ seen-data status is recorded next to them, and spec v1.2 §11 governs every quot
 
 | Artefact | Value |
 |---|---|
-| Spec | `docs/spec-v1.2.md` at F1 (sha256 `[fill]`) |
-| Code | the git commit at F1 `[fill]`; brain generated by `gen/brain.ts --seed 0x5718…5435` |
+| Spec | `docs/spec-v1.2.md` at F1 (sha256 `[fill at F1]`) |
+| Code | the git commit at F1 `[fill at F1]`: the last commit before the F1 commit, holding all code, D44 and the D44 warm start (the F1 commit itself adds only this file and `reports/prereg/v1.2.sha256`); brain generated by `gen/brain.ts --seed 0x5718…5435` |
 | Reservoir seed | keccak256("foresight/research/provisional-seed-v1") = `0x5718ce975eefc2bef2e5aa53df6077f3b8420f6d454bc8fed0a371d97c215435`: research's provisional seed, used by every research number (spec D11, **approved by the user 2026-12-02**). It replaces the v1.1 seed-block commitment. The SEED_BLOCK kind of PreRegistry is not used |
-| Configuration | `ModelParams`, `EnsParams` and `TierParams` of spec §3.2 and §4.4. `keccak256(abi.encode(tierParams))` = `[fill]` and `keccak256(abi.encode(modelParams, ensParams))` = `[fill]`, as reported by `ConfigLocked` |
+| Configuration | `ModelParams`, `EnsParams` and `TierParams` of spec §3.2 and §4.4. `keccak256(abi.encode(tierParams))` = `[fill at F1 from reports/warmstart/hashes.json]` and `keccak256(abi.encode(modelParams, ensParams))` = `[fill at F1 from reports/warmstart/hashes.json]`, as reported by `ConfigLocked` (the `configLocked` fields of each instance, equal across FR-LAB, FR-BASE and FR-E) |
 | Feature constants | `research/results/v2/config.json` (sha256 `68113f50b544477ff5d723cb5819019c9aa0cabb06ca3d70b59076f5233ef394`), equal to `train_choice.json` `scaler` |
 | Research choice | `research/ensemble/train_choice.json` sha256 `21c020bc24e6666154afd511d96d56b340d5ca0a4ea411b57bec2e3fb588de16`; VARIANTS.md `8ac33379379b3030da3bd79eff90a65cd79f05d5df8657fba3f9070bacc0885d`; ADDENDUM.md `4ddf9c57a3c4f5ed8e6ef5ebf6f10c7f690b44e3f9df5ecdc777566b7faa2132` |
 | Floor study (S0.1d) | `research/floor/VARIANTS.md` `b6077a65a24247ea7b8688354e2d0860248a474b3490f5565d5bdcbe976d1577`; `train_choice.json` `fc70082c8ecedbadcbc6fe7f3e3f4e5b83901d7f9364ff71c1bf41ac8e691670`; `results.json` `0b92a9fc795c7fd32bfbe8081d2460312c3406e4db3e59c4b7275fcb36fa509c`; `ADDENDUM-2.md` (post hoc) `caca324dd8fbe51a97347e8a1f75f37ac9fb4043a495b42080fb0e197ea36011` |
-| v12 analysis declaration | `research/v12/DECLARE.md` sha256 `1d75f63f0e38533528351f271dcb7a225fe4a7f7bc126c7ba16d1c679414c021` (recorded 2026-12-03 00:45:04 UTC, before any v12 script ran on a tape or a cached forecast), with the sha256 of every `research/v12/*.py` script at that time listed inside it (FV5). Post-hoc addendum `research/v12/DECLARE-2.md` sha256 `9736e3127a2a8a1b494953a33b9dcf1046dd6dfc6f6d2ec832a9709f749f073f` (§10). **`DECLARE-3.md`** sha256 `42a6a9953adc8828233130dd044d45805420d3b6de805561fddcfb9170ad9f5d` (recorded 2026-12-03 01:47:45 UTC, **declared before** `parity.py`, `vault_v12.py`, `w0_blind.py` and the changed `twin.py` ran on seen data). **`DECLARE-4.md`** sha256 `a395488de8229d3578eaaeea5df9f4255293213874b34605fdc8ed7d0f7a1183` (recorded 01:52:22 UTC, **post hoc**, disclosed in §10: written after `parity.py`'s declared output was seen, hashed before `parity_posthoc.py` ran). **`DECLARE-5.md`** (the D-9 rerun under spec D43, hashed before it runs): sha256 `[fill when P6 records it]`. All are in `research/v12/declare_record.json`. A script not yet declared (the event decoders, `bank_forward.py`) is hashed in a further addendum before it touches seen data; DECLARE.md already fixes their definitions |
-| Parity result (D-9) | `research/v12/results/parity.json` sha256 `10855b20dc098192d53253e7761e041913b5bda21f0c52f350bfc7f296f673e5` (declared run: misses); `research/v12/results/parity_posthoc.json` `d1df86028a12e824d282e35ef64d4756d6e78932a7e6818dfa3e039d1389a04d` (post hoc, DECLARE-4); the D43 rerun's result file and sha256 `[fill at F1]`. All three are attached at F1 (§12) |
-| Warm start | `make warmstart` output: FR-LAB `stateHash` `[fill]`, `modelHash` `[fill]`, `weightsHash` (end of july-train) `[fill]`; FR-BASE `stateHash` `[fill]`; FR-E `stateHash` `[fill]`. FR-MAIN's `stateHash` is committed at its deployment (its mirrors come from block b0); its `modelHash` must equal FR-LAB's |
+| v12 analysis declaration | `research/v12/DECLARE.md` sha256 `1d75f63f0e38533528351f271dcb7a225fe4a7f7bc126c7ba16d1c679414c021` (recorded 2026-12-03 00:45:04 UTC, before any v12 script ran on a tape or a cached forecast), with the sha256 of every `research/v12/*.py` script at that time listed inside it (FV5). Post-hoc addendum `research/v12/DECLARE-2.md` sha256 `9736e3127a2a8a1b494953a33b9dcf1046dd6dfc6f6d2ec832a9709f749f073f` (§10). **`DECLARE-3.md`** sha256 `42a6a9953adc8828233130dd044d45805420d3b6de805561fddcfb9170ad9f5d` (recorded 2026-12-03 01:47:45 UTC, **declared before** `parity.py`, `vault_v12.py`, `w0_blind.py` and the changed `twin.py` ran on seen data). **`DECLARE-4.md`** sha256 `a395488de8229d3578eaaeea5df9f4255293213874b34605fdc8ed7d0f7a1183` (recorded 01:52:22 UTC, **post hoc**, disclosed in §10: written after `parity.py`'s declared output was seen, hashed before `parity_posthoc.py` ran). **`DECLARE-5.md`** sha256 `8e5947ac494013f9152e8784f243e38ebc38b5df7d43b3a7c671fb4a1e4b3ebf` (recorded 2026-12-03 03:59:37 UTC, **post hoc**: the D-9 rerun under spec D43, a design change made after D-9's declared miss; hashed before `parity_d43.py` and `echain_excl.py` touched seen data, D-9's tolerances unchanged). **`ADDENDUM-D44.md`** sha256 `9333701bb7b5ce7ed0b68e142ba7f0ad4fdca8f3aa22f992ad8fbc0b427c2c1c` (recorded 06:32:16 UTC, **post hoc**, no new computation: spec D44 and its numbers, DECLARE-5's `d43_hcap` rows; D44 was chosen after those numbers were seen). **`DECLARE-6.md`** sha256 `b7a872a2c065a095449f0217d45404765faaae67e8248d3ce09094bcaaca3412` (recorded 06:21:33 UTC, **post hoc**: the warm-start cross-check; the D43 Solidity warm start at `612bb0c` had been read, so its part (i) is a reproduction check; hashed before `warmstart_predict.py` loaded a tape and before any Solidity warm start under D44 existed). All are in `research/v12/declare_record.json`. A script not yet declared (the event decoders, `bank_forward.py`) is hashed in a further addendum before it touches seen data; DECLARE.md already fixes their definitions |
+| Parity result (D-9) | `research/v12/results/parity.json` sha256 `10855b20dc098192d53253e7761e041913b5bda21f0c52f350bfc7f296f673e5` (declared run: misses); `research/v12/results/parity_posthoc.json` `d1df86028a12e824d282e35ef64d4756d6e78932a7e6818dfa3e039d1389a04d` (post hoc, DECLARE-4); `research/v12/results/parity_d43.json` `b62944fa5169efdca20551ec773fb4b703636191ab7ba7fc887ecd6100163045` (post hoc, DECLARE-5; its `d43_hcap` rows are D44's numbers, ADDENDUM-D44). All three are attached at F1 (§12) |
+| Warm-start prediction (post hoc) | `research/v12/results/warmstart_predict.json` `a2ab0cfded42d8c0c5b99fedd7d0287a55515a1590ff14516732ee4c059d17a4` (DECLARE-6; created 2026-12-03 06:21:37 UTC, before any Solidity warm start under D44). At F1 its D44 prediction is compared with the D44 warm start (`warmstart_predict.py --compare … --mode d44`) and the comparison attached, whatever it shows |
+| Warm start | `make warmstart` output from code that includes spec D44: FR-LAB `stateHash` `[fill at F1 from reports/warmstart/hashes.json]`, `modelHash` `[fill at F1 from reports/warmstart/hashes.json]`, `weightsHash` (end of july-train) `[fill at F1 from reports/warmstart/hashes.json]`; FR-BASE `stateHash` `[fill at F1 from reports/warmstart/hashes.json]`; FR-E `stateHash` `[fill at F1 from reports/warmstart/hashes.json]`. The D43 warm start committed at `612bb0c` (FR-LAB `stateHash` `0x2b86cb50…be43`) is superseded and is not pre-registered. FR-MAIN's `stateHash` is committed at its deployment (its mirrors come from block b0); its `modelHash` must equal FR-LAB's |
 | Initial weights (before the warm-up) | persistence + 0.02, weightsHash `0x1e42f5da3061331c258b84be84b0a911017ffaa16336f8f9df850b3045d92007` (unchanged) |
 | Tapes | july-train logs `bc49d509…4b44` / truth `14048563…892d`; july-holdout `b3a3adad…230f` / `58cf13b9…d078`; KelpDAO `a2ab0261…91e6` / `9cc35e46…41ab` (full values in `docs/PREREG.draft.md` §2), plus the TapeDriver schedule hash of each replayed tape [RV R7] |
 | Bank | `tape/raw/bank-v0/manifest.json` sha256 `b8577f4602b3ff2e64989bb944c745bfe8d83b17c6cb0589420833fd22fb016d` (702 episodes); bank-clean and bank-causal membership as in `results.json` `bank_protocols` |
@@ -192,9 +200,10 @@ seen-data status is recorded next to them, and spec v1.2 §11 governs every quot
   ([0.988, 1.018]), ESN/LIN [0.928, 0.958] ([0.929, 0.958]) and ENS/ENS-FRZ [0.931, 0.953] (the same); no reading
   changes [S0.1e §2]. This file quotes the ISO-week values.
 - "UB" is the upper bound and "LB" the lower bound. Forecasts are scored clamped to [0, 1] in every verdict and
-  descriptive ratio computed off chain, as in S0.1c. (Under spec D43 the chain's lanes may exceed 1 and its own
-  scoring runs on them; the off-chain computation from `Committed`/`Scored` clamps each lane to [0, 1] first.
-  Coverage is the same either way, because y ≤ 1.)
+  descriptive ratio computed off chain, as in S0.1c. (Under spec D43 the chain's lanes may exceed 1; under spec D44
+  the chain scores min(lane, 1), so its own board and the off-chain computation score the same values. The off-chain
+  computation from `Committed`/`Scored` clamps each lane to [0, 1] first. Coverage is the same either way, because
+  y ≤ 1.)
 - **Stressed label:** u ≥ 0.95 at commit.
 
 | ID | Rule (on unseen evidence only) |
@@ -305,7 +314,9 @@ Spec v1.2 §8 is normative.
 - Gate timelines with intervals and reasons, the bank-onset open share (D-3), R-GATE's outcome, and EARNED status.
 - The vault table for every arm, with episode counts, sign tests, frontiers, externality and the runs that executed.
 - The fixed-point parity result (D-9), even if it misses tolerance: the declared run under spec D24 (missed) **and**
-  the rerun under spec D43, side by side; the sabotage test (D-11); cost by mode (D-12).
+  the post-hoc rerun under spec D43 with its D44 rows (missed), side by side, the declared one first, each with its
+  canonical label; the warm-start cross-check (DECLARE-6) and its comparison with the D44 warm start; the sabotage
+  test (D-11); cost by mode (D-12).
 - Operational failures (D-8): lost hops, timeouts, debt, skipped pokes, any `rrCall` in a window.
 - Every deviation from this file (§10), with its date and which data had been seen.
 - The Foundry trace hash, the warm-start hashes, and (once §10 of the spec passes) the twin's matching trace hash.
@@ -371,8 +382,22 @@ Spec v1.2 §8 is normative.
 |---|---|---|
 | `research/v12/DECLARE-3.md` (sha256 `42a6a995…9f5d`) was **declared before** `parity.py`, `vault_v12.py` and `w0_blind.py` ran on seen data; their numbers (D-9, C8's E_chain rows, C9) are its declared outputs | §2 | as declared |
 | **Post-hoc addendum `research/v12/DECLARE-4.md`** (sha256 `a395488d…1183`): written after `parity.py`'s declared output was seen, hashed before `parity_posthoc.py` ran. It adds A4 (scoring on the chain's Q15 grid) and A5 (where clamping bites). The declared D-9 numbers are untouched and printed first | D-9; S0.1e §9 | information only: every A4/A5 number is labelled "post hoc" |
-| **Spec D43 (a design change made post hoc):** after D-9's declared run missed on seen data (KelpDAO, july-train, holdout), and before F1, the chain's forecast lanes were widened from [0, 1] to [0, 65,535] Q15 (≈ [0, 2)); only the value sent to the store is clamped to [0, 1]. It restores the float design's mixing (S0.1c mixes unclamped experts), which A5 identified as the main cause of the ENS miss at locked markets. No parameter changes and nothing is re-tuned. D-9's declared result stays published (§9). P6 reruns D-9 under D43 with a script declared and hashed before it runs (`DECLARE-5.md`, §2), and R-TAPE's chain expectation is that rerun's output | spec D43, D24; §1.3 | toward fidelity with the float design every research number used; **disclosed as a change made after seeing a result on seen data**. The chain's loss-based scoring (Hedge losses, e-process, loss floor) still differs from S0.1c where a lane exceeds 1 (spec D43, last clause); the rerun models it |
-| R-TAPE's float-twin values labelled as float values; the chain expectation is filled at F1 from the D43 rerun | §1.3 | labelling; no rule changes |
+| **Spec D43 (a design change made post hoc):** after D-9's declared run missed on seen data (KelpDAO, july-train, holdout), and before F1, the chain's forecast lanes were widened from [0, 1] to [0, 65,535] Q15 (≈ [0, 2)); only the value sent to the store is clamped to [0, 1]. It restores the float design's mixing (S0.1c mixes unclamped experts), which A5 identified as the main cause of the ENS miss at locked markets. No parameter changes and nothing is re-tuned. D-9's declared result stays published (§9). P6 reruns D-9 under D43 with a script declared and hashed before it runs (`DECLARE-5.md`, §2), and R-TAPE's chain expectation is that rerun's output | spec D43, D24; §1.3 | toward fidelity with the float design every research number used; **disclosed as a change made after seeing a result on seen data**. As first written, the chain's loss-based scoring (Hedge losses, e-process, loss floor) still differed from S0.1c where a lane exceeds 1 (spec D43, last clause); superseded by spec D44 (below) |
+| R-TAPE's float-twin values labelled as float values; the chain expectation comes from the rerun (filled in phase C, below) | §1.3 | labelling; no rule changes |
+
+**Made in phases C and D (2026-12-03), after DECLARE-5's D43 rerun and the D43 Solidity warm start had been seen:**
+
+| Decision | Ref | Direction |
+|---|---|---|
+| `research/v12/DECLARE-5.md` (sha256 `8e5947ac…3ebf`, recorded 03:59:37 UTC) was hashed **before** `parity_d43.py` and `echain_excl.py` ran on seen data; it is itself **post hoc**, since it declares a rerun of a design changed after D-9's declared miss. Its numbers: D-9 still missed under D43 (§1.3) | §2; S0.1e §14 | as declared; the declared D24 result stays first |
+| **Spec D44 (a design change made post hoc):** after DECLARE-5's numbers were seen (≈ 06:15 UTC) and before F1, the chain scores the store value: every lane it scores (the seven losses, hence the block sums, the window ratio, the loss floor and the Hedge losses, and the e-process `den`) is read as min(lane, 1), and q\*_FRZ at maturity goes on the wide grid. The commits, the mix, the ACI offsets, the events and `predictNow` stay wide. It is S0.1c's float semantics exactly (S0.1c scored forecasts clipped to [0, 1]). It resolves Pass 4's escalation P0-1 and the phase C verifiers' FRZ finding. Its numbers are DECLARE-5's `d43_hcap` rows, chosen after they were seen: KelpDAO ENS L90 +0.106%, coverage 0.9014 against 0.9026, e-process gap 0.222; july-train +0.223%, 0.9098 against 0.9107, 0.256; holdout +0.028%, 0.9034 against 0.9049, 0.273. D-9 is still missed and is reported as missed. No parameter changes and nothing is re-tuned | spec D44; §1.3; S0.1e §16 | toward fidelity with S0.1c's scoring; **disclosed as a change made after seeing a result on seen data** (post hoc). Scoring the raw lanes instead would have left the e-process up to 0.97 off the float twin's in log10 E |
+| **`research/v12/ADDENDUM-D44.md`** (sha256 `9333701b…2c1c`, recorded 06:32:16 UTC): **post hoc**, no new computation; it records D44 and quotes DECLARE-5's `d43_hcap` rows, each checked by `tests/test_d44_numbers.py` | §2; S0.1e §16 | information only; every D44 number says "post hoc" |
+| **`research/v12/DECLARE-6.md`** (sha256 `b7a872a2…3412`, recorded 06:21:33 UTC): **post hoc**; the D43 Solidity warm start (`612bb0c`) had been read, so its part (i) is a reproduction check; its part (ii), the D44 warm start's tier changes and end state, was written before any D44 warm start existed. Result of (i): FR-BASE equal in every field; FR-LAB 23 of 24 tier changes equal (the 5th at tick 1,310 against 1,288), the float brain being the left-out cause | §2; S0.1e §17 | a cross-check of the recomputation, not a skill result |
+| R-TAPE's chain expectation filled from the D44 rows (ENS coverage 0.901, ENS/CP1 0.850, e-process peak log10 E 1.77, ESN/ESN-FRZ 0.851); ENS/ENS-FRZ left without a chain expectation (not computed) | §1.3 | filled from rows chosen post hoc, labelled so |
+| R-GATE reconciled with a warm start that ends CLOSED (FR-LAB MISCALIBRATED since tick 5,342 under D43, window 0.783): board (b) already starts from the end-of-july-train board; the pass criterion stays the three crunch ticks; the D44 warm start's end state is filled at F1 | §1.3; spec §5.3 | no rule changes; nothing tuned |
+| Canonical study labels for the chain-semantics recomputation (spec §11); hash-locked DECLARE files keep their text | spec §11 | wording |
+| C4a and C5 stated as questions ("Whether …"), so the hypothesis columns cannot be read as findings | §1.2 | wording; no rule changes |
+| The Mini windows (mini-state ticks 0–249; the Mini and `make demo` ticks 250–370 from the end-of-249 state, with an adjacency check) and FR-MAIN's install order (paused until `lockConfig`) and funding guard | spec §5.5, §5.6 | DEMO and deployment only; no claim depends on them |
 
 ## 11. Known weaknesses, disclosed in advance
 
@@ -389,11 +414,16 @@ Spec v1.2 §8 is normative.
   starts to miss. Across bank onsets it is open less often than on ordinary ticks (41.5% against 63%) [RT2 S3, S4].
 - **No lead time.** H = 8 ticks (10.7 min) is shorter than the team's 12-min min gap, and 633 of 701 bank onsets go
   from u < 0.95 to ≥ 0.99 within one min gap; no predictor warns on them [S0.1].
-- **The research numbers are float.** Every on-chain or Foundry number may differ (D-9), and the first parity check
-  missed: under spec D24's clamp the chain-semantics twin's ENS coverage on KelpDAO was 0.833 against the float 0.903.
-  Spec D43 changed the clamp post hoc; it does not touch the experts' own shifts (Q24 parameters, integer ACI), so the
-  D43 rerun may still miss, and the chain's loss-based scoring above 1 still differs from S0.1c's. Twin first-open
-  ticks may be one tick early [C §10].
+- **The research numbers are float.** Every on-chain or Foundry number may differ (D-9), and the parity check missed
+  twice: under spec D24's clamp the chain-semantics recomputation's ENS coverage on KelpDAO was 0.833 against the
+  float 0.903 (declared); post hoc, under spec D43+D44, coverage is within tolerance (0.901) but ENS L90 (+0.22% on
+  july-train, +0.11% on KelpDAO) and the e-process path (up to 0.27 in log10 E) are not. D43 and D44 were both
+  chosen after seeing results on seen data. They do not touch the experts' own shifts (Q24 parameters, integer ACI).
+  The recomputation's brain is float, so R-TAPE's ESN-dependent expectations are approximate. Twin first-open ticks
+  may be one tick early [C §10].
+- **The warm start ends CLOSED.** Under D43 both FR-LAB and FR-BASE end july-train MISCALIBRATED with window coverage
+  about 0.78, below the open band, and the KelpDAO run starts from that board (b-cov). The crunch-window expectation
+  already assumes this start; the earlier intervals may move.
 - **The vault evidence is a rough sketch plus one replay.** Stuck time sits in 2–22 of 398 tapes; stuck-minutes are
   close to count data, and exact tests are weaker than the bootstrap CIs suggest (C2 − A at 1×: p = 0.125) [RT2 S5].
   The lab is a replay with disclosed physics (carve-out, run demand, true-up, the depositor stand-in).
@@ -418,9 +448,20 @@ Spec v1.2 §8 is normative.
       S0.1e §9); attach `research/v12/results/parity.json` (`10855b20…73e5`) and `parity_posthoc.json`
       (`d1df8602…a04d`) to F1
 - [x] spec D43 recorded as a post-hoc design change (§10)
-- [ ] `DECLARE-5.md` (the D-9 rerun under spec D43) hashed before the rerun; its sha256 filled (§2)
-- [ ] the D43 rerun run and attached to F1 beside the declared run; R-TAPE's chain expectation filled from it (§1.3)
-- [ ] `make warmstart` hashes filled (§2), from code that includes D43
-- [ ] the configuration hashes from a Foundry `lockConfig` of FR-LAB, FR-BASE and FR-E filled (equal `tierParamsHash`)
-- [ ] code commit and spec sha256 filled; this file renamed `PREREG.v1.2.md`; sha256 recorded
-- [ ] only then: the first full-day v1.2 KelpDAO run (`make reproduce`)
+- [x] `DECLARE-5.md` (the D-9 rerun under spec D43) hashed before the rerun: `8e5947ac…3ebf`, 03:59:37 UTC (§2)
+- [x] the D43 rerun run (`parity_d43.json`, `b62944fa…3045`; missed, post hoc) and listed for F1 beside the declared
+      run (§2); R-TAPE's chain expectation filled from its D44 rows (§1.3)
+- [x] spec D44 recorded as a post-hoc design change (§10); `ADDENDUM-D44.md` `9333701b…2c1c` and `DECLARE-6.md`
+      `b7a872a2…3412` hashed (§2)
+- [x] R-GATE reconciled with a warm start that ends CLOSED (§1.3)
+- [ ] D44 committed, with the reactive suites, `make test` and the gas and size gates green on the commit
+- [ ] `make warmstart` and `make warmstart-check` rerun from that commit; the hashes filled from
+      `reports/warmstart/hashes.json` (§2) and the end states from `reports/warmstart/summary.json` (§1.3 R-GATE)
+- [ ] DECLARE-6's D44 prediction compared with that warm start (`warmstart_predict.py --compare … --mode d44`) and the
+      comparison attached, whatever it shows (§2)
+- [ ] the configuration hashes from the warm start's `lockConfig` of FR-LAB, FR-BASE and FR-E filled (equal
+      `tierParamsHash`; `hashes.json` `configLocked`)
+- [ ] `npx tsx ops/claims_lint.ts` at 0 findings on the tree to be frozen
+- [ ] code commit and spec sha256 filled; this file renamed `PREREG.v1.2.md`; its sha256 recorded in
+      `reports/prereg/v1.2.sha256` (build plan §3 step 4 gives the exact steps)
+- [ ] only then: the first full-day v1.2 KelpDAO run (`make reproduce`), `make mini-state`, `make mini`, `make demo`
