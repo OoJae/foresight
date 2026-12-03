@@ -23,6 +23,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   ENV_KEY_REFUSED,
   O4_USAGE,
+  RAW_KEY_FLAG,
   TAPE_DRIVER_ABI,
   USAGE,
   decryptKeystore,
@@ -32,7 +33,9 @@ import {
   parseArgs,
   pendingItems,
   promptHidden,
+  redactHex,
   runDriver,
+  shownName,
   takeBatch,
   type ChainState,
 } from "./driver.ts";
@@ -238,6 +241,161 @@ describe("driver keystore signer (foundry --account; no key from the environment
     expect(accountName).toBe("deployer");
     expect(opts).toMatchObject({ speed: 1, open: true, close: true });
     expect("privateKey" in opts).toBe(false);
+  });
+
+  /* Throwaway values only: a made-up 32-byte hex string and the well-known public test mnemonic. */
+  const FAKE_KEY = `0x${"5e".repeat(32)}`;
+  const FAKE_SEED = "test test test test test test test test test test test junk";
+  const base = ["--rpc", "http://127.0.0.1:8545", "--driver", "0x69c1d8B847Cb3BE53f2EB0457e3617829ac45583", "--tape", "x.hex"];
+  /** The error message of `parseArgs(argv)`, which must throw. */
+  const errorOf = (argv: string[]): string => {
+    try {
+      parseArgs(argv, {});
+    } catch (e) {
+      return (e as Error).message;
+    }
+    throw new Error("parseArgs did not throw");
+  };
+  /** Nothing of the value leaks: not the value, not a 6-character piece of it. */
+  const expectUnshown = (msg: string, value: string) => {
+    expect(msg).not.toContain(value);
+    for (let i = 0; i + 6 <= value.length; i += 3) expect(msg).not.toContain(value.slice(i, i + 6));
+  };
+
+  it("refuses every raw-key flag in any letter case, as --flag value and --flag=value, without showing the value", () => {
+    const spellings = [
+      "--private-key",
+      "--PRIVATE-KEY",
+      "--Private-Key",
+      "--private_key",
+      "--PRIVATE_KEY",
+      "--privatekey",
+      "--PrivateKey",
+      "--private-keys",
+      "--private-key-path",
+      "--pk",
+      "--PK",
+      "--Pk",
+      "-pk",
+      "--key",
+      "--KEY",
+      "--keys",
+      "--key-file",
+      "--mnemonic",
+      "--MNEMONIC",
+      "--Mnemonic",
+      "--mnemonics",
+      "--mnemonic-index",
+      "--mnemonic_passphrase",
+    ];
+    for (const flag of spellings) {
+      for (const value of [FAKE_KEY, FAKE_SEED]) {
+        for (const argv of [
+          [...base, flag, value],
+          [...base, `${flag}=${value}`],
+          [flag, value, ...base],
+          [`${flag}=${value}`, ...base],
+        ]) {
+          const msg = errorOf(argv);
+          expect(msg).toBe(
+            `${flag} is refused (its value is not shown): keys come only from a foundry keystore (--account deployer)`,
+          );
+          expectUnshown(msg, value);
+        }
+      }
+      expect(errorOf([...base, `${flag}=`])).toMatch(/is refused/);
+      expect(errorOf([...base, flag])).toMatch(/is refused/);
+    }
+    // Names that merely start alike are not raw-key flags (they are unknown arguments, still shown without a value).
+    for (const flag of ["--keystore", "--pkey", "--monkey", "--private"]) {
+      const msg = errorOf([...base, `${flag}=${FAKE_KEY}`]);
+      expect(msg).toMatch(new RegExp(`^unknown argument ${flag} \\(its value is not shown\\)`));
+      expectUnshown(msg, FAKE_KEY);
+    }
+  });
+
+  it("shows no value in any argument error: after '=', after a flag, or as a stray argument", () => {
+    const cases: [string[], RegExp, string][] = [
+      [[...base, `--bogus=${FAKE_KEY}`], /^unknown argument --bogus \(its value is not shown\)/, FAKE_KEY],
+      [[...base, "--bogus", FAKE_KEY], /^unknown argument --bogus\n/, FAKE_KEY],
+      [[...base, `--open=${FAKE_KEY}`], /^--open takes no value \(the value is not shown\)/, FAKE_KEY],
+      [[...base, `--close=${FAKE_SEED}`], /^--close takes no value/, FAKE_SEED],
+      [[...base, FAKE_KEY], /^unexpected argument #7 \(not shown\)/, FAKE_KEY],
+      [[FAKE_SEED, ...base], /^unexpected argument #1 \(not shown\)/, FAKE_SEED],
+      [["--rpc", "http://127.0.0.1:8545", "--driver", FAKE_KEY, "--tape", "x.hex"], /^--driver takes an address/, FAKE_KEY],
+      [[...base, `--from=${FAKE_KEY}`], /^--from takes an address .*not shown/, FAKE_KEY],
+      [[...base, "--account", FAKE_KEY], /^--account takes a keystore name, not a key/, FAKE_KEY],
+      [[...base, `--account=${FAKE_KEY.slice(2)}`], /^--account takes a keystore name, not a key/, FAKE_KEY.slice(2)],
+      [[...base, `--account=${FAKE_SEED}`], /^--account takes a keystore name .*not a path \(the value is not shown\)/, FAKE_SEED],
+      [[...base, "--account=../x"], /not a path \(the value is not shown\)/, "../x"],
+    ];
+    for (const [argv, re, value] of cases) {
+      const msg = errorOf(argv);
+      expect(msg).toMatch(re);
+      expectUnshown(msg, value);
+    }
+    expect(errorOf([...base, "--rpc="])).toMatch(/^--rpc needs a value/);
+    expect(errorOf([...base, "--speed"])).toMatch(/^--speed needs a value/);
+  });
+
+  it("never shows a key glued to a flag, after a lone dash, or passed as a path or URL", () => {
+    const hex = FAKE_KEY.slice(2);
+    const glued = [
+      `--private-key${FAKE_KEY}`,
+      `--pk${FAKE_KEY}`,
+      `--key${FAKE_KEY}`,
+      `--key:${FAKE_KEY}`,
+      `--private-key:${hex}`,
+      `--PK${hex}`,
+    ];
+    for (const arg of glued) {
+      for (const argv of [[...base, arg], [arg, ...base]]) {
+        const msg = errorOf(argv);
+        expect(msg).toMatch(/^argument #\d+ \(not shown\) is refused/);
+        expectUnshown(msg, hex);
+      }
+    }
+    for (const arg of [`--${FAKE_KEY}`, `-${FAKE_KEY}`, `-${hex}`, `--${FAKE_SEED}`, `--bogus${hex}`]) {
+      const msg = errorOf([...base, arg]);
+      expect(msg).toMatch(/^unknown argument argument #7 \(not shown\)/);
+      expectUnshown(msg, arg.replace(/^-+/, "").replace(/^0x/, ""));
+    }
+    for (const argv of [
+      ["--rpc", "http://127.0.0.1:8545", "--driver", "0x69c1d8B847Cb3BE53f2EB0457e3617829ac45583", "--tape", FAKE_KEY],
+      ["--rpc", "http://127.0.0.1:8545", "--driver", "0x69c1d8B847Cb3BE53f2EB0457e3617829ac45583", `--tape=${FAKE_SEED}`],
+      ["--rpc", FAKE_KEY, "--driver", "0x69c1d8B847Cb3BE53f2EB0457e3617829ac45583", "--tape", "x.hex"],
+    ]) {
+      const msg = errorOf(argv);
+      expect(msg).toMatch(/^--(tape|rpc) takes a (file path|URL); this one looks like a key or a seed phrase \(the value is not shown\)$/);
+      expectUnshown(msg, argv.join(" ").includes(FAKE_SEED) ? FAKE_SEED : hex);
+    }
+    // The CLI's last line of defence: whatever an error carries, 64+ hex digits are replaced.
+    expect(redactHex(`ENOENT: no such file or directory, open '${FAKE_KEY}'`)).toBe(
+      "ENOENT: no such file or directory, open '<64+ hex digits, not shown>'",
+    );
+    expect(redactHex(`x ${hex} y`)).not.toContain(hex.slice(0, 6));
+    // Plain names keep their exact message, and names that only start alike stay unknown arguments.
+    expect(shownName("--mnemonic_passphrase", 0)).toBe("--mnemonic_passphrase");
+    expect(RAW_KEY_FLAG.test("--keystore")).toBe(false);
+    expect(RAW_KEY_FLAG.test("--pkey")).toBe(false);
+  });
+
+  it("parses --flag=value like --flag value", () => {
+    const eq = parseArgs(
+      ["--rpc=http://127.0.0.1:8545", "--driver=0x69c1d8B847Cb3BE53f2EB0457e3617829ac45583", "--tape=x.hex", "--speed=2", "--account=deployer", "--max-items=7", "--open"],
+      {},
+    );
+    expect(eq.accountName).toBe("deployer");
+    expect(eq.opts).toMatchObject({
+      rpc: "http://127.0.0.1:8545",
+      driver: "0x69c1d8B847Cb3BE53f2EB0457e3617829ac45583",
+      tape: "x.hex",
+      speed: 2,
+      maxItems: 7,
+      open: true,
+    });
+    // A URL's own '=' stays in the value.
+    expect(parseArgs([...base.slice(2), "--rpc=http://h/?k=v"], {}).opts.rpc).toBe("http://h/?k=v");
   });
 
   it("gives the O4 commands with --account deployer and no comments", () => {

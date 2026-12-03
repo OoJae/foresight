@@ -11,9 +11,11 @@
 //
 // Accounts: --account <name> signs with a foundry keystore (~/.foundry/keystores/<name>, Web3 secret-storage v3,
 // scrypt or pbkdf2, as `cast wallet import` writes it): the password is prompted on the terminal with hidden input and
-// the key is decrypted in this process, used to sign, and never written, logged or passed on. Otherwise --from
-// <address> sends through the node (anvil's unlocked accounts; a public RPC has none). No key is read from the
-// environment, a file other than the keystore, or the command line: TAPE_DRIVER_PK is refused.
+// the key is decrypted in this process, used to sign, and never written, logged or passed on (keystoreAccount says
+// which buffers are zeroed and which copies JavaScript cannot zero). Otherwise --from <address> sends through the node
+// (anvil's unlocked accounts; a public RPC has none). No key is read from the environment, a file other than the
+// keystore, or the command line: TAPE_DRIVER_PK is refused, and so is any raw-key flag (--private-key, --pk, --key,
+// --mnemonic and their variants, in any letter case, as --flag value or --flag=value). No argument error shows a value.
 //
 // Usage: npx tsx tape/driver.ts --rpc <url> --driver <address> --tape <encoded.hex> [--speed 1] [--open] [--close]
 //                               [--account <keystore name> | --from <address>] [--max-batch 20] [--max-gas 12000000]
@@ -425,10 +427,17 @@ export const ENV_KEY_REFUSED =
 /** The default foundry keystore folder (`cast wallet import <name> --interactive` writes there). */
 export const KEYSTORE_DIR = join(homedir(), ".foundry", "keystores");
 
-/** The keystore file of `--account <name>`: a bare name in `dir` (no paths, as foundry's own `--account`). */
+/**
+ * The keystore file of `--account <name>`: a bare name in `dir` (no paths, as foundry's own `--account`). A rejected
+ * name is not shown (it may be a key or a seed phrase typed in the wrong place), and a name that looks like a raw key
+ * (32 or more bytes of hex) is refused before it can reach a "no keystore" message.
+ */
 export function keystorePath(name: string, dir: string = KEYSTORE_DIR): string {
+  if (/^(0x)?[0-9a-fA-F]{64,}$/.test(name)) {
+    throw new Error("--account takes a keystore name, not a key (the value is not shown): keys stay in the keystore");
+  }
   if (!/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(name)) {
-    throw new Error(`--account takes a keystore name from ${dir} (cast wallet list), not a path: ${JSON.stringify(name)}`);
+    throw new Error(`--account takes a keystore name from ${dir} (cast wallet list), not a path (the value is not shown)`);
   }
   return join(dir, name);
 }
@@ -473,7 +482,13 @@ const unhex = (h: string, what: string): Buffer => {
  * Decrypts a Web3 secret-storage v3 keystore (geth, foundry's `cast wallet import`): the key derived by scrypt or
  * pbkdf2 (hmac-sha256) from the password, the MAC keccak256(derived[16..32] ++ ciphertext) checked in constant time,
  * then aes-128-ctr with derived[0..16]. Node's crypto (OpenSSL) does the KDFs and the cipher, viem's keccak256 the MAC.
- * Returns the 32-byte key; the caller zeroes it once the account is built. A wrong password is a MAC mismatch.
+ * Returns the 32-byte key in a new Uint8Array, which the caller zeroes once it is done with it (`keystoreAccount`). A
+ * wrong password is a MAC mismatch.
+ *
+ * Zeroed here before returning or throwing: the password's UTF-8 Buffers (as typed and NFKC), the derived key, the MAC
+ * input (derived[16..32] ++ ciphertext) and the decipher's output Buffers. Not zeroed, because JavaScript cannot: the
+ * `password` string itself (strings are immutable and freed by the garbage collector) and any copy OpenSSL keeps inside
+ * the KDF and the cipher.
  */
 export async function decryptKeystore(json: string | object, password: string): Promise<Uint8Array> {
   const j = (typeof json === "string" ? JSON.parse(json) : json) as { version?: number; address?: string; crypto?: CryptoV3; Crypto?: CryptoV3 };
@@ -505,7 +520,14 @@ export async function decryptKeystore(json: string | object, password: string): 
   };
   const ciphertext = unhex(c.ciphertext, "ciphertext");
   const mac = unhex(c.mac, "mac");
-  const macOf = (dk: Buffer) => Buffer.from(hexToBytes(keccak256(Buffer.concat([dk.subarray(16, 32), ciphertext]))));
+  const macOf = (dk: Buffer) => {
+    const input = Buffer.concat([dk.subarray(16, 32), ciphertext]);
+    try {
+      return Buffer.from(hexToBytes(keccak256(input)));
+    } finally {
+      input.fill(0);
+    }
+  };
   // The password as typed (foundry, geth), then its NFKC form (ethers) when that differs.
   const tries = pw.equals(pwRaw) ? [pwRaw] : [pwRaw, pw];
   try {
@@ -515,7 +537,11 @@ export async function decryptKeystore(json: string | object, password: string): 
         const m = macOf(dk);
         if (m.length !== mac.length || !timingSafeEqual(m, mac)) continue;
         const decipher = createDecipheriv("aes-128-ctr", dk.subarray(0, 16), unhex(c.cipherparams.iv, "iv"));
-        const key = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+        const head = decipher.update(ciphertext);
+        const tail = decipher.final();
+        const key = Buffer.concat([head, tail]);
+        head.fill(0);
+        tail.fill(0);
         const out = new Uint8Array(key);
         key.fill(0);
         if (out.length !== 32) {
@@ -580,8 +606,13 @@ export function promptHidden(question: string, io: PromptIO = { input: process.s
 
 /**
  * The signer of `--account <name>`: reads ~/.foundry/keystores/<name>, prompts for its password, decrypts in this
- * process and returns a viem local account. The key bytes are zeroed after the account is built; neither the key nor
- * the password is written or logged.
+ * process and returns a viem local account. Neither the key nor the password is written, logged or passed to another
+ * process.
+ *
+ * What is zeroed: the Buffers `decryptKeystore` lists, and the key's Uint8Array here, right after the account is
+ * built. What cannot be: the password string the prompt returns, the key's hex string handed to viem's
+ * `privateKeyToAccount` (JavaScript strings are immutable; the garbage collector frees them, at a time it chooses),
+ * and the returned viem account object, which holds the key for signing for as long as the process keeps it.
  */
 export async function keystoreAccount(
   name: string,
@@ -615,7 +646,67 @@ export const USAGE =
   "O4 on Base Sepolia (probe schedule and seal, check, then the window's tape at 1x):\n" +
   O4_USAGE;
 
-/** The CLI's options and the keystore to sign with. Refuses TAPE_DRIVER_PK and any raw-key flag. */
+/**
+ * A flag that would carry a raw key or a seed phrase: `--private-key`, `--private_key`, `--privatekey`, `--pk`, `--key`,
+ * `--mnemonic`, each also with a trailing `s` (forge's `--private-keys`, `--mnemonics`), with one or two dashes and in
+ * any letter case, alone or followed by anything that is not a letter (`--key-file`, `--mnemonic-index`, and a key
+ * glued on: `--key0x…`, `--pk:…`, `--private-key0x…`). A longer word is not one (`--keystore`, `--pkey`). Matched on
+ * the flag's name, the part before any `=`; the error names the flag only through `shownName`.
+ */
+export const RAW_KEY_FLAG = /^--?(private[-_.]?keys?|privatekeys?|pks?|keys?|mnemonics?)(?![a-z])/i;
+
+/** The name part of a command-line argument: everything before its first `=` (what an error may show). */
+export function flagName(arg: string): string {
+  const eq = arg.indexOf("=");
+  return eq < 0 ? arg : arg.slice(0, eq);
+}
+
+/**
+ * What an error may call argument `i`: its flag name when that name is plain (one or two dashes, then letters, `-` and
+ * `_`, at most 34 characters); otherwise only its position. A key glued to a flag (`--key0x…`, `--pk:…`), a dash
+ * before a key (`-0x…`) or a quoted seed phrase is never a plain name, so it is never shown.
+ */
+export function shownName(a: string, i: number): string {
+  return /^--?[A-Za-z][A-Za-z_-]{0,31}$/.test(a) ? a : `argument #${i + 1} (not shown)`;
+}
+
+/** A value that may be a key or a seed phrase: 64 or more hex digits, or any whitespace (paths and URLs have none). */
+function looksSecret(v: string): boolean {
+  return /(?:0x)?[0-9a-fA-F]{64,}/.test(v) || /\s/.test(v);
+}
+
+/** Last line of defence for anything the CLI prints: 64+ hex digits (a key's length or more) are replaced. */
+export function redactHex(msg: string): string {
+  return msg.replace(/(?:0x)?[0-9a-fA-F]{64,}/g, "<64+ hex digits, not shown>");
+}
+
+/** `--driver` and `--from` take a 20-byte hex address; anything else (a key pasted there) is refused unshown. */
+function addressArg(flag: string, v: string): Address {
+  if (!/^0x[0-9a-fA-F]{40}$/.test(v)) throw new Error(`${flag} takes an address (0x and 40 hex digits); the value is not shown`);
+  return v as Address;
+}
+
+/** Flags that take a value, as `--flag value` or `--flag=value`. */
+const VALUE_FLAGS = new Set([
+  "--rpc",
+  "--driver",
+  "--tape",
+  "--speed",
+  "--from",
+  "--account",
+  "--max-batch",
+  "--max-gas",
+  "--max-items",
+  "--rebase-after",
+  "--poll-ms",
+]);
+
+/**
+ * The CLI's options and the keystore to sign with. Refuses TAPE_DRIVER_PK and any raw-key flag (`RAW_KEY_FLAG`, in
+ * the `--flag value` and `--flag=value` forms). No argument error shows a value: an error names at most the flag,
+ * never what follows its `=` nor the argument after it, and a stray argument that is not a flag is not shown at all
+ * (it may be a key pasted in the wrong place).
+ */
 export function parseArgs(
   argv: string[],
   env: Record<string, string | undefined> = process.env,
@@ -624,29 +715,49 @@ export function parseArgs(
   const o: Partial<DriverOptions> = { speed: 1 };
   let accountName: string | undefined;
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    const next = () => {
-      const v = argv[++i];
-      if (v === undefined || v.startsWith("--")) throw new Error(`${a} needs a value\n${USAGE}`);
-      return v;
-    };
-    if (a === "--rpc") o.rpc = next();
-    else if (a === "--driver") o.driver = next() as Address;
-    else if (a === "--tape") o.tape = next();
-    else if (a === "--speed") o.speed = Number(next());
-    else if (a === "--from") o.from = next() as Address;
-    else if (a === "--account") accountName = next();
-    else if (a === "--open") o.open = true;
+    const arg = argv[i];
+    if (!arg.startsWith("-")) {
+      throw new Error(`unexpected argument #${i + 1} (not shown): every option starts with --\n${USAGE}`);
+    }
+    const a = flagName(arg);
+    const inline = a.length < arg.length ? arg.slice(a.length + 1) : undefined;
+    if (RAW_KEY_FLAG.test(a)) {
+      throw new Error(
+        `${shownName(a, i)} is refused (its value is not shown): keys come only from a foundry keystore (--account deployer)`,
+      );
+    }
+    if (VALUE_FLAGS.has(a)) {
+      let v = inline;
+      if (v === undefined) {
+        v = argv[++i];
+        if (v === undefined || v.startsWith("--")) throw new Error(`${a} needs a value\n${USAGE}`);
+      } else if (v === "") throw new Error(`${a} needs a value\n${USAGE}`);
+      // A path or URL never holds whitespace or 64 hex digits: refuse such a value unshown (a later read or RPC error
+      // would otherwise print it).
+      if ((a === "--rpc" || a === "--tape") && looksSecret(v)) {
+        throw new Error(`${a} takes a ${a === "--rpc" ? "URL" : "file path"}; this one looks like a key or a seed phrase (the value is not shown)`);
+      }
+      if (a === "--rpc") o.rpc = v;
+      else if (a === "--driver") o.driver = addressArg(a, v);
+      else if (a === "--tape") o.tape = v;
+      else if (a === "--speed") o.speed = Number(v);
+      else if (a === "--from") o.from = addressArg(a, v);
+      else if (a === "--account") accountName = v;
+      else if (a === "--max-batch") o.maxBatchItems = Number(v);
+      else if (a === "--max-gas") o.maxBatchGas = Number(v);
+      else if (a === "--max-items") o.maxItems = Number(v);
+      else if (a === "--rebase-after") o.rebaseAfter = Number(v);
+      else if (a === "--poll-ms") o.pollMs = Number(v);
+      continue;
+    }
+    const known = a === "--open" || a === "--close" || a === "--help" || a === "-h";
+    if (!known) {
+      throw new Error(`unknown argument ${shownName(a, i)}${inline === undefined ? "" : " (its value is not shown)"}\n${USAGE}`);
+    }
+    if (inline !== undefined) throw new Error(`${a} takes no value (the value is not shown)\n${USAGE}`);
+    if (a === "--open") o.open = true;
     else if (a === "--close") o.close = true;
-    else if (a === "--max-batch") o.maxBatchItems = Number(next());
-    else if (a === "--max-gas") o.maxBatchGas = Number(next());
-    else if (a === "--max-items") o.maxItems = Number(next());
-    else if (a === "--rebase-after") o.rebaseAfter = Number(next());
-    else if (a === "--poll-ms") o.pollMs = Number(next());
-    else if (a === "--help" || a === "-h") throw new Error(USAGE);
-    else if (/^--(private-key|pk|key|mnemonic)\b/.test(a)) {
-      throw new Error(`${a} is refused: keys come only from a foundry keystore (--account deployer)`);
-    } else throw new Error(`unknown argument ${a}\n${USAGE}`);
+    else throw new Error(USAGE);
   }
   if (!o.rpc || !o.driver || !o.tape) throw new Error(USAGE);
   if (accountName !== undefined && o.from !== undefined) throw new Error("pass --account or --from, not both");
@@ -674,7 +785,7 @@ async function cli(): Promise<void> {
 
 if (isMain(import.meta.url)) {
   cli().catch((e) => {
-    console.error(e instanceof Error ? e.message : e);
+    console.error(redactHex(e instanceof Error ? e.message : String(e)));
     process.exit(1);
   });
 }
