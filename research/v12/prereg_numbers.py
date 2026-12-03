@@ -3,7 +3,8 @@
     cd research && .venv/bin/python v12/prereg_numbers.py      # writes research/v12/prereg_numbers.json
 
 It touches no tape and no forecast: it reads published result files (S0.1c, S0.1e) and checks that each quoted text
-equals the source value formatted as quoted. Entries whose source is a document, not a result file, are listed with
+equals the source value formatted as quoted. Numbers quoted from documents or the team's config are checked against
+their source text and, where the source gives inputs, recomputed (DOC_CHECKS); the rest are listed with
 `checked: false`. The claims lint (ops/claims_lint.ts, P7) reads `numbers[].text`; a number in a judge-facing file that
 is not listed here must carry a study label.
 
@@ -140,17 +141,152 @@ add("boot.bank_clean.ens_cpg.week_iso.lo", BO, BB + ["bank_clean|halla/cp1", "we
 add("boot.bank_clean.c1.week.lo", BO, BB + ["bank_clean|halla/halla_frz", "week_rt", "lo"], F3, "0.931", S01E)
 add("boot.bank_clean.c1.week.hi", BO, BB + ["bank_clean|halla/halla_frz", "week_rt", "hi"], F3, "0.953", S01E)
 
-# ---- quoted from documents (not recomputed here)
+# ---- S0.1e (DECLARE-3): the red team's vault numbers, reproduced by vault_v12.py ([RT2 S5, S6])
+VV = "research/v12/results/vault_v12.json"
+Q = ["quotes"]
+of_the = lambda d: f"{d['x_better']} of the {d['differ']}"  # noqa: E731
+of = lambda d: f"{d['x_better']} of {d['differ']}"  # noqa: E731
+add("vault.e_minus_a.favour", VV, Q + ["e_minus_a_x1"], of_the, "3 of the 8", S01E,
+    "bank-clean 1x: episodes that differ and favour E; reproduces [RT2 S5]")
+add("vault.e_minus_a.p", VV, Q + ["e_minus_a_x1", "sign_p"], "{:.2f}", "0.73", S01E, "exact sign test")
+add("vault.c2_vs_a.x5", VV, Q + ["c2_minus_a_x5"], of_the, "9 of the 10", S01E, "bank-clean 5x; reproduces [RT2 S5]")
+add("vault.c2_vs_a.x5.p", VV, Q + ["c2_minus_a_x5", "sign_p"], F3, "0.021", S01E, "exact sign test")
+add("vault.c2_vs_a.x1", VV, Q + ["c2_minus_a_x1"], of, "6 of 7", S01E, "bank-clean 1x")
+add("vault.c2_vs_a.x1.p", VV, Q + ["c2_minus_a_x1", "sign_p"], F3, "0.125", S01E, "exact sign test, not significant")
+add("vault.c2t.x1", VV, Q + ["c2t_x1_stuck"], F0, "152", S01E, "stuck-minutes, static floor TRIM only; reproduces [RT2 S6]")
+add("vault.c2t.x5", VV, Q + ["c2t_x5_stuck"], "{:,.0f}", "1,009", S01E, "stuck-minutes at 5x")
+add("vault.e_chain_minus_a.x1", VV, Q + ["e_chain_minus_a_x1", "diff"], "{:+.0f}", "+152", S01E,
+    "E_chain (FR-E's TRIGGER poke) minus the team bot, stuck-minutes, bank-clean 1x")
+add("vault.e_chain_minus_a.x1.favour", VV, Q + ["e_chain_minus_a_x1"], of, "3 of 8", S01E)
+add("vault.e_chain_minus_a.x1.p", VV, Q + ["e_chain_minus_a_x1", "sign_p"], "{:.2f}", "0.73", S01E)
+W0R = "research/v12/results/w0_blind.json"
+W0V = ["variants"]
+add("w0.team_default.median_min", W0R, W0V + ["team_default", "median", "value"], F0, "61", S01E,
+    "minutes from u >= 0.95 to the first run; set by the sketch's 2-hourly withdrawal schedule")
+add("w0.fr_trigger.median_min", W0R, W0V + ["team_default_plus_fr_trigger", "median", "value"], F1, "1.3", S01E,
+    "with FR-E's trigger poke")
+add("w0.team_default.after_onset", W0R, W0V + ["team_default", "share_first_run_at_or_after_onset", "mean"], PCT0,
+    "88%", S01E, "first run at or after u >= 0.99")
+add("w0.fr_trigger.after_onset", W0R, W0V + ["team_default_plus_fr_trigger", "share_first_run_at_or_after_onset",
+                                             "mean"], PCT0, "85%", S01E)
+PY = "research/v12/results/parity.json"
+add("parity.kelp.ens_coverage_off", PY, ["sets", "kelp", "chain", "halla", "cov_ref"], F3, "0.903", S01E,
+    "KelpDAO ENS coverage, float twin")
+add("parity.kelp.ens_coverage_chain", PY, ["sets", "kelp", "chain", "halla", "cov_alt"], F3, "0.833", S01E,
+    "KelpDAO ENS coverage with spec D24's clamped mixing in fixed point (D-9; misses the 0.2 pp tolerance)")
+add("parity.kelp.log10E_max_chain", PY, ["eprocess_scaled_ens_vs_cp1", "kelp", "log10E_max_chain"], "{:.2f}", "0.19",
+    S01E, "scaled-Delta e-process ENS vs CP1 on KelpDAO under D24 (float twin: 1.86)")
+
+# ---- quoted from documents, each checked against its source (DECLARE-3 section 5)
+TEAM_EX = "lib/morpho-vault-v2-reallocation/deploy/example.json"  # the team repo, pinned submodule bf6f162
+REACTIVE_BLOCK_S = 0.8  # the team's own comment in example.json: "Reactive blocks (~0.8 s)"
+LASNA_BLOCK_S = 1.083  # docs/architecture.md (unit conversions), deploy/lab.json _comment
+SPEC = "docs/spec-v1.2.md"
+
+
+def _text(path: str) -> str:
+    with open(os.path.join(VC.ROOT, path)) as f:
+        return f.read()
+
+
+def _json(path: str):
+    return json.loads(_text(path))
+
+
+def md_section(path: str, heading: str) -> str:
+    """The markdown section whose heading line starts with `heading` (e.g. "### 9.3"), up to the next heading of the
+    same or a higher level."""
+    lines = _text(path).splitlines()
+    start = next(i for i, ln in enumerate(lines) if ln.startswith(heading + " "))
+    level = len(heading.split()[0])
+    end = next((j for j in range(start + 1, len(lines))
+                if lines[j].startswith("#") and len(lines[j].split()[0]) <= level), len(lines))
+    return "\n".join(lines[start:end])
+
+
+def _sketch():
+    import vault_sim as V  # research/vault_sim.py: constants only (no data)
+
+    return V
+
+
+def chk_heartbeat():
+    ex = _json(TEAM_EX)["reactive"]
+    lasna = [_json(p)["reactive"]["heartbeatBlocks"] for p in ("deploy/lab.json", "deploy/mini.json")]
+    V = _sketch()
+    h = [ex["heartbeatBlocks"] * REACTIVE_BLOCK_S / 3600] + [b * LASNA_BLOCK_S / 3600 for b in lasna] + [
+        V.HEARTBEAT * V.TICK / 3600]
+    ok = all(f"{x:.1f}" == "4.8" for x in h) and "heartbeatBlocks 21600 is ~4.8 h" in ex["_comment"]
+    note = (f"team RR heartbeat: {TEAM_EX} reactive.heartbeatBlocks = {ex['heartbeatBlocks']} Reactive blocks x 0.8 s "
+            f"(the file's own comment: ~4.8 h); our deploy/lab.json and deploy/mini.json store the same duration in "
+            f"Lasna blocks, {lasna[0]} x 1.083 s; the sketch's HEARTBEAT is {V.HEARTBEAT} ticks of 80 s")
+    return h[0], ok, note
+
+
+def chk_min_gap():
+    ex = _json(TEAM_EX)["reactive"]
+    lasna = [_json(p)["reactive"]["minGapBlocks"] for p in ("deploy/lab.json", "deploy/mini.json")]
+    V = _sketch()
+    m = [ex["minGapBlocks"] * REACTIVE_BLOCK_S / 60] + [b * LASNA_BLOCK_S / 60 for b in lasna] + [V.MIN_GAP * V.TICK / 60]
+    ok = all(f"{x:.0f}" == "12" for x in m) and _json(TEAM_EX)["settings"]["cooldownSeconds"] <= ex["minGapBlocks"] * 0.8
+    note = (f"team RR minimum gap: {TEAM_EX} reactive.minGapBlocks = {ex['minGapBlocks']} Reactive blocks x 0.8 s "
+            f"(at least the allocator cooldown); deploy/lab.json and deploy/mini.json {lasna[0]} Lasna blocks x 1.083 s; "
+            f"the sketch's MIN_GAP is {V.MIN_GAP} ticks of 80 s")
+    return m[0], ok, note
+
+
+EVENTS_PER_DAY = 300 * 0.017 + 874 * 0.013  # spec 9.4: Morpho events and Aave updates per day at their fees
+TICKS_PER_DAY = 1067
+
+
+def chk_cost(kind: str):
+    s93, s94 = md_section(SPEC, "### 9.3"), md_section(SPEC, "### 9.4")
+    common = ["100 gwei", "1,067 ticks", "≈ 51 REACT/day, against FR-MAIN's ≈ 119"]
+    if kind == "ensemble":
+        gas = (248.1 + 242.7 + 170.3 + 300) * 1e3  # FR-MAIN tick, three hops, incl. 100k per reaction
+        phrases = common + ["248.1k + 242.7k + 170.3k + 300k", "300 Morpho × 0.017 + 874 Aave × 0.013", "119 REACT/day"]
+    else:
+        gas = 326e3  # FR-BASE tick (one hop), incl. its 100k
+        phrases = common + ["≈ 326k"]
+    v = gas * 100e-9 * TICKS_PER_DAY + EVENTS_PER_DAY
+    present = all(ph in s93 + s94 for ph in phrases)
+    return v, present, (f"spec 9.3/9.4 text checked; arithmetic: {gas / 1e3:.1f}k gas x 100 gwei per tick x "
+                        f"{TICKS_PER_DAY} ticks/day + events {EVENTS_PER_DAY:.2f} = {v:.2f} REACT/day (estimate)")
+
+
+def chk_fuzz():
+    sec = md_section("docs/vault.md", "### 2.3")
+    return 32768, "passed 32,768 runs each" in sec, "docs/vault.md 2.3: the liquidity fuzzers passed 32,768 runs each"
+
+
+def chk_horizon():
+    sec = md_section(SPEC, "### 3.2")
+    return 8 * 80 / 60, "8 ticks (640 s at 80 s)" in sec, "spec 3.2: H = 8 ticks of 80 s = 640 s"
+
+
+def chk_lead():
+    t = _text("docs/research/S0.1-skill-report.md")
+    return None, "633 of 701 episode onsets" in t, "S0.1 (v1 configuration): fast onsets within one RR minGap"
+
+
+# (id, text, study, source, format of the value, check)
+DOC_CHECKS = [
+    ("rr.heartbeat_h", "4.8", "team code (pinned submodule bf6f162)", f"{TEAM_EX}#/reactive/heartbeatBlocks",
+     "{:.1f}", chk_heartbeat),
+    ("rr.min_gap_min", "12", "team code (pinned submodule bf6f162)", f"{TEAM_EX}#/reactive/minGapBlocks", "{:.0f}",
+     chk_min_gap),
+    ("cost.ensemble_react_per_day", "119", "spec estimate (fees at 100 gwei)", f"{SPEC} 9.3, 9.4", "{:.0f}",
+     lambda: chk_cost("ensemble")),
+    ("cost.rule_only_react_per_day", "51", "spec estimate (fees at 100 gwei)", f"{SPEC} 9.3", "{:.0f}",
+     lambda: chk_cost("rule")),
+    ("fuzz.runs", "32,768", "Foundry fuzz", "docs/vault.md 2.3", "{:,d}", chk_fuzz),
+    ("horizon.minutes", "10.7", "spec 3.2 (H = 8 ticks of 80 s)", f"{SPEC} 3.2", "{:.1f}", chk_horizon),
+    ("lead.crunches_faster_than_gap", "633 of 701", "S0.1 (v1 configuration)", "docs/research/S0.1-skill-report.md",
+     None, chk_lead),
+]
+
+# ---- quoted from documents, not checked here
 DOC_ENTRIES = [
-    ("cost.ensemble_react_per_day", "119", "docs/spec-v1.2.md 9.3", "spec estimate (fees at 100 gwei)"),
-    ("cost.rule_only_react_per_day", "51", "docs/spec-v1.2.md 9.3", "spec estimate"),
-    ("lead.crunches_faster_than_gap", "633 of 701", "docs/research/S0.1-skill-report.md", "S0.1 (v1 configuration)"),
-    ("horizon.minutes", "10.7", "docs/spec-v1.2.md 3.2", "H = 8 ticks of 80 s"),
-    ("fuzz.runs", "32,768", "docs/design/v1.2-pitch.md K14", "Foundry fuzz"),
-    ("vault.e_minus_a.favour", "3 of the 8", "[RT2 S5], docs/design/v1.2-redteam-log.md", "not yet reproduced in v12 (vault_v12.py)"),
-    ("vault.e_minus_a.p", "0.73", "[RT2 S5]", "exact sign test; not yet reproduced in v12"),
-    ("vault.c2_vs_a.x5", "9 of the 10", "[RT2 S5]", "p = 0.021; not yet reproduced in v12"),
-    ("vault.c2t.x1", "152", "[RT2 S6]", "stuck-minutes, static floor TRIM-only; not yet reproduced in v12"),
     ("hedge.beta30.l90", "1.015", "research/ensemble/train_choice.json grids, [C 3]", "against 0.968 x CPg, july-train"),
 ]
 
@@ -166,12 +302,19 @@ def build() -> dict:
     for id_, src, ptr, fmt, text, study, note in JSON_ENTRIES:
         if src not in cache:
             p = os.path.join(VC.ROOT, src)
-            cache[src] = json.load(open(p))
+            with open(p) as f:
+                cache[src] = json.load(f)
             sources[src] = VC.sha256(p)
         v = get(cache[src], ptr)
-        got = fmt.format(round(v) if fmt == INT else v).replace("−", "-")
+        got = fmt(v) if callable(fmt) else fmt.format(round(v) if fmt == INT else v)
+        got = got.replace("−", "-")
         out.append({"id": id_, "text": text, "value": v, "source": f"{src}#/" + "/".join(ptr), "study": study,
                     "checked": True, "matches": got == text, "formatted": got, "note": note})
+    for id_, text, study, src, fmt, fn in DOC_CHECKS:
+        v, ok, note = fn()
+        got = text if fmt is None else fmt.format(v)
+        out.append({"id": id_, "text": text, "value": v, "source": src, "study": study, "checked": True,
+                    "matches": bool(ok and got == text), "formatted": got, "note": note})
     for id_, text, src, note in DOC_ENTRIES:
         out.append({"id": id_, "text": text, "value": None, "source": src, "study": note, "checked": False,
                     "matches": None, "note": note})

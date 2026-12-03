@@ -1,12 +1,15 @@
 {
- "created_utc": "2026-12-03T00:55:07+00:00",
- "doc": "Every number the PREREG, README, docs/video.md and app/** quote, with its source and study label (spec 11, J13).\n\n    cd research && .venv/bin/python v12/prereg_numbers.py      # writes research/v12/prereg_numbers.json\n\nIt touches no tape and no forecast: it reads published result files (S0.1c, S0.1e) and checks that each quoted text\nequals the source value formatted as quoted. Entries whose source is a document, not a result file, are listed with\n`checked: false`. The claims lint (ops/claims_lint.ts, P7) reads `numbers[].text`; a number in a judge-facing file that\nis not listed here must carry a study label.\n\nEntry: id, text (as quoted, ASCII minus), value, source (\"path#/json/pointer\" or a document section), study, checked,\nmatches, note. `matches` is false when the source no longer gives the quoted text (the build reports it; nothing is\nrewritten silently).\n",
+ "created_utc": "2026-12-03T01:54:40+00:00",
+ "doc": "Every number the PREREG, README, docs/video.md and app/** quote, with its source and study label (spec 11, J13).\n\n    cd research && .venv/bin/python v12/prereg_numbers.py      # writes research/v12/prereg_numbers.json\n\nIt touches no tape and no forecast: it reads published result files (S0.1c, S0.1e) and checks that each quoted text\nequals the source value formatted as quoted. Numbers quoted from documents or the team's config are checked against\ntheir source text and, where the source gives inputs, recomputed (DOC_CHECKS); the rest are listed with\n`checked: false`. The claims lint (ops/claims_lint.ts, P7) reads `numbers[].text`; a number in a judge-facing file that\nis not listed here must carry a study label.\n\nEntry: id, text (as quoted, ASCII minus), value, source (\"path#/json/pointer\" or a document section), study, checked,\nmatches, note. `matches` is false when the source no longer gives the quoted text (the build reports it; nothing is\nrewritten silently).\n",
  "sources_sha256": {
   "research/ensemble/results.json": "996c9fbf8d7c45f9482ec30ab9cc8e62fe045b810ef51b8d458f31fd2c34158e",
   "research/ensemble/vault.json": "8a4587998aa8f47ee70a55972a21242f7067eb21a4bdbb5139875621428b5fb9",
   "research/v12/results/netmarg.json": "abfd57db34930524dce187a686c9178e5075020cfb53836f15c29cf0cf8a7673",
   "research/v12/results/gate_onsets.json": "3092914a1cced3ce3db8fc7e9c089605406675ca5f4455a454328eaa028a4268",
-  "research/v12/results/boot.json": "db33d9061bc63246d92ac4eaeaf00ccc4c5d1672de554b46e5302addbb34e433"
+  "research/v12/results/boot.json": "db33d9061bc63246d92ac4eaeaf00ccc4c5d1672de554b46e5302addbb34e433",
+  "research/v12/results/vault_v12.json": "bac9256b3a045e1a9129924f3dc6f64fa54452d82123a2f76449440a41e50aff",
+  "research/v12/results/w0_blind.json": "1df4285de57e1928386d9ec9654be16f6cef6c4664c5ce33d36ffc1ee2671c14",
+  "research/v12/results/parity.json": "10855b20dc098192d53253e7761e041913b5bda21f0c52f350bfc7f296f673e5"
  },
  "numbers": [
   {
@@ -1132,24 +1135,288 @@
    "note": ""
   },
   {
+   "id": "vault.e_minus_a.favour",
+   "text": "3 of the 8",
+   "value": {
+    "x_better": 3,
+    "differ": 8,
+    "sign_p": 0.7265625,
+    "diff": 198.66666666666683
+   },
+   "source": "research/v12/results/vault_v12.json#/quotes/e_minus_a_x1",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "3 of the 8",
+   "note": "bank-clean 1x: episodes that differ and favour E; reproduces [RT2 S5]"
+  },
+  {
+   "id": "vault.e_minus_a.p",
+   "text": "0.73",
+   "value": 0.7265625,
+   "source": "research/v12/results/vault_v12.json#/quotes/e_minus_a_x1/sign_p",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "0.73",
+   "note": "exact sign test"
+  },
+  {
+   "id": "vault.c2_vs_a.x5",
+   "text": "9 of the 10",
+   "value": {
+    "x_better": 9,
+    "differ": 10,
+    "sign_p": 0.021484375,
+    "diff": -374.66666666666686
+   },
+   "source": "research/v12/results/vault_v12.json#/quotes/c2_minus_a_x5",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "9 of the 10",
+   "note": "bank-clean 5x; reproduces [RT2 S5]"
+  },
+  {
+   "id": "vault.c2_vs_a.x5.p",
+   "text": "0.021",
+   "value": 0.021484375,
+   "source": "research/v12/results/vault_v12.json#/quotes/c2_minus_a_x5/sign_p",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "0.021",
+   "note": "exact sign test"
+  },
+  {
+   "id": "vault.c2_vs_a.x1",
+   "text": "6 of 7",
+   "value": {
+    "x_better": 6,
+    "differ": 7,
+    "sign_p": 0.125,
+    "diff": -284.0000000000001
+   },
+   "source": "research/v12/results/vault_v12.json#/quotes/c2_minus_a_x1",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "6 of 7",
+   "note": "bank-clean 1x"
+  },
+  {
+   "id": "vault.c2_vs_a.x1.p",
+   "text": "0.125",
+   "value": 0.125,
+   "source": "research/v12/results/vault_v12.json#/quotes/c2_minus_a_x1/sign_p",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "0.125",
+   "note": "exact sign test, not significant"
+  },
+  {
+   "id": "vault.c2t.x1",
+   "text": "152",
+   "value": 152.00000000000006,
+   "source": "research/v12/results/vault_v12.json#/quotes/c2t_x1_stuck",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "152",
+   "note": "stuck-minutes, static floor TRIM only; reproduces [RT2 S6]"
+  },
+  {
+   "id": "vault.c2t.x5",
+   "text": "1,009",
+   "value": 1009.3333333333337,
+   "source": "research/v12/results/vault_v12.json#/quotes/c2t_x5_stuck",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "1,009",
+   "note": "stuck-minutes at 5x"
+  },
+  {
+   "id": "vault.e_chain_minus_a.x1",
+   "text": "+152",
+   "value": 152.00000000000014,
+   "source": "research/v12/results/vault_v12.json#/quotes/e_chain_minus_a_x1/diff",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "+152",
+   "note": "E_chain (FR-E's TRIGGER poke) minus the team bot, stuck-minutes, bank-clean 1x"
+  },
+  {
+   "id": "vault.e_chain_minus_a.x1.favour",
+   "text": "3 of 8",
+   "value": {
+    "x_better": 3,
+    "differ": 8,
+    "sign_p": 0.7265625,
+    "diff": 152.00000000000014
+   },
+   "source": "research/v12/results/vault_v12.json#/quotes/e_chain_minus_a_x1",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "3 of 8",
+   "note": ""
+  },
+  {
+   "id": "vault.e_chain_minus_a.x1.p",
+   "text": "0.73",
+   "value": 0.7265625,
+   "source": "research/v12/results/vault_v12.json#/quotes/e_chain_minus_a_x1/sign_p",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "0.73",
+   "note": ""
+  },
+  {
+   "id": "w0.team_default.median_min",
+   "text": "61",
+   "value": 61.333333333333336,
+   "source": "research/v12/results/w0_blind.json#/variants/team_default/median/value",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "61",
+   "note": "minutes from u >= 0.95 to the first run; set by the sketch's 2-hourly withdrawal schedule"
+  },
+  {
+   "id": "w0.fr_trigger.median_min",
+   "text": "1.3",
+   "value": 1.3333333333333333,
+   "source": "research/v12/results/w0_blind.json#/variants/team_default_plus_fr_trigger/median/value",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "1.3",
+   "note": "with FR-E's trigger poke"
+  },
+  {
+   "id": "w0.team_default.after_onset",
+   "text": "88%",
+   "value": 0.8835443037974684,
+   "source": "research/v12/results/w0_blind.json#/variants/team_default/share_first_run_at_or_after_onset/mean",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "88%",
+   "note": "first run at or after u >= 0.99"
+  },
+  {
+   "id": "w0.fr_trigger.after_onset",
+   "text": "85%",
+   "value": 0.8455696202531645,
+   "source": "research/v12/results/w0_blind.json#/variants/team_default_plus_fr_trigger/share_first_run_at_or_after_onset/mean",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "85%",
+   "note": ""
+  },
+  {
+   "id": "parity.kelp.ens_coverage_off",
+   "text": "0.903",
+   "value": 0.9026356589147286,
+   "source": "research/v12/results/parity.json#/sets/kelp/chain/halla/cov_ref",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "0.903",
+   "note": "KelpDAO ENS coverage, float twin"
+  },
+  {
+   "id": "parity.kelp.ens_coverage_chain",
+   "text": "0.833",
+   "value": 0.8334883720930233,
+   "source": "research/v12/results/parity.json#/sets/kelp/chain/halla/cov_alt",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "0.833",
+   "note": "KelpDAO ENS coverage with spec D24's clamped mixing in fixed point (D-9; misses the 0.2 pp tolerance)"
+  },
+  {
+   "id": "parity.kelp.log10E_max_chain",
+   "text": "0.19",
+   "value": 0.19017654620652644,
+   "source": "research/v12/results/parity.json#/eprocess_scaled_ens_vs_cp1/kelp/log10E_max_chain",
+   "study": "S0.1e (float twin, seen data, descriptive)",
+   "checked": true,
+   "matches": true,
+   "formatted": "0.19",
+   "note": "scaled-Delta e-process ENS vs CP1 on KelpDAO under D24 (float twin: 1.86)"
+  },
+  {
+   "id": "rr.heartbeat_h",
+   "text": "4.8",
+   "value": 4.8,
+   "source": "lib/morpho-vault-v2-reallocation/deploy/example.json#/reactive/heartbeatBlocks",
+   "study": "team code (pinned submodule bf6f162)",
+   "checked": true,
+   "matches": true,
+   "formatted": "4.8",
+   "note": "team RR heartbeat: lib/morpho-vault-v2-reallocation/deploy/example.json reactive.heartbeatBlocks = 21600 Reactive blocks x 0.8 s (the file's own comment: ~4.8 h); our deploy/lab.json and deploy/mini.json store the same duration in Lasna blocks, 15956 x 1.083 s; the sketch's HEARTBEAT is 216 ticks of 80 s"
+  },
+  {
+   "id": "rr.min_gap_min",
+   "text": "12",
+   "value": 12.0,
+   "source": "lib/morpho-vault-v2-reallocation/deploy/example.json#/reactive/minGapBlocks",
+   "study": "team code (pinned submodule bf6f162)",
+   "checked": true,
+   "matches": true,
+   "formatted": "12",
+   "note": "team RR minimum gap: lib/morpho-vault-v2-reallocation/deploy/example.json reactive.minGapBlocks = 900 Reactive blocks x 0.8 s (at least the allocator cooldown); deploy/lab.json and deploy/mini.json 665 Lasna blocks x 1.083 s; the sketch's MIN_GAP is 9 ticks of 80 s"
+  },
+  {
    "id": "cost.ensemble_react_per_day",
    "text": "119",
-   "value": null,
-   "source": "docs/spec-v1.2.md 9.3",
+   "value": 119.01136999999999,
+   "source": "docs/spec-v1.2.md 9.3, 9.4",
    "study": "spec estimate (fees at 100 gwei)",
-   "checked": false,
-   "matches": null,
-   "note": "spec estimate (fees at 100 gwei)"
+   "checked": true,
+   "matches": true,
+   "formatted": "119",
+   "note": "spec 9.3/9.4 text checked; arithmetic: 961.1k gas x 100 gwei per tick x 1067 ticks/day + events 16.46 = 119.01 REACT/day (estimate)"
   },
   {
    "id": "cost.rule_only_react_per_day",
    "text": "51",
-   "value": null,
+   "value": 51.2462,
    "source": "docs/spec-v1.2.md 9.3",
-   "study": "spec estimate",
-   "checked": false,
-   "matches": null,
-   "note": "spec estimate"
+   "study": "spec estimate (fees at 100 gwei)",
+   "checked": true,
+   "matches": true,
+   "formatted": "51",
+   "note": "spec 9.3/9.4 text checked; arithmetic: 326.0k gas x 100 gwei per tick x 1067 ticks/day + events 16.46 = 51.25 REACT/day (estimate)"
+  },
+  {
+   "id": "fuzz.runs",
+   "text": "32,768",
+   "value": 32768,
+   "source": "docs/vault.md 2.3",
+   "study": "Foundry fuzz",
+   "checked": true,
+   "matches": true,
+   "formatted": "32,768",
+   "note": "docs/vault.md 2.3: the liquidity fuzzers passed 32,768 runs each"
+  },
+  {
+   "id": "horizon.minutes",
+   "text": "10.7",
+   "value": 10.666666666666666,
+   "source": "docs/spec-v1.2.md 3.2",
+   "study": "spec 3.2 (H = 8 ticks of 80 s)",
+   "checked": true,
+   "matches": true,
+   "formatted": "10.7",
+   "note": "spec 3.2: H = 8 ticks of 80 s = 640 s"
   },
   {
    "id": "lead.crunches_faster_than_gap",
@@ -1157,69 +1424,10 @@
    "value": null,
    "source": "docs/research/S0.1-skill-report.md",
    "study": "S0.1 (v1 configuration)",
-   "checked": false,
-   "matches": null,
-   "note": "S0.1 (v1 configuration)"
-  },
-  {
-   "id": "horizon.minutes",
-   "text": "10.7",
-   "value": null,
-   "source": "docs/spec-v1.2.md 3.2",
-   "study": "H = 8 ticks of 80 s",
-   "checked": false,
-   "matches": null,
-   "note": "H = 8 ticks of 80 s"
-  },
-  {
-   "id": "fuzz.runs",
-   "text": "32,768",
-   "value": null,
-   "source": "docs/design/v1.2-pitch.md K14",
-   "study": "Foundry fuzz",
-   "checked": false,
-   "matches": null,
-   "note": "Foundry fuzz"
-  },
-  {
-   "id": "vault.e_minus_a.favour",
-   "text": "3 of the 8",
-   "value": null,
-   "source": "[RT2 S5], docs/design/v1.2-redteam-log.md",
-   "study": "not yet reproduced in v12 (vault_v12.py)",
-   "checked": false,
-   "matches": null,
-   "note": "not yet reproduced in v12 (vault_v12.py)"
-  },
-  {
-   "id": "vault.e_minus_a.p",
-   "text": "0.73",
-   "value": null,
-   "source": "[RT2 S5]",
-   "study": "exact sign test; not yet reproduced in v12",
-   "checked": false,
-   "matches": null,
-   "note": "exact sign test; not yet reproduced in v12"
-  },
-  {
-   "id": "vault.c2_vs_a.x5",
-   "text": "9 of the 10",
-   "value": null,
-   "source": "[RT2 S5]",
-   "study": "p = 0.021; not yet reproduced in v12",
-   "checked": false,
-   "matches": null,
-   "note": "p = 0.021; not yet reproduced in v12"
-  },
-  {
-   "id": "vault.c2t.x1",
-   "text": "152",
-   "value": null,
-   "source": "[RT2 S6]",
-   "study": "stuck-minutes, static floor TRIM-only; not yet reproduced in v12",
-   "checked": false,
-   "matches": null,
-   "note": "stuck-minutes, static floor TRIM-only; not yet reproduced in v12"
+   "checked": true,
+   "matches": true,
+   "formatted": "633 of 701",
+   "note": "S0.1 (v1 configuration): fast onsets within one RR minGap"
   },
   {
    "id": "hedge.beta30.l90",

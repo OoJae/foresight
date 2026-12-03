@@ -1,0 +1,914 @@
+{
+ "created_utc": "2026-12-03T01:52:26+00:00",
+ "lock": {
+  "declarations": [
+   {
+    "file": "research/v12/DECLARE.md",
+    "sha256": "1d75f63f0e38533528351f271dcb7a225fe4a7f7bc126c7ba16d1c679414c021",
+    "created_utc": "2026-12-03T00:45:04+00:00",
+    "note": "written and hashed before any v12 script ran on a tape or a cached forecast (unit tests on synthetic data only)"
+   },
+   {
+    "file": "research/v12/DECLARE-2.md",
+    "sha256": "9736e3127a2a8a1b494953a33b9dcf1046dd6dfc6f6d2ec832a9709f749f073f",
+    "created_utc": "2026-12-03T00:50:16+00:00",
+    "note": "POST HOC: written after the declared netmarg.py and gate_onsets.py outputs were seen; hashed before the changed netmarg.py ran"
+   },
+   {
+    "file": "research/v12/DECLARE-3.md",
+    "sha256": "42a6a9953adc8828233130dd044d45805420d3b6de805561fddcfb9170ad9f5d",
+    "created_utc": "2026-12-03T01:47:45+00:00",
+    "note": "declared before parity.py, vault_v12.py, w0_blind.py and the changed twin.py ran on seen data (synthetic unit tests only); twin cache provenance and the lockout denominator note address the phase A verifier"
+   },
+   {
+    "file": "research/v12/DECLARE-4.md",
+    "sha256": "a395488de8229d3578eaaeea5df9f4255293213874b34605fdc8ed7d0f7a1183",
+    "created_utc": "2026-12-03T01:52:22+00:00",
+    "note": "POST HOC: written after parity.py's declared output (and vault_v12.py, w0_blind.py) were seen; hashed before parity_posthoc.py ran"
+   }
+  ],
+  "scripts": {
+   "research/v12/parity_posthoc.py": "3999510c9c80c9b3788a99db3e2dd97eeec75d915cee93f9b18fb8c005a40378",
+   "research/v12/v12_common.py": "d2ecd84312d5b04f3eb81aa4ff541369817098086c1ccfeaaccedda9da3fdf32",
+   "research/v12/twin.py": "e7c7f9dfa4eab9641c4cd33fd366336b9ffc3934157d04d9048ff9e0893b84aa",
+   "research/v12/parity.py": "88bd313ef0c6f4d280d34f34766c228f4c19b58654d8874423f0ac6a66f7ed14"
+  }
+ },
+ "study": "S0.1e (v12 tooling), seen data, descriptive (D-9); POST HOC",
+ "definitions": "POST HOC (DECLARE-4.md): two variants of D-9 written after parity.py's declared output was seen. parity.py and its\ndeclared result (results/parity.json) are unchanged; this script imports parity.py, re-runs its modes, checks that the\ndeclared chain-vs-off numbers come out identical, and adds:\n\n- **A4, scoring on the chain's grid.** On chain the labels are Q15 (`uHist` is uint16 Q15) and the published values are\n  Q15, so ForesightScore scores loss10(y, q) and y <= q on the Q15 grid. The declared metric scores float labels\n  against Q15 forecasts, which by itself moves coverage wherever y = u is off the grid. A4 puts both sides on the grid:\n  labels rounded half-even to Q15, the float forecasts clamped and rounded half-even to Q15 (what the chain would\n  publish if it computed the float value exactly), the chain's values as committed. L90 = sum loss10 / (10 2^15);\n  coverage = share of y_Q15 <= q_Q15. Reported for every predictor, the KelpDAO tier-change ticks and the e-process\n  (stream labels and forecasts on the grid), with the same tolerances.\n- **A5, where clamping bites.** Coverage of ENS and CP1 split by market-ticks whose label is at 100% (y = 1) and the\n  rest, per mode (off, clamp, chain), and the e-process bets of ENS against CP1 on KelpDAO: steps with d <= -0.999,\n  d >= 0.999, the mean bet, per mode.\n\n    cd research && .venv/bin/python v12/parity_posthoc.py      # writes v12/results/parity_posthoc.json\n",
+ "declared_numbers_reproduced": true,
+ "A4_grid": {
+  "train": {
+   "chain": {
+    "cp1": {
+     "L90_ref": 23.11630859375,
+     "L90_alt": 23.064080810546876,
+     "rel": -0.0022593478968022662,
+     "labels": 16176,
+     "cov_ref": 0.8941641938674579,
+     "cov_alt": 0.8932368941641938,
+     "cov_diff_pp": -0.09272997032641062,
+     "l90_ok": false,
+     "cov_ok": true
+    },
+    "cp2": {
+     "L90_ref": 23.335293579101563,
+     "L90_alt": 23.402188110351563,
+     "rel": 0.0028666676518656065,
+     "labels": 16176,
+     "cov_ref": 0.8958333333333334,
+     "cov_alt": 0.895895153313551,
+     "cov_diff_pp": 0.006181998021759227,
+     "l90_ok": false,
+     "cov_ok": true
+    },
+    "cp3": {
+     "L90_ref": 24.572189331054688,
+     "L90_alt": 24.661761474609374,
+     "rel": 0.0036452650737752723,
+     "labels": 16176,
+     "cov_ref": 0.8966369930761622,
+     "cov_alt": 0.8963897131552918,
+     "cov_diff_pp": -0.02472799208703691,
+     "l90_ok": false,
+     "cov_ok": true
+    },
+    "esn": {
+     "L90_ref": 22.7881591796875,
+     "L90_alt": 22.775411987304686,
+     "rel": -0.0005593778892933887,
+     "labels": 16176,
+     "cov_ref": 0.8963278931750742,
+     "cov_alt": 0.8948442136498517,
+     "cov_diff_pp": -0.14836795252225476,
+     "l90_ok": true,
+     "cov_ok": true
+    },
+    "lin": {
+     "L90_ref": 23.44625244140625,
+     "L90_alt": 23.480715942382812,
+     "rel": 0.0014698937948691704,
+     "labels": 16176,
+     "cov_ref": 0.8962042532146389,
+     "cov_alt": 0.8942878338278932,
+     "cov_diff_pp": -0.19164193867456936,
+     "l90_ok": false,
+     "cov_ok": true
+    },
+    "halla": {
+     "L90_ref": 22.3783935546875,
+     "L90_alt": 22.667556762695312,
+     "rel": 0.012921535556212671,
+     "labels": 16176,
+     "cov_ref": 0.9111028684470821,
+     "cov_alt": 0.9058481701285855,
+     "cov_diff_pp": -0.5254698318496565,
+     "l90_ok": false,
+     "cov_ok": false
+    }
+   },
+   "clamp": {
+    "cp1": {
+     "L90_ref": 23.11630859375,
+     "L90_alt": 23.11630859375,
+     "rel": 0.0,
+     "labels": 16176,
+     "cov_ref": 0.8941641938674579,
+     "cov_alt": 0.8941641938674579,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true
+    },
+    "cp2": {
+     "L90_ref": 23.335293579101563,
+     "L90_alt": 23.335293579101563,
+     "rel": 0.0,
+     "labels": 16176,
+     "cov_ref": 0.8958333333333334,
+     "cov_alt": 0.8958333333333334,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true
+    },
+    "cp3": {
+     "L90_ref": 24.572189331054688,
+     "L90_alt": 24.572189331054688,
+     "rel": 0.0,
+     "labels": 16176,
+     "cov_ref": 0.8966369930761622,
+     "cov_alt": 0.8966369930761622,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true
+    },
+    "esn": {
+     "L90_ref": 22.7881591796875,
+     "L90_alt": 22.7881591796875,
+     "rel": 0.0,
+     "labels": 16176,
+     "cov_ref": 0.8963278931750742,
+     "cov_alt": 0.8963278931750742,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true
+    },
+    "lin": {
+     "L90_ref": 23.44625244140625,
+     "L90_alt": 23.44625244140625,
+     "rel": 0.0,
+     "labels": 16176,
+     "cov_ref": 0.8962042532146389,
+     "cov_alt": 0.8962042532146389,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true
+    },
+    "halla": {
+     "L90_ref": 22.3783935546875,
+     "L90_alt": 22.618515014648438,
+     "rel": 0.010730057963014072,
+     "labels": 16176,
+     "cov_ref": 0.9111028684470821,
+     "cov_alt": 0.9073936696340257,
+     "cov_diff_pp": -0.37091988130564246,
+     "l90_ok": false,
+     "cov_ok": false
+    }
+   }
+  },
+  "hold": {
+   "chain": {
+    "cp1": {
+     "L90_ref": 30.560690307617186,
+     "L90_alt": 30.5934814453125,
+     "rel": 0.0010729841952274999,
+     "labels": 22656,
+     "cov_ref": 0.905367231638418,
+     "cov_alt": 0.9037341101694916,
+     "cov_diff_pp": -0.16331214689264684,
+     "l90_ok": false,
+     "cov_ok": true
+    },
+    "cp2": {
+     "L90_ref": 31.418356323242186,
+     "L90_alt": 31.3058349609375,
+     "rel": -0.0035813892091308697,
+     "labels": 22656,
+     "cov_ref": 0.903072033898305,
+     "cov_alt": 0.9021892655367232,
+     "cov_diff_pp": -0.08827683615818538,
+     "l90_ok": false,
+     "cov_ok": true
+    },
+    "cp3": {
+     "L90_ref": 33.53195495605469,
+     "L90_alt": 33.55899658203125,
+     "rel": 0.0008064434660013386,
+     "labels": 22656,
+     "cov_ref": 0.902586511299435,
+     "cov_alt": 0.9018361581920904,
+     "cov_diff_pp": -0.07503531073446146,
+     "l90_ok": true,
+     "cov_ok": true
+    },
+    "esn": {
+     "L90_ref": 29.618505859375,
+     "L90_alt": 29.609927368164062,
+     "rel": -0.0002896328144189608,
+     "labels": 22656,
+     "cov_ref": 0.9049699858757062,
+     "cov_alt": 0.9028513418079096,
+     "cov_diff_pp": -0.21186440677966045,
+     "l90_ok": true,
+     "cov_ok": false
+    },
+    "lin": {
+     "L90_ref": 34.46754150390625,
+     "L90_alt": 34.475286865234374,
+     "rel": 0.0002247146442762027,
+     "labels": 22656,
+     "cov_ref": 0.9057203389830508,
+     "cov_alt": 0.9042637711864406,
+     "cov_diff_pp": -0.14565677966101864,
+     "l90_ok": true,
+     "cov_ok": true
+    },
+    "halla": {
+     "L90_ref": 30.102420043945312,
+     "L90_alt": 30.335589599609374,
+     "rel": 0.007745874096622973,
+     "labels": 22656,
+     "cov_ref": 0.9061617231638418,
+     "cov_alt": 0.9072210451977402,
+     "cov_diff_pp": 0.10593220338983578,
+     "l90_ok": false,
+     "cov_ok": true
+    },
+    "esn_frz": {
+     "L90_ref": 36.23527526855469,
+     "L90_alt": 36.18031311035156,
+     "rel": -0.0015168135965789586,
+     "labels": 22656,
+     "cov_ref": 0.9359992937853108,
+     "cov_alt": 0.9353372175141242,
+     "cov_diff_pp": -0.06620762711865291,
+     "l90_ok": false,
+     "cov_ok": true
+    }
+   },
+   "clamp": {
+    "cp1": {
+     "L90_ref": 30.560690307617186,
+     "L90_alt": 30.560690307617186,
+     "rel": 0.0,
+     "labels": 22656,
+     "cov_ref": 0.905367231638418,
+     "cov_alt": 0.905367231638418,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true
+    },
+    "cp2": {
+     "L90_ref": 31.418356323242186,
+     "L90_alt": 31.418356323242186,
+     "rel": 0.0,
+     "labels": 22656,
+     "cov_ref": 0.903072033898305,
+     "cov_alt": 0.903072033898305,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true
+    },
+    "cp3": {
+     "L90_ref": 33.53195495605469,
+     "L90_alt": 33.53195495605469,
+     "rel": 0.0,
+     "labels": 22656,
+     "cov_ref": 0.902586511299435,
+     "cov_alt": 0.902586511299435,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true
+    },
+    "esn": {
+     "L90_ref": 29.618505859375,
+     "L90_alt": 29.618505859375,
+     "rel": 0.0,
+     "labels": 22656,
+     "cov_ref": 0.9049699858757062,
+     "cov_alt": 0.9049699858757062,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true
+    },
+    "lin": {
+     "L90_ref": 34.46754150390625,
+     "L90_alt": 34.46754150390625,
+     "rel": 0.0,
+     "labels": 22656,
+     "cov_ref": 0.9057203389830508,
+     "cov_alt": 0.9057203389830508,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true
+    },
+    "halla": {
+     "L90_ref": 30.102420043945312,
+     "L90_alt": 30.32188720703125,
+     "rel": 0.007290681704844593,
+     "labels": 22656,
+     "cov_ref": 0.9061617231638418,
+     "cov_alt": 0.9093396892655368,
+     "cov_diff_pp": 0.31779661016949623,
+     "l90_ok": false,
+     "cov_ok": false
+    },
+    "esn_frz": {
+     "L90_ref": 36.23527526855469,
+     "L90_alt": 36.23527526855469,
+     "rel": 0.0,
+     "labels": 22656,
+     "cov_ref": 0.9359992937853108,
+     "cov_alt": 0.9359992937853108,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true
+    }
+   },
+   "esn_over_esn_frz": {
+    "chain": {
+     "ref": 0.8173942557317404,
+     "alt": 0.8183988700665046,
+     "rel": 0.0012290450143483955,
+     "ok": false
+    },
+    "clamp": {
+     "ref": 0.8173942557317404,
+     "alt": 0.8173942557317404,
+     "rel": 0.0,
+     "ok": true
+    }
+   }
+  },
+  "kelp": {
+   "chain": {
+    "cp1": {
+     "L90_ref": 8.468939208984375,
+     "L90_alt": 8.444351196289062,
+     "rel": -0.002903316706917458,
+     "labels": 3225,
+     "cov_ref": 0.8787596899224807,
+     "cov_alt": 0.877829457364341,
+     "cov_diff_pp": -0.09302325581396209,
+     "l90_ok": false,
+     "cov_ok": true
+    },
+    "cp2": {
+     "L90_ref": 7.73502197265625,
+     "L90_alt": 7.779727172851563,
+     "rel": 0.0057795828316129505,
+     "labels": 3225,
+     "cov_ref": 0.8824806201550388,
+     "cov_alt": 0.8815503875968992,
+     "cov_diff_pp": -0.09302325581396209,
+     "l90_ok": false,
+     "cov_ok": true
+    },
+    "cp3": {
+     "L90_ref": 6.889840698242187,
+     "L90_alt": 6.908203125,
+     "rel": 0.002665145329484586,
+     "labels": 3225,
+     "cov_ref": 0.888062015503876,
+     "cov_alt": 0.8883720930232558,
+     "cov_diff_pp": 0.031007751937983663,
+     "l90_ok": false,
+     "cov_ok": true
+    },
+    "esn": {
+     "L90_ref": 6.779733276367187,
+     "L90_alt": 6.772457885742187,
+     "rel": -0.0010731086797116651,
+     "labels": 3225,
+     "cov_ref": 0.8948837209302326,
+     "cov_alt": 0.8955038759689923,
+     "cov_diff_pp": 0.062015503875967326,
+     "l90_ok": false,
+     "cov_ok": true
+    },
+    "lin": {
+     "L90_ref": 7.628927612304688,
+     "L90_alt": 7.65189208984375,
+     "rel": 0.0030101842232743703,
+     "labels": 3225,
+     "cov_ref": 0.8886821705426357,
+     "cov_alt": 0.8871317829457365,
+     "cov_diff_pp": -0.15503875968991832,
+     "l90_ok": false,
+     "cov_ok": true
+    },
+    "halla": {
+     "L90_ref": 7.170645141601563,
+     "L90_alt": 7.17132568359375,
+     "rel": 9.490666163891603e-05,
+     "labels": 3225,
+     "cov_ref": 0.9029457364341086,
+     "cov_alt": 0.8347286821705426,
+     "cov_diff_pp": -6.821705426356594,
+     "l90_ok": true,
+     "cov_ok": false
+    },
+    "esn_frz": {
+     "L90_ref": 7.93624267578125,
+     "L90_alt": 7.960595703125,
+     "rel": 0.003068584006140185,
+     "labels": 3225,
+     "cov_ref": 0.9001550387596899,
+     "cov_alt": 0.8995348837209303,
+     "cov_diff_pp": -0.062015503875967326,
+     "l90_ok": false,
+     "cov_ok": true
+    }
+   },
+   "clamp": {
+    "cp1": {
+     "L90_ref": 8.468939208984375,
+     "L90_alt": 8.468939208984375,
+     "rel": 0.0,
+     "labels": 3225,
+     "cov_ref": 0.8787596899224807,
+     "cov_alt": 0.8787596899224807,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true
+    },
+    "cp2": {
+     "L90_ref": 7.73502197265625,
+     "L90_alt": 7.73502197265625,
+     "rel": 0.0,
+     "labels": 3225,
+     "cov_ref": 0.8824806201550388,
+     "cov_alt": 0.8824806201550388,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true
+    },
+    "cp3": {
+     "L90_ref": 6.889840698242187,
+     "L90_alt": 6.889840698242187,
+     "rel": 0.0,
+     "labels": 3225,
+     "cov_ref": 0.888062015503876,
+     "cov_alt": 0.888062015503876,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true
+    },
+    "esn": {
+     "L90_ref": 6.779733276367187,
+     "L90_alt": 6.779733276367187,
+     "rel": 0.0,
+     "labels": 3225,
+     "cov_ref": 0.8948837209302326,
+     "cov_alt": 0.8948837209302326,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true
+    },
+    "lin": {
+     "L90_ref": 7.628927612304688,
+     "L90_alt": 7.628927612304688,
+     "rel": 0.0,
+     "labels": 3225,
+     "cov_ref": 0.8886821705426357,
+     "cov_alt": 0.8886821705426357,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true
+    },
+    "halla": {
+     "L90_ref": 7.170645141601563,
+     "L90_alt": 7.167544555664063,
+     "rel": -0.00043239985751231114,
+     "labels": 3225,
+     "cov_ref": 0.9029457364341086,
+     "cov_alt": 0.8431007751937984,
+     "cov_diff_pp": -5.984496124031013,
+     "l90_ok": true,
+     "cov_ok": false
+    },
+    "esn_frz": {
+     "L90_ref": 7.93624267578125,
+     "L90_alt": 7.93624267578125,
+     "rel": 0.0,
+     "labels": 3225,
+     "cov_ref": 0.9001550387596899,
+     "cov_alt": 0.9001550387596899,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true
+    }
+   },
+   "esn_over_esn_frz": {
+    "chain": {
+     "ref": 0.8542749451269501,
+     "alt": 0.850747624714015,
+     "rel": -0.004129022433650986,
+     "ok": false
+    },
+    "clamp": {
+     "ref": 0.8542749451269501,
+     "alt": 0.8542749451269501,
+     "rel": 0.0,
+     "ok": true
+    }
+   }
+  }
+ },
+ "A5_locked": {
+  "train": {
+   "off": {
+    "halla": {
+     "labels_at_100pct": 273,
+     "labels_other": 15903,
+     "cov_at_100pct": 0.6263736263736264,
+     "cov_other": 0.9155505250581651
+    },
+    "cp1": {
+     "labels_at_100pct": 273,
+     "labels_other": 15903,
+     "cov_at_100pct": 0.6886446886446886,
+     "cov_other": 0.8965603974092938
+    }
+   },
+   "clamp": {
+    "halla": {
+     "labels_at_100pct": 273,
+     "labels_other": 15903,
+     "cov_at_100pct": 0.3076923076923077,
+     "cov_other": 0.916556624536251
+    },
+    "cp1": {
+     "labels_at_100pct": 273,
+     "labels_other": 15903,
+     "cov_at_100pct": 0.6886446886446886,
+     "cov_other": 0.8965603974092938
+    }
+   },
+   "chain": {
+    "halla": {
+     "labels_at_100pct": 273,
+     "labels_other": 15903,
+     "cov_at_100pct": 0.3076923076923077,
+     "cov_other": 0.9152990001886436
+    },
+    "cp1": {
+     "labels_at_100pct": 273,
+     "labels_other": 15903,
+     "cov_at_100pct": 0.6886446886446886,
+     "cov_other": 0.8918443061057663
+    }
+   }
+  },
+  "hold": {
+   "off": {
+    "halla": {
+     "labels_at_100pct": 192,
+     "labels_other": 22464,
+     "cov_at_100pct": 0.640625,
+     "cov_other": 0.9071403133903134
+    },
+    "cp1": {
+     "labels_at_100pct": 192,
+     "labels_other": 22464,
+     "cov_at_100pct": 0.625,
+     "cov_other": 0.905982905982906
+    }
+   },
+   "clamp": {
+    "halla": {
+     "labels_at_100pct": 192,
+     "labels_other": 22464,
+     "cov_at_100pct": 0.041666666666666664,
+     "cov_other": 0.9153757122507122
+    },
+    "cp1": {
+     "labels_at_100pct": 192,
+     "labels_other": 22464,
+     "cov_at_100pct": 0.625,
+     "cov_other": 0.905982905982906
+    }
+   },
+   "chain": {
+    "halla": {
+     "labels_at_100pct": 192,
+     "labels_other": 22464,
+     "cov_at_100pct": 0.03125,
+     "cov_other": 0.9138621794871795
+    },
+    "cp1": {
+     "labels_at_100pct": 192,
+     "labels_other": 22464,
+     "cov_at_100pct": 0.625,
+     "cov_other": 0.9028222934472935
+    }
+   }
+  },
+  "kelp": {
+   "off": {
+    "halla": {
+     "labels_at_100pct": 1131,
+     "labels_other": 2094,
+     "cov_at_100pct": 0.9610963748894783,
+     "cov_other": 0.8710601719197708
+    },
+    "cp1": {
+     "labels_at_100pct": 1131,
+     "labels_other": 2094,
+     "cov_at_100pct": 0.9593280282935456,
+     "cov_other": 0.8347659980897804
+    }
+   },
+   "clamp": {
+    "halla": {
+     "labels_at_100pct": 1131,
+     "labels_other": 2094,
+     "cov_at_100pct": 0.7807250221043325,
+     "cov_other": 0.8486150907354346
+    },
+    "cp1": {
+     "labels_at_100pct": 1131,
+     "labels_other": 2094,
+     "cov_at_100pct": 0.9593280282935456,
+     "cov_other": 0.8347659980897804
+    }
+   },
+   "chain": {
+    "halla": {
+     "labels_at_100pct": 1131,
+     "labels_other": 2094,
+     "cov_at_100pct": 0.7975243147656941,
+     "cov_other": 0.8529130850047756
+    },
+    "cp1": {
+     "labels_at_100pct": 1131,
+     "labels_other": 2094,
+     "cov_at_100pct": 0.9593280282935456,
+     "cov_other": 0.833810888252149
+    }
+   }
+  }
+ },
+ "A4_grid_tier_change_ticks": {
+  "B|a": {
+   "off": [
+    327,
+    370,
+    519,
+    626,
+    925,
+    1031
+   ],
+   "clamp": [
+    327,
+    370,
+    583,
+    626,
+    882,
+    946
+   ],
+   "chain": [
+    327,
+    370,
+    583,
+    626,
+    882,
+    946
+   ],
+   "chain_equal": false,
+   "chain_ticks_differing_state": 192,
+   "open_at_347_358_367": {
+    "off": [
+     true,
+     true,
+     true
+    ],
+    "clamp": [
+     true,
+     true,
+     true
+    ],
+    "chain": [
+     true,
+     true,
+     true
+    ]
+   }
+  },
+  "D|a": {
+   "off": [
+    327,
+    370,
+    541,
+    626,
+    903,
+    967
+   ],
+   "clamp": [
+    327,
+    370,
+    541,
+    626,
+    903,
+    967
+   ],
+   "chain": [
+    327,
+    370,
+    541,
+    626,
+    903,
+    967
+   ],
+   "chain_equal": true,
+   "chain_ticks_differing_state": 0,
+   "open_at_347_358_367": {
+    "off": [
+     true,
+     true,
+     true
+    ],
+    "clamp": [
+     true,
+     true,
+     true
+    ],
+    "chain": [
+     true,
+     true,
+     true
+    ]
+   }
+  },
+  "B|b": {
+   "off": [
+    77,
+    226,
+    333,
+    375,
+    525,
+    631,
+    930,
+    1037
+   ],
+   "clamp": [
+    77,
+    226,
+    333,
+    375,
+    589,
+    631,
+    781,
+    802,
+    887,
+    951
+   ],
+   "chain": [
+    77,
+    226,
+    333,
+    375,
+    589,
+    631,
+    781,
+    802
+   ],
+   "chain_equal": false,
+   "chain_ticks_differing_state": 192,
+   "open_at_347_358_367": {
+    "off": [
+     true,
+     true,
+     true
+    ],
+    "clamp": [
+     true,
+     true,
+     true
+    ],
+    "chain": [
+     true,
+     true,
+     true
+    ]
+   }
+  },
+  "D|b": {
+   "off": [
+    141,
+    247,
+    333,
+    375,
+    546,
+    631,
+    909,
+    973
+   ],
+   "clamp": [
+    141,
+    247,
+    333,
+    375,
+    546,
+    631,
+    909,
+    973
+   ],
+   "chain": [
+    141,
+    247,
+    333,
+    375,
+    546,
+    631,
+    909,
+    973
+   ],
+   "chain_equal": true,
+   "chain_ticks_differing_state": 0,
+   "open_at_347_358_367": {
+    "off": [
+     true,
+     true,
+     true
+    ],
+    "clamp": [
+     true,
+     true,
+     true
+    ],
+    "chain": [
+     true,
+     true,
+     true
+    ]
+   }
+  }
+ },
+ "A4_grid_eprocess": {
+  "train": {
+   "log10E_max": {
+    "off": 0.6547012699180774,
+    "clamp": 0.12661071394312007,
+    "chain": 0.24377418943979884
+   },
+   "max_abs_diff_log10E_chain": 0.6140235932389888,
+   "chain_ok": false
+  },
+  "hold": {
+   "log10E_max": {
+    "off": 0.8915786428880593,
+    "clamp": 0.0,
+    "chain": 0.0
+   },
+   "max_abs_diff_log10E_chain": 1.4715671309319827,
+   "chain_ok": false
+  },
+  "kelp": {
+   "log10E_max": {
+    "off": 1.9471607794819035,
+    "clamp": 0.19260667522200753,
+    "chain": 0.19003580957503596
+   },
+   "max_abs_diff_log10E_chain": 1.9832373383689395,
+   "chain_ok": false
+  }
+ },
+ "A4_all_within_tolerance": false,
+ "A5_kelpdao_eprocess_bets": {
+  "off": {
+   "steps": 1075,
+   "bets": 633,
+   "d_le_-0.999": 2,
+   "d_ge_0.999": 63,
+   "mean_d": 0.18134539671225272,
+   "log10E_max": 1.864630496735995
+  },
+  "clamp": {
+   "steps": 1075,
+   "bets": 782,
+   "d_le_-0.999": 116,
+   "d_ge_0.999": 45,
+   "mean_d": -0.04161983358115139,
+   "log10E_max": 0.2129644216596602
+  },
+  "chain": {
+   "steps": 1075,
+   "bets": 778,
+   "d_le_-0.999": 116,
+   "d_ge_0.999": 56,
+   "mean_d": -0.027485357687611612,
+   "log10E_max": 0.19017654620652644
+  }
+ }
+}

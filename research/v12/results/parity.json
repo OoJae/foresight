@@ -1,0 +1,912 @@
+{
+ "created_utc": "2026-12-03T01:49:05+00:00",
+ "lock": {
+  "declarations": [
+   {
+    "file": "research/v12/DECLARE.md",
+    "sha256": "1d75f63f0e38533528351f271dcb7a225fe4a7f7bc126c7ba16d1c679414c021",
+    "created_utc": "2026-12-03T00:45:04+00:00",
+    "note": "written and hashed before any v12 script ran on a tape or a cached forecast (unit tests on synthetic data only)"
+   },
+   {
+    "file": "research/v12/DECLARE-2.md",
+    "sha256": "9736e3127a2a8a1b494953a33b9dcf1046dd6dfc6f6d2ec832a9709f749f073f",
+    "created_utc": "2026-12-03T00:50:16+00:00",
+    "note": "POST HOC: written after the declared netmarg.py and gate_onsets.py outputs were seen; hashed before the changed netmarg.py ran"
+   },
+   {
+    "file": "research/v12/DECLARE-3.md",
+    "sha256": "42a6a9953adc8828233130dd044d45805420d3b6de805561fddcfb9170ad9f5d",
+    "created_utc": "2026-12-03T01:47:45+00:00",
+    "note": "declared before parity.py, vault_v12.py, w0_blind.py and the changed twin.py ran on seen data (synthetic unit tests only); twin cache provenance and the lockout denominator note address the phase A verifier"
+   }
+  ],
+  "scripts": {
+   "research/v12/parity.py": "88bd313ef0c6f4d280d34f34766c228f4c19b58654d8874423f0ac6a66f7ed14",
+   "research/v12/v12_common.py": "d2ecd84312d5b04f3eb81aa4ff541369817098086c1ccfeaaccedda9da3fdf32",
+   "research/v12/twin.py": "e7c7f9dfa4eab9641c4cd33fd366336b9ffc3934157d04d9048ff9e0893b84aa"
+  }
+ },
+ "study": "S0.1e (v12 tooling), seen data, descriptive (D-9)",
+ "definitions": "D-9 / R-PARITY (spec D24; PREREG v1.2 sections 1.3, 1.4): S0.1c's HALLA recomputed with the chain's mixing semantics\n(clamped Q15 experts, integer Hedge with Q15 cached weights, Q24 ensemble ACI) and Q24-rounded parameters, against\nS0.1c's float HALLA, on july-train, july-holdout and KelpDAO.\n\n    cd research && .venv/bin/python v12/parity.py      # writes v12/results/parity.json (a few minutes)\n\nDefinitions (DECLARE.md section 6, made exact in DECLARE-3.md section 2):\n- **Modes of one loop** (`halla_tape`, `aci_tape`): \"off\" is S0.1c's float arithmetic line for line (unclamped experts\n  in the mix, float log-weights, float ACI); \"clamp\" clamps the experts to [0, 1] in the mix, float otherwise\n  (information); \"chain\" is spec 3.3-3.5 in integers: experts committed as q15Clamped(round(q_raw 2^24) + theta_Q24),\n  ACI theta += rshift_halfEven(gamma_Q24 (2^24 1{y > q} - 1,677,722), 24) clamped to [-3,355,443, 5,033,165], labels\n  rounded to Q15 for the losses and the miss tests; Hedge L_i = loss10 in Q15 units, x_i = udivHE(beta_Q24 (L_i -\n  min L), 327,680), v' = max(v - x - max(v - x), INT32_MIN), cache m = rshift_halfEven(expNegQ24(-v'), 9); mix =\n  udivHE((sum m_i q_i) << 9, sum m_i) in Q24; published q*_ENS = q15Clamped(mix + theta_ENS); theta_ENS by the same\n  integer ACI on the published value. Parameters at their Q24 values (beta 207,126; gamma_E 131; gamma_CP 4,194,\n  8,389, 16,777; gamma_ESN = gamma_LIN = gamma_FRZ 1,049; eta 10,486; all / 2^24). The NLMS heads stay in float with\n  eta at its Q24 value (the chain's fixed-point NLMS is the FR-level twin's, spec section 10, not D-9).\n- **Runs.** july-train cold, freeze (FRZ = end-of-train W, theta_FRZ = theta_ESN), july-holdout from the end-of-train\n  state, KelpDAO from the end-of-train state (FR-LAB's order). Each mode carries its own state.\n- **Gate check.** \"off\" must equal S0.1c's twin forecasts bit for bit (every expert, ESN-FRZ and HALLA, all three\n  sets); otherwise the script stops.\n- **Tolerances** (chain against off): L90 within +-0.1% per predictor (CP1, CP2, CP3, ESN, LIN, ENS = HALLA,\n  FRZ = ESN-FRZ) per set; pooled coverage within +-0.2 pp per predictor per set; KelpDAO tier-change ticks of B (G1 on\n  ENS's board, loss floor on CP1) and D (G1 on CP1's board) equal under board (a) fresh and (b) carried from\n  july-train; the scaled-Delta e-process of ENS against CP1 (S0.1c's evidence.x_scaled + lanes, from E = 1 on each\n  set) within 0.05 in log10 E at every step; ESN/ESN-FRZ within +-0.1% (holdout, KelpDAO). L90 and coverage use the\n  float labels and the published values (Q15 / 2^15). A miss is reported, never re-tuned.\n- **\"mix only\"** (information): S0.1c's float experts quantised to Q15, then the chain's Hedge and ensemble ACI; it\n  separates the mixing semantics from the expert recomputation.\n",
+ "q24_params": {
+  "beta": 207126,
+  "gamma_ens": 131,
+  "gamma_cp": [
+   4194,
+   8389,
+   16777
+  ],
+  "gamma_net": 1049,
+  "gamma_lin": 1049,
+  "eta": 10486,
+  "eta_lin": 10486,
+  "theta0_cp": 0,
+  "alpha": 0
+ },
+ "tolerances": {
+  "l90_rel": 0.001,
+  "coverage_pp": 0.2,
+  "log10E": 0.05,
+  "esn_frz_rel": 0.001
+ },
+ "off_equals_s01c": {
+  "train|cp1": true,
+  "train|cp2": true,
+  "train|cp3": true,
+  "train|esn": true,
+  "train|lin": true,
+  "train|halla": true,
+  "train|P_halla": true,
+  "train|y": true,
+  "hold|cp1": true,
+  "hold|cp2": true,
+  "hold|cp3": true,
+  "hold|esn": true,
+  "hold|lin": true,
+  "hold|halla": true,
+  "hold|esn_frz": true,
+  "hold|P_halla": true,
+  "hold|y": true,
+  "kelp|cp1": true,
+  "kelp|cp2": true,
+  "kelp|cp3": true,
+  "kelp|esn": true,
+  "kelp|lin": true,
+  "kelp|halla": true,
+  "kelp|esn_frz": true,
+  "kelp|P_halla": true,
+  "kelp|y": true
+ },
+ "sets": {
+  "train": {
+   "chain": {
+    "cp1": {
+     "L90_ref": 23.118133766476863,
+     "L90_alt": 23.06556631121226,
+     "rel": -0.002273862405832605,
+     "labels": 16176,
+     "cov_ref": 0.893051434223541,
+     "cov_alt": 0.8884149357072205,
+     "cov_diff_pp": -0.4636498516320531,
+     "l90_ok": false,
+     "cov_ok": false,
+     "max_abs_diff": 0.0018650978172668475
+    },
+    "cp2": {
+     "L90_ref": 23.337247464117308,
+     "L90_alt": 23.404379198838342,
+     "rel": 0.002876591801336259,
+     "labels": 16176,
+     "cov_ref": 0.8956478733926805,
+     "cov_alt": 0.891320474777448,
+     "cov_diff_pp": -0.43273986152324584,
+     "l90_ok": false,
+     "cov_ok": false,
+     "max_abs_diff": 0.004512871050051492
+    },
+    "cp3": {
+     "L90_ref": 24.573596483921833,
+     "L90_alt": 24.663504395326786,
+     "rel": 0.0036587201008113635,
+     "labels": 16176,
+     "cov_ref": 0.8963897131552918,
+     "cov_alt": 0.8922477744807121,
+     "cov_diff_pp": -0.41419386745796816,
+     "l90_ok": false,
+     "cov_ok": false,
+     "max_abs_diff": 0.008065650123058488
+    },
+    "esn": {
+     "L90_ref": 22.789650467453825,
+     "L90_alt": 22.776630005843998,
+     "rel": -0.0005713322206684079,
+     "labels": 16176,
+     "cov_ref": 0.895091493570722,
+     "cov_alt": 0.8928659742828883,
+     "cov_diff_pp": -0.2225519287833766,
+     "l90_ok": true,
+     "cov_ok": false,
+     "max_abs_diff": 0.0007844789174094036
+    },
+    "lin": {
+     "L90_ref": 23.447172179191828,
+     "L90_alt": 23.48172590147946,
+     "rel": 0.0014736839915516775,
+     "labels": 16176,
+     "cov_ref": 0.8944114737883284,
+     "cov_alt": 0.8916295746785361,
+     "cov_diff_pp": -0.27818991097923185,
+     "l90_ok": false,
+     "cov_ok": false,
+     "max_abs_diff": 0.0013198357190108423
+    },
+    "halla": {
+     "L90_ref": 22.379270440163605,
+     "L90_alt": 22.66790676558407,
+     "rel": 0.012897485920830398,
+     "labels": 16176,
+     "cov_ref": 0.9106701285855588,
+     "cov_alt": 0.9050445103857567,
+     "cov_diff_pp": -0.5625618199802118,
+     "l90_ok": false,
+     "cov_ok": false,
+     "max_abs_diff": 0.008345043760371484
+    }
+   },
+   "clamp": {
+    "cp1": {
+     "L90_ref": 23.118133766476863,
+     "L90_alt": 23.118133766476863,
+     "rel": 0.0,
+     "labels": 16176,
+     "cov_ref": 0.893051434223541,
+     "cov_alt": 0.893051434223541,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true,
+     "max_abs_diff": 0.0
+    },
+    "cp2": {
+     "L90_ref": 23.337247464117308,
+     "L90_alt": 23.337247464117308,
+     "rel": 0.0,
+     "labels": 16176,
+     "cov_ref": 0.8956478733926805,
+     "cov_alt": 0.8956478733926805,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true,
+     "max_abs_diff": 0.0
+    },
+    "cp3": {
+     "L90_ref": 24.573596483921833,
+     "L90_alt": 24.573596483921833,
+     "rel": 0.0,
+     "labels": 16176,
+     "cov_ref": 0.8963897131552918,
+     "cov_alt": 0.8963897131552918,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true,
+     "max_abs_diff": 0.0
+    },
+    "esn": {
+     "L90_ref": 22.789650467453825,
+     "L90_alt": 22.789650467453825,
+     "rel": 0.0,
+     "labels": 16176,
+     "cov_ref": 0.895091493570722,
+     "cov_alt": 0.895091493570722,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true,
+     "max_abs_diff": 0.0
+    },
+    "lin": {
+     "L90_ref": 23.447172179191828,
+     "L90_alt": 23.447172179191828,
+     "rel": 0.0,
+     "labels": 16176,
+     "cov_ref": 0.8944114737883284,
+     "cov_alt": 0.8944114737883284,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true,
+     "max_abs_diff": 0.0
+    },
+    "halla": {
+     "L90_ref": 22.379270440163605,
+     "L90_alt": 22.619047244937068,
+     "rel": 0.010714236883394568,
+     "labels": 16176,
+     "cov_ref": 0.9106701285855588,
+     "cov_alt": 0.9062809099901088,
+     "cov_diff_pp": -0.43892185954500507,
+     "l90_ok": false,
+     "cov_ok": false,
+     "max_abs_diff": 0.008315136380823929
+    }
+   },
+   "mix_only": {
+    "halla": {
+     "L90_ref": 22.379270440163605,
+     "L90_alt": 22.619896578992666,
+     "rel": 0.010752188703936127,
+     "labels": 16176,
+     "cov_ref": 0.9106701285855588,
+     "cov_alt": 0.906095450049456,
+     "cov_diff_pp": -0.45746785361028275,
+     "l90_ok": false,
+     "cov_ok": false,
+     "max_abs_diff": 0.008314526182246484
+    }
+   }
+  },
+  "hold": {
+   "chain": {
+    "cp1": {
+     "L90_ref": 30.560398277445827,
+     "L90_alt": 30.594104161492506,
+     "rel": 0.001102926857846409,
+     "labels": 22656,
+     "cov_ref": 0.9036016949152542,
+     "cov_alt": 0.9004678672316384,
+     "cov_diff_pp": -0.31338276836158085,
+     "l90_ok": false,
+     "cov_ok": false,
+     "max_abs_diff": 0.002069636009254805
+    },
+    "cp2": {
+     "L90_ref": 31.41847805122658,
+     "L90_alt": 31.306393793560886,
+     "rel": -0.0035674629905033672,
+     "labels": 22656,
+     "cov_ref": 0.902586511299435,
+     "cov_alt": 0.9000706214689266,
+     "cov_diff_pp": -0.2515889830508433,
+     "l90_ok": false,
+     "cov_ok": false,
+     "max_abs_diff": 0.004085564840914935
+    },
+    "cp3": {
+     "L90_ref": 33.532258314474404,
+     "L90_alt": 33.559387597784394,
+     "rel": 0.0008090502898898677,
+     "labels": 22656,
+     "cov_ref": 0.902145127118644,
+     "cov_alt": 0.8991437146892656,
+     "cov_diff_pp": -0.30014124293784583,
+     "l90_ok": true,
+     "cov_ok": false,
+     "max_abs_diff": 0.008900545551836392
+    },
+    "esn": {
+     "L90_ref": 29.618855335916606,
+     "L90_alt": 29.610452565652412,
+     "rel": -0.00028369665771665886,
+     "labels": 22656,
+     "cov_ref": 0.9026747881355932,
+     "cov_alt": 0.9002030367231638,
+     "cov_diff_pp": -0.24717514124293904,
+     "l90_ok": true,
+     "cov_ok": false,
+     "max_abs_diff": 0.0018352476804892603
+    },
+    "lin": {
+     "L90_ref": 34.46741388395027,
+     "L90_alt": 34.47554791432673,
+     "rel": 0.00023599189668965792,
+     "labels": 22656,
+     "cov_ref": 0.9041313559322034,
+     "cov_alt": 0.9023658192090396,
+     "cov_diff_pp": -0.17655367231638186,
+     "l90_ok": true,
+     "cov_ok": true,
+     "max_abs_diff": 0.0016615425430265285
+    },
+    "halla": {
+     "L90_ref": 30.10163015014372,
+     "L90_alt": 30.33546597808018,
+     "rel": 0.007768211448021534,
+     "labels": 22656,
+     "cov_ref": 0.904881709039548,
+     "cov_alt": 0.9063824152542372,
+     "cov_diff_pp": 0.15007062146892292,
+     "l90_ok": false,
+     "cov_ok": true,
+     "max_abs_diff": 0.004180908203125
+    },
+    "esn_frz": {
+     "L90_ref": 36.235339891938324,
+     "L90_alt": 36.18083562501842,
+     "rel": -0.00150417429731442,
+     "labels": 22656,
+     "cov_ref": 0.9357786016949152,
+     "cov_alt": 0.9352489406779662,
+     "cov_diff_pp": -0.052966101694906786,
+     "l90_ok": false,
+     "cov_ok": true,
+     "max_abs_diff": 0.00046561703490255457
+    }
+   },
+   "clamp": {
+    "cp1": {
+     "L90_ref": 30.560398277445827,
+     "L90_alt": 30.560398277445827,
+     "rel": 0.0,
+     "labels": 22656,
+     "cov_ref": 0.9036016949152542,
+     "cov_alt": 0.9036016949152542,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true,
+     "max_abs_diff": 0.0
+    },
+    "cp2": {
+     "L90_ref": 31.41847805122658,
+     "L90_alt": 31.41847805122658,
+     "rel": 0.0,
+     "labels": 22656,
+     "cov_ref": 0.902586511299435,
+     "cov_alt": 0.902586511299435,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true,
+     "max_abs_diff": 0.0
+    },
+    "cp3": {
+     "L90_ref": 33.532258314474404,
+     "L90_alt": 33.532258314474404,
+     "rel": 0.0,
+     "labels": 22656,
+     "cov_ref": 0.902145127118644,
+     "cov_alt": 0.902145127118644,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true,
+     "max_abs_diff": 0.0
+    },
+    "esn": {
+     "L90_ref": 29.618855335916606,
+     "L90_alt": 29.618855335916606,
+     "rel": 0.0,
+     "labels": 22656,
+     "cov_ref": 0.9026747881355932,
+     "cov_alt": 0.9026747881355932,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true,
+     "max_abs_diff": 0.0
+    },
+    "lin": {
+     "L90_ref": 34.46741388395027,
+     "L90_alt": 34.46741388395027,
+     "rel": 0.0,
+     "labels": 22656,
+     "cov_ref": 0.9041313559322034,
+     "cov_alt": 0.9041313559322034,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true,
+     "max_abs_diff": 0.0
+    },
+    "halla": {
+     "L90_ref": 30.10163015014372,
+     "L90_alt": 30.32220464477416,
+     "rel": 0.007327659450011126,
+     "labels": 22656,
+     "cov_ref": 0.904881709039548,
+     "cov_alt": 0.9079713983050848,
+     "cov_diff_pp": 0.3089689265536766,
+     "l90_ok": false,
+     "cov_ok": false,
+     "max_abs_diff": 0.0041196143720942935
+    },
+    "esn_frz": {
+     "L90_ref": 36.235339891938324,
+     "L90_alt": 36.235339891938324,
+     "rel": 0.0,
+     "labels": 22656,
+     "cov_ref": 0.9357786016949152,
+     "cov_alt": 0.9357786016949152,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true,
+     "max_abs_diff": 0.0
+    }
+   },
+   "mix_only": {
+    "halla": {
+     "L90_ref": 30.10163015014372,
+     "L90_alt": 30.323037333850873,
+     "rel": 0.007355322040793144,
+     "labels": 22656,
+     "cov_ref": 0.904881709039548,
+     "cov_alt": 0.9078831214689266,
+     "cov_diff_pp": 0.30014124293785693,
+     "l90_ok": false,
+     "cov_ok": false,
+     "max_abs_diff": 0.0041527134927696885
+    }
+   },
+   "esn_over_esn_frz": {
+    "chain": {
+     "ref": 0.8174024425946185,
+     "alt": 0.8184015668553907,
+     "rel": 0.0012223162162334766,
+     "ok": false
+    },
+    "clamp": {
+     "ref": 0.8174024425946185,
+     "alt": 0.8174024425946185,
+     "rel": 0.0,
+     "ok": true
+    }
+   }
+  },
+  "kelp": {
+   "chain": {
+    "cp1": {
+     "L90_ref": 8.46788539134985,
+     "L90_alt": 8.443607167650141,
+     "rel": -0.002867094035602924,
+     "labels": 3225,
+     "cov_ref": 0.8784496124031008,
+     "cov_alt": 0.877829457364341,
+     "cov_diff_pp": -0.06201550387597843,
+     "l90_ok": false,
+     "cov_ok": true,
+     "max_abs_diff": 0.0006362125782298778
+    },
+    "cp2": {
+     "L90_ref": 7.734571304933496,
+     "L90_alt": 7.7791623762417,
+     "rel": 0.005765163905045556,
+     "labels": 3225,
+     "cov_ref": 0.8824806201550388,
+     "cov_alt": 0.8815503875968992,
+     "cov_diff_pp": -0.09302325581396209,
+     "l90_ok": false,
+     "cov_ok": true,
+     "max_abs_diff": 0.001049021047287213
+    },
+    "cp3": {
+     "L90_ref": 6.889488515636968,
+     "L90_alt": 6.90804207021954,
+     "rel": 0.002693023515528248,
+     "labels": 3225,
+     "cov_ref": 0.888062015503876,
+     "cov_alt": 0.8877519379844961,
+     "cov_diff_pp": -0.031007751937983663,
+     "l90_ok": false,
+     "cov_ok": true,
+     "max_abs_diff": 0.0011286170765482106
+    },
+    "esn": {
+     "L90_ref": 6.779458088221351,
+     "L90_alt": 6.772411655645275,
+     "rel": -0.0010393799156777073,
+     "labels": 3225,
+     "cov_ref": 0.8933333333333333,
+     "cov_alt": 0.8948837209302326,
+     "cov_diff_pp": 0.15503875968992942,
+     "l90_ok": false,
+     "cov_ok": true,
+     "max_abs_diff": 0.0008018376721474763
+    },
+    "lin": {
+     "L90_ref": 7.628763696731485,
+     "L90_alt": 7.651867696842726,
+     "rel": 0.0030285379164567416,
+     "labels": 3225,
+     "cov_ref": 0.8874418604651163,
+     "cov_alt": 0.8865116279069768,
+     "cov_diff_pp": -0.09302325581395099,
+     "l90_ok": false,
+     "cov_ok": true,
+     "max_abs_diff": 0.0008544921875
+    },
+    "halla": {
+     "L90_ref": 7.170238840107973,
+     "L90_alt": 7.171094741527572,
+     "rel": 0.00011936860663719351,
+     "labels": 3225,
+     "cov_ref": 0.9026356589147286,
+     "cov_alt": 0.8334883720930233,
+     "cov_diff_pp": -6.9147286821705345,
+     "l90_ok": true,
+     "cov_ok": false,
+     "max_abs_diff": 0.00666856144361283
+    },
+    "esn_frz": {
+     "L90_ref": 7.935950032764998,
+     "L90_alt": 7.960148115746843,
+     "rel": 0.0030491727999721885,
+     "labels": 3225,
+     "cov_ref": 0.9001550387596899,
+     "cov_alt": 0.8995348837209303,
+     "cov_diff_pp": -0.062015503875967326,
+     "l90_ok": false,
+     "cov_ok": true,
+     "max_abs_diff": 0.0004889307537417897
+    }
+   },
+   "clamp": {
+    "cp1": {
+     "L90_ref": 8.46788539134985,
+     "L90_alt": 8.46788539134985,
+     "rel": 0.0,
+     "labels": 3225,
+     "cov_ref": 0.8784496124031008,
+     "cov_alt": 0.8784496124031008,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true,
+     "max_abs_diff": 0.0
+    },
+    "cp2": {
+     "L90_ref": 7.734571304933496,
+     "L90_alt": 7.734571304933496,
+     "rel": 0.0,
+     "labels": 3225,
+     "cov_ref": 0.8824806201550388,
+     "cov_alt": 0.8824806201550388,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true,
+     "max_abs_diff": 0.0
+    },
+    "cp3": {
+     "L90_ref": 6.889488515636968,
+     "L90_alt": 6.889488515636968,
+     "rel": 0.0,
+     "labels": 3225,
+     "cov_ref": 0.888062015503876,
+     "cov_alt": 0.888062015503876,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true,
+     "max_abs_diff": 0.0
+    },
+    "esn": {
+     "L90_ref": 6.779458088221351,
+     "L90_alt": 6.779458088221351,
+     "rel": 0.0,
+     "labels": 3225,
+     "cov_ref": 0.8933333333333333,
+     "cov_alt": 0.8933333333333333,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true,
+     "max_abs_diff": 0.0
+    },
+    "lin": {
+     "L90_ref": 7.628763696731485,
+     "L90_alt": 7.628763696731485,
+     "rel": 0.0,
+     "labels": 3225,
+     "cov_ref": 0.8874418604651163,
+     "cov_alt": 0.8874418604651163,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true,
+     "max_abs_diff": 0.0
+    },
+    "halla": {
+     "L90_ref": 7.170238840107973,
+     "L90_alt": 7.167360923461649,
+     "rel": -0.0004013697047615672,
+     "labels": 3225,
+     "cov_ref": 0.9026356589147286,
+     "cov_alt": 0.8248062015503876,
+     "cov_diff_pp": -7.782945736434099,
+     "l90_ok": true,
+     "cov_ok": false,
+     "max_abs_diff": 0.006704311480448144
+    },
+    "esn_frz": {
+     "L90_ref": 7.935950032764998,
+     "L90_alt": 7.935950032764998,
+     "rel": 0.0,
+     "labels": 3225,
+     "cov_ref": 0.9001550387596899,
+     "cov_alt": 0.9001550387596899,
+     "cov_diff_pp": 0.0,
+     "l90_ok": true,
+     "cov_ok": true,
+     "max_abs_diff": 0.0
+    }
+   },
+   "mix_only": {
+    "halla": {
+     "L90_ref": 7.170238840107973,
+     "L90_alt": 7.171804326997632,
+     "rel": 0.00021833120549663576,
+     "labels": 3225,
+     "cov_ref": 0.9026356589147286,
+     "cov_alt": 0.8291472868217055,
+     "cov_diff_pp": -7.348837209302317,
+     "l90_ok": true,
+     "cov_ok": false,
+     "max_abs_diff": 0.00672959659986283
+    }
+   },
+   "esn_over_esn_frz": {
+    "chain": {
+     "ref": 0.8542717708946174,
+     "alt": 0.8507896533040665,
+     "rel": -0.0040761239094957435,
+     "ok": false
+    },
+    "clamp": {
+     "ref": 0.8542717708946174,
+     "alt": 0.8542717708946174,
+     "rel": 0.0,
+     "ok": true
+    }
+   }
+  }
+ },
+ "kelpdao_tier_change_ticks": {
+  "B|a": {
+   "off": [
+    327,
+    370,
+    519,
+    626,
+    925,
+    1031
+   ],
+   "chain": [
+    327,
+    370,
+    583,
+    626
+   ],
+   "chain_equal": false,
+   "chain_ticks_differing_state": 170,
+   "clamp": [
+    327,
+    370,
+    605,
+    626
+   ],
+   "clamp_equal": false,
+   "clamp_ticks_differing_state": 192,
+   "open_at_347": {
+    "off": true,
+    "chain": true,
+    "clamp": true
+   },
+   "open_at_358": {
+    "off": true,
+    "chain": true,
+    "clamp": true
+   },
+   "open_at_367": {
+    "off": true,
+    "chain": true,
+    "clamp": true
+   }
+  },
+  "D|a": {
+   "off": [
+    327,
+    370,
+    541,
+    626,
+    903,
+    967
+   ],
+   "chain": [
+    327,
+    370,
+    541,
+    626,
+    903,
+    967
+   ],
+   "chain_equal": true,
+   "chain_ticks_differing_state": 0,
+   "clamp": [
+    327,
+    370,
+    541,
+    626,
+    903,
+    967
+   ],
+   "clamp_equal": true,
+   "clamp_ticks_differing_state": 0,
+   "open_at_347": {
+    "off": true,
+    "chain": true,
+    "clamp": true
+   },
+   "open_at_358": {
+    "off": true,
+    "chain": true,
+    "clamp": true
+   },
+   "open_at_367": {
+    "off": true,
+    "chain": true,
+    "clamp": true
+   }
+  },
+  "B|b": {
+   "off": [
+    77,
+    226,
+    333,
+    375,
+    525,
+    631,
+    930,
+    1037
+   ],
+   "chain": [
+    77,
+    226,
+    333,
+    375,
+    589,
+    631,
+    781,
+    802
+   ],
+   "chain_equal": false,
+   "chain_ticks_differing_state": 192,
+   "clamp": [
+    77,
+    226,
+    333,
+    375,
+    589,
+    631,
+    781,
+    802
+   ],
+   "clamp_equal": false,
+   "clamp_ticks_differing_state": 192,
+   "open_at_347": {
+    "off": true,
+    "chain": true,
+    "clamp": true
+   },
+   "open_at_358": {
+    "off": true,
+    "chain": true,
+    "clamp": true
+   },
+   "open_at_367": {
+    "off": true,
+    "chain": true,
+    "clamp": true
+   }
+  },
+  "D|b": {
+   "off": [
+    141,
+    247,
+    333,
+    375,
+    546,
+    631,
+    909,
+    973
+   ],
+   "chain": [
+    141,
+    247,
+    333,
+    375,
+    546,
+    631,
+    909,
+    973
+   ],
+   "chain_equal": true,
+   "chain_ticks_differing_state": 0,
+   "clamp": [
+    141,
+    247,
+    333,
+    375,
+    546,
+    631,
+    909,
+    973
+   ],
+   "clamp_equal": true,
+   "clamp_ticks_differing_state": 0,
+   "open_at_347": {
+    "off": true,
+    "chain": true,
+    "clamp": true
+   },
+   "open_at_358": {
+    "off": true,
+    "chain": true,
+    "clamp": true
+   },
+   "open_at_367": {
+    "off": true,
+    "chain": true,
+    "clamp": true
+   }
+  }
+ },
+ "eprocess_scaled_ens_vs_cp1": {
+  "train": {
+   "steps": 5392,
+   "log10E_max_off": 0.6692770977264038,
+   "log10E_end_off": 0.13188578009691548,
+   "max_abs_diff_log10E_chain": 0.6249192615411469,
+   "log10E_max_chain": 0.2476174500456551,
+   "chain_ok": false,
+   "max_abs_diff_log10E_clamp": 0.6825367588354774,
+   "log10E_max_clamp": 0.1328655177293608,
+   "clamp_ok": false
+  },
+  "hold": {
+   "steps": 7552,
+   "log10E_max_off": 0.8812086109307165,
+   "log10E_end_off": 0.08295635227958001,
+   "max_abs_diff_log10E_chain": 1.4613766787202034,
+   "log10E_max_chain": 0.0,
+   "chain_ok": false,
+   "max_abs_diff_log10E_clamp": 1.2215450622096806,
+   "log10E_max_clamp": 0.0,
+   "clamp_ok": false
+  },
+  "kelp": {
+   "steps": 1075,
+   "log10E_max_off": 1.864630496735995,
+   "log10E_end_off": 1.8159434473645282,
+   "max_abs_diff_log10E_chain": 1.8717373916916913,
+   "log10E_max_chain": 0.19017654620652644,
+   "chain_ok": false,
+   "max_abs_diff_log10E_clamp": 1.837941205697634,
+   "log10E_max_clamp": 0.2129644216596602,
+   "clamp_ok": false
+  }
+ },
+ "all_within_tolerance": false,
+ "misses": [
+  "train|cp1|L90 -0.227%",
+  "train|cp1|coverage -0.464 pp",
+  "train|cp2|L90 +0.288%",
+  "train|cp2|coverage -0.433 pp",
+  "train|cp3|L90 +0.366%",
+  "train|cp3|coverage -0.414 pp",
+  "train|esn|coverage -0.223 pp",
+  "train|lin|L90 +0.147%",
+  "train|lin|coverage -0.278 pp",
+  "train|halla|L90 +1.290%",
+  "train|halla|coverage -0.563 pp",
+  "hold|cp1|L90 +0.110%",
+  "hold|cp1|coverage -0.313 pp",
+  "hold|cp2|L90 -0.357%",
+  "hold|cp2|coverage -0.252 pp",
+  "hold|cp3|coverage -0.300 pp",
+  "hold|esn|coverage -0.247 pp",
+  "hold|halla|L90 +0.777%",
+  "hold|esn_frz|L90 -0.150%",
+  "hold|ESN/ESN-FRZ +0.122%",
+  "kelp|cp1|L90 -0.287%",
+  "kelp|cp2|L90 +0.577%",
+  "kelp|cp3|L90 +0.269%",
+  "kelp|esn|L90 -0.104%",
+  "kelp|lin|L90 +0.303%",
+  "kelp|halla|coverage -6.915 pp",
+  "kelp|esn_frz|L90 +0.305%",
+  "kelp|ESN/ESN-FRZ -0.408%",
+  "tier ticks B|a",
+  "tier ticks B|b",
+  "e-process train",
+  "e-process hold",
+  "e-process kelp"
+ ]
+}

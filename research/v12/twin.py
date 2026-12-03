@@ -11,6 +11,12 @@ Order (S0.1c's evaluate.py, imported, not edited):
 It stops unless HALLA and CPg equal, bit for bit, the forecasts S0.1c cached for its vault
 (`research/ensemble/cache/eval_runs.pkl`: july-train, KelpDAO, the first-starting episode of every bank-clean cluster).
 S0.1c's reservoir cache is redirected to research/v12/cache so that nothing is written under research/ensemble.
+
+Cache provenance (DECLARE-3.md section 1): the pickle records the sha256 of this file and of its inputs (`PROV_INPUTS`:
+S0.1c's choice, VARIANTS.md, cached vault forecasts and the code that computes the forecasts). `load()` uses the cache
+only if every recorded hash equals the current file's; otherwise it rebuilds (and logs why). A cache written by an
+earlier twin.py has no record and is rebuilt once. The tapes themselves are checked by `experiments.tape_features`
+(manifest sha256), not here.
 """
 from __future__ import annotations
 
@@ -33,6 +39,10 @@ OUT = os.path.join(VC.CACHE, "twin.pkl")
 KEEP = ["cp1", "cp2", "cp3", "esn", "lin", "halla", "halla_raw", "P_halla", "halla_frz", "esn_frz"]
 KEEP_CAUSAL = ["cp1", "halla"]
 EXPERTS = ("cp1", "cp2", "cp3", "esn", "lin")  # predictors.EXPERTS order (the Hedge's)
+PROV_INPUTS = ("research/ensemble/train_choice.json", "research/ensemble/VARIANTS.md",
+               "research/ensemble/cache/eval_runs.pkl", "research/ensemble/ens_common.py",
+               "research/ensemble/predictors.py", "research/ensemble/evaluate.py", "research/model.py",
+               "research/experiments.py", "research/v12/v12_common.py")
 
 
 def log(*a):
@@ -109,17 +119,45 @@ def build() -> dict:
     if not all(chk.values()):
         raise SystemExit("twin forecasts differ from S0.1c's cached vault forecasts")
     out["parity_with_s01c"] = chk
+    out["provenance"] = provenance()
     os.makedirs(VC.CACHE, exist_ok=True)
     pickle.dump(out, open(OUT, "wb"), protocol=pickle.HIGHEST_PROTOCOL)
     log("written", OUT)
     return out
 
 
+def provenance() -> dict:
+    """sha256 of this file and of every input in PROV_INPUTS, as they are now."""
+    return {"twin.py": VC.sha256(os.path.abspath(__file__)),
+            "inputs": {p: VC.sha256(os.path.join(VC.ROOT, p)) for p in PROV_INPUTS}}
+
+
+def stale(obj: dict, want: dict | None = None) -> list[str]:
+    """Why a cached twin may not be used (empty: it may). `want` defaults to the current provenance."""
+    want = want or provenance()
+    got = obj.get("provenance")
+    if not got:
+        return ["no provenance record (written by an earlier twin.py)"]
+    why = []
+    if got.get("twin.py") != want["twin.py"]:
+        why.append("twin.py changed")
+    for p, h in want["inputs"].items():
+        if got.get("inputs", {}).get(p) != h:
+            why.append(f"{p} changed")
+    if not all(obj.get("parity_with_s01c", {}).values()) or not obj.get("parity_with_s01c"):
+        why.append("no parity record")
+    return why
+
+
 def load() -> dict:
-    """The cached twin (built on first use). Requires the lock."""
+    """The cached twin if its provenance matches (DECLARE-3 section 1); otherwise rebuilt. Requires the lock."""
     VC.require_unlocked()
     if os.path.exists(OUT):
-        return pickle.load(open(OUT, "rb"))
+        obj = pickle.load(open(OUT, "rb"))
+        why = stale(obj)
+        if not why:
+            return obj
+        log("twin cache not used, rebuilding:", "; ".join(why))
     return build()
 
 
