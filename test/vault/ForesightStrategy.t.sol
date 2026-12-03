@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.29;
 
+import { console2 } from "forge-std/console2.sol";
 import { Id, MarketParams } from "@morpho-blue/interfaces/IMorpho.sol";
 import { ReactiveAllocator } from "@team/ReactiveAllocator.sol";
 import {
@@ -196,6 +197,177 @@ contract ForesightStrategyTest is VaultTestBase {
         assertEq(uint8(fs), uint8(ReactiveAllocator.Status.Executed));
         assertGe(fl, bl + 300 * USDC, "markets 1 and 2 moved to idle");
         assertApproxEqAbs(_idle(), t.added, 2);
+    }
+
+    /* KIND (spec-v1.2 D28, 7.8: the vault side does not read the kind) */
+
+    /// The same q90s published under kind 3 (TAPE_TEST) flags give exactly kind 1's (TAPE) plan, trace and per-market
+    /// diff, for a TRIM publish (gate open) and a PREPOSITION one, and the allocator's run ends in the same state.
+    function test_kindTapeTest_isIgnored() public {
+        _equalHeat(1_200 * USDC); // u = 0.6 everywhere; with PREPOSITION Foresight moves where the bot moves nothing
+        uint8[2] memory gates = [T.FLAG_GATE_OPEN, T.FLAG_GATE_OPEN | T.FLAG_PREPOSITION];
+        for (uint256 g; g < 2; ++g) {
+            uint256 snap = vm.snapshotState();
+            (bytes32 plan1, bytes32 run1, bool pre1) = _underKind(gates[g], T.KIND_TAPE);
+            vm.revertToState(snap);
+            (bytes32 plan3, bytes32 run3, bool pre3) = _underKind(gates[g], T.KIND_TAPE_TEST);
+            vm.revertToState(snap);
+            assertEq(plan3, plan1, "the same plans, trace and per-market diff");
+            assertEq(run3, run1, "the same run: status, moved, withdrawable and idle after it");
+            assertEq(pre1, g == 1, "the gate bits are read");
+            assertEq(pre3, pre1);
+        }
+    }
+
+    /// @dev Publishes the same q90s with `gate` bits and kind `kind`, explains and runs once. `plan` hashes the bot's
+    /// and Foresight's plans, the per-market diff and the trace with the kind bits of its header cleared; `run`
+    /// hashes the allocator run's status and move and the vault's withdrawable and idle assets after it.
+    function _underKind(uint8 gate, uint8 kind) internal returns (bytes32 plan, bytes32 run, bool preposition) {
+        ForesightStrategy.Params memory p = _params(ForesightStrategy.Mode.FORECAST);
+        _publish(gate | uint8(kind << T.KIND_SHIFT), _q(0.99e18, 0.98e18, 0.99e18));
+        (
+            Reallocation memory bot,
+            Reallocation memory f,
+            ForesightStrategy.Trace memory t,
+            ForesightStrategy.MarketDiff[] memory d
+        ) = _explain(p);
+        assertEq((t.header.flags & T.KIND_MASK) >> T.KIND_SHIFT, kind, "the kind is stored");
+        t.header.flags &= ~T.KIND_MASK;
+        plan = keccak256(abi.encode(bot, f, d, t));
+        preposition = t.preposition;
+        _configure(_foresightSettings(p));
+        (ReactiveAllocator.Status st, uint256 moved) = _run();
+        run = keccak256(abi.encode(st, moved, _liquid(), _idle()));
+    }
+
+    /* POKE CHANNEL (spec-v1.2 D41, 11 "Worst case"; exploratory: it records, it never gates) */
+
+    /// @dev One run from a random snapshot under TRIM, as an ack-gated poke would trigger it (spec-v1.2 D41).
+    /// `wNow`: what the vault can pay out before the run (`_liquid`: idle + its withdrawable part of L, as the strategy
+    /// counts W); `floor`: the strategy's floor target (floorBps of total assets, the trace's `floor`); `wAfter`: the
+    /// same after Foresight's run; `wBot`: after the team bot's run from the same snapshot (context: the per-run
+    /// guarantee). `margin` = wAfter - min(wNow, floor).
+    struct PokeRun {
+        uint256 wNow;
+        uint256 floor;
+        uint256 wAfter;
+        uint256 wBot;
+        uint256 totalAssets;
+        int256 margin;
+        uint8 status;
+        uint8 outcome;
+    }
+
+    function _draw(uint256 seed, uint256 k, uint256 lo, uint256 hi) internal pure returns (uint256) {
+        return lo + uint256(keccak256(abi.encode(seed, k))) % (hi - lo + 1);
+    }
+
+    /// @dev Random snapshot: third-party supply 500-5,000 per market, a deposit of 1,000-6,000 (into L), up to 45% of
+    /// it moved into each of markets 1 and 2, borrows of 0-98% of each market's supply; a gate-open (TRIM) forecast
+    /// per market between its utilization now and 1 or, with `anywhere`, anywhere in [0, 1].
+    function _pokeRun(uint256 seed, bool anywhere) internal returns (PokeRun memory r) {
+        for (uint256 i; i < N_MARKETS; ++i) {
+            _lend(i, _draw(seed, i, 500, 5_000) * USDC);
+        }
+        uint256 d = _draw(seed, 3, 1_000, 6_000) * USDC;
+        _deposit(depositor, d);
+        uint256 x1 = d * _draw(seed, 4, 0, 45) / 100;
+        uint256 x2 = d * _draw(seed, 5, 0, 45) / 100;
+        if (x1 + x2 != 0) _seedDeallocate(0, x1 + x2);
+        _seedAllocate(1, x1);
+        _seedAllocate(2, x2);
+        uint64[] memory q = new uint64[](N_MARKETS);
+        for (uint256 i; i < N_MARKETS; ++i) {
+            uint256 b = morpho.market(_id(i)).totalSupplyAssets * _draw(seed, 6 + i, 0, 98) / 100;
+            if (b != 0) _borrow(i, b);
+            uint256 u = anywhere ? 0 : _utilization(i);
+            q[i] = uint64(u + (1e18 - u) * _draw(seed, 9 + i, 0, 100) / 100);
+        }
+        _publish(T.FLAG_GATE_OPEN, q);
+
+        ForesightStrategy.Params memory p = _params(ForesightStrategy.Mode.FORECAST);
+        (,, ForesightStrategy.Trace memory t,) = _explain(p);
+        r.wNow = _liquid();
+        r.floor = t.floor;
+        r.outcome = uint8(t.outcome);
+        r.totalAssets = vault.totalAssets();
+        uint256 snap = vm.snapshotState();
+        _run(); // the team bot from the same snapshot
+        r.wBot = _liquid();
+        vm.revertToState(snap);
+        _configure(_foresightSettings(p));
+        (ReactiveAllocator.Status st,) = _run();
+        r.status = uint8(st);
+        r.wAfter = _liquid();
+        r.margin = int256(r.wAfter) - int256(r.wNow < r.floor ? r.wNow : r.floor);
+    }
+
+    /// Exploratory (D41): a poke-induced TRIM run from a random snapshot. It reports a negative margin and never fails
+    /// on it; the recorded number is the deterministic sweep's (`test_pokeRun_withdrawableVsNow_report`).
+    function testFuzz_pokeRun_withdrawableVsNow(uint256 seed, bool anywhere) public {
+        PokeRun memory r = _pokeRun(seed, anywhere);
+        if (r.margin < 0) {
+            console2.log("D41 counterexample, seed / margin (assets):", seed);
+            console2.logInt(r.margin);
+        }
+    }
+
+    /// The D41 record: 128 seeded snapshots per forecast domain (q90 between u now and 1; q90 anywhere in [0, 1]);
+    /// writes reports/poke-bound.json with each domain's minimum margin, worst seed and first counterexample (seed 0 =
+    /// none). Never fails on the margin.
+    function test_pokeRun_withdrawableVsNow_report() public {
+        string memory above = _pokeSweep("forecastAtOrAboveNow", false);
+        string memory any = _pokeSweep("forecastAnywhere", true);
+        string memory o = "pokeBound";
+        vm.serializeString(
+            o,
+            "definition",
+            "spec-v1.2 D41: after a TRIM run (gate open) from a seeded random snapshot (team fixture: USDC, 6 decimals; Equalize as the bot; third-party supply 500-5,000 per market, a 1,000-6,000 deposit, up to 45% of it in each of markets 1 and 2, borrows 0-98% of supply), margin = W_after - min(W_now, floor target); W = idle + the vault's withdrawable part of the liquidity market; floor target = 1500 bps of total assets. Two forecast domains per market: q90 between u now and 1, and q90 anywhere in [0, 1]. Exploratory: records, never gates (build plan P5)."
+        );
+        vm.serializeString(o, "forecastAtOrAboveNow", above);
+        string memory json = vm.serializeString(o, "forecastAnywhere", any);
+        vm.writeJson(json, "reports/poke-bound.json");
+    }
+
+    function _pokeSweep(string memory key, bool anywhere) internal returns (string memory) {
+        uint256 n = 128;
+        int256 minMargin = type(int256).max;
+        int256 minMarginBps = type(int256).max;
+        uint256[6] memory c; // worst seed, negative runs, first counterexample, below W_now, below the bot, executed
+        uint256 adjusted;
+        PokeRun memory w;
+        for (uint256 k = 1; k <= n; ++k) {
+            uint256 snap = vm.snapshotState();
+            PokeRun memory r = _pokeRun(k, anywhere);
+            vm.revertToState(snap);
+            if (r.status == uint8(ReactiveAllocator.Status.Executed)) ++c[5];
+            if (r.outcome == uint8(ForesightStrategy.Outcome.Adjusted)) ++adjusted;
+            if (r.margin < minMargin) (minMargin, c[0], w) = (r.margin, k, r);
+            int256 bps = r.margin * 10_000 / int256(r.totalAssets);
+            if (bps < minMarginBps) minMarginBps = bps;
+            if (r.margin < 0) {
+                ++c[1];
+                if (c[2] == 0) c[2] = k;
+            }
+            if (r.wAfter < r.wNow) ++c[3];
+            if (r.wAfter < r.wBot) ++c[4];
+        }
+        vm.serializeUint(key, "runs", n);
+        vm.serializeInt(key, "minMarginAssets", minMargin);
+        vm.serializeInt(key, "minMarginBpsOfTotalAssets", minMarginBps);
+        vm.serializeUint(key, "worstSeed", c[0]);
+        vm.serializeUint(key, "negativeMarginRuns", c[1]);
+        vm.serializeUint(key, "firstCounterexampleSeed", c[2]);
+        vm.serializeUint(key, "runsBelowWNow", c[3]);
+        vm.serializeUint(key, "runsBelowTheBotsRun", c[4]);
+        vm.serializeUint(key, "runsExecuted", c[5]);
+        vm.serializeUint(key, "runsTrimmed", adjusted);
+        vm.serializeUint(key, "worstWNow", w.wNow);
+        vm.serializeUint(key, "worstFloor", w.floor);
+        vm.serializeUint(key, "worstWAfter", w.wAfter);
+        console2.log(key, "runs / negative margins / first counterexample seed:", n);
+        console2.log(c[1], c[2]);
+        return vm.serializeUint(key, "worstWBot", w.wBot);
     }
 
     function test_preposition_onlyWhenThePublishAllowsIt() public {

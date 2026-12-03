@@ -20,10 +20,25 @@
     "weth": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
   },
   "fr": {
+    "_comment": "v1.2 (build plan P5 L2/L3, script/lib/FRConfig.sol): parameters from `params` (the same TierParams as the lab's instances, spec-v1.2 4.4); split mode; setKind(0 = MAIN_FORWARD, true) -> initState (FR-LAB's committed model with the mirrors read at b0 by PHASE=mirrors, no board; its modelHash must equal reports/warmstart/fr-lab.initstate.json's, spec-v1.2 5.6, and the PreRegistry must hold it) -> lockConfig, last.",
     "publishGas": 600000,
     "timeoutBlocks": 40,
     "maxTtl": 900,
-    "aaveReserveFactorBps": 1500
+    "aaveReserveFactorBps": 1500,
+    "split": true,
+    "params": "deploy/fr-params.json",
+    "kind": 0,
+    "initState": "reports/mainnet/fr-main.initstate.json",
+    "_initState": "Written by DeployMainnet PHASE=mirrors (forge may write under ./reports only; ./deploy is read-only to it).",
+    "modelFrom": "reports/warmstart/fr-lab.initstate.json",
+    "pauseUntilInit": true,
+    "_pauseUntilInit": "PHASE=reactive pauses FR-MAIN right after construction (subscriptions recorded, none sent: no tick, event or publish is paid for before the committed model is in); PHASE=init resumes it, then setKind, initState, lockConfig.",
+    "lock": true
+  },
+  "lasna": {
+    "_comment": "PHASE=init's hash check reads the PreRegistry on Lasna (REGISTRY env, else .registry of registryFrom): PREREG, MODEL = modelHash and STATE = FR-MAIN's stateHash must be committed first (O3).",
+    "rpc": "https://lasna-rpc.rnk.dev",
+    "registryFrom": "reports/deployments/mini-lasna.json"
   },
   "store": {
     "maxTtl": 900,

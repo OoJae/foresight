@@ -1,6 +1,8 @@
 {
   "_comment": "The lab (spec sections 3, 7, 10): Base Sepolia + Lasna, four arms. Read by script/DeployBaseLab, DeployLasna and Wire (PROFILE=lab). Addresses are public chain constants read on 2026-12-02 (re-read them before deploying: docs/operations.md section 1). No keys: pass --account to forge script. Amounts are wei. Reactive blocks are Lasna blocks (1.083 s): the team's deploy/example.json values (Reactive mainnet, 0.8 s blocks) converted so the durations in seconds are unchanged.",
   "arms": 15,
+  "slot1": "C2",
+  "_slot1": "Slot 1 holds arm C2 (the default lab) or arm E (spec-v1.2 D14, 8: FR-E in TRIGGER mode + RR-E + allocator-E + vault E on the team's Equalize). Bit 1 of `arms` is slot 1 either way.",
   "baseSepolia": {
     "chainId": 84532,
     "callbackProxy": "0x476F44b11F5C942c58f4c8E3d0300E5710743585",
@@ -56,11 +58,20 @@
     "watchClones": true
   },
   "fr": {
+    "_comment": "v1.2 (build plan P5 L2, script/lib/FRConfig.sol): ModelParams, EnsParams and TierParams from `params` (the same file, so the same TierParams, for every instance); split mode subscribes the v1.2 TickContinue; then setKind(kind, true) -> initState (hash-checked InitState files, below) -> lockConfig, last. Kind 3 = TAPE_TEST (spec-v1.2 5.2). The InitState files are written by `make warmstart` (build plan P4).",
     "publishGas": 600000,
     "timeoutBlocks": 20,
     "maxTtl": 900,
     "aaveReserveFactorBps": 1500,
-    "split": true
+    "split": true,
+    "params": "deploy/fr-params.json",
+    "kind": 3,
+    "initState": {
+      "frLab": "reports/warmstart/fr-lab.initstate.json",
+      "frBase": "reports/warmstart/fr-base.initstate.json",
+      "frE": "reports/warmstart/fr-e.initstate.json"
+    },
+    "lock": true
   },
   "store": {
     "maxTtl": 900

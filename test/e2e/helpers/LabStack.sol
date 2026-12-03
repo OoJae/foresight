@@ -3,6 +3,7 @@ pragma solidity ^0.8.29;
 
 import { Vm } from "forge-std/Vm.sol";
 import { ReactiveTest, FeeMode, CallbackResult } from "reactive-test-lib/ReactiveTest.sol";
+import { ReactEngine } from "reactive-test-lib/ReactEngine.sol";
 import { OmniConstants } from "reactive-test-lib/OmniConstants.sol";
 import { ISystemContract } from "@reactive/src/interfaces/ISystemContract.sol";
 import { IPayable } from "@reactive/src/interfaces/IPayable.sol";
@@ -20,12 +21,13 @@ import { ForecastStore } from "../../../src/vault/ForecastStore.sol";
 import { ForesightStrategy } from "../../../src/vault/ForesightStrategy.sol";
 import { ForesightReactive } from "../../../src/reactive/ForesightReactive.sol";
 import { IForesightReactive as I } from "../../../src/reactive/IForesightReactive.sol";
-import { ForesightDefaults } from "../../../src/reactive/ForesightDefaults.sol";
 import { FR, Pub, Core } from "../../../src/reactive/lib/FRStorage.sol";
+import { ForesightTypes as T } from "../../../src/interfaces/IForecastStore.sol";
 import { RevivableLock, IReallocationReactiveLifecycle } from "../../../src/lab/RevivableLock.sol";
 import { Frame, Tick, SrcLog, OpenParams, TapeFormat as F } from "../../../src/lab/TapeTypes.sol";
 
 import { LabFixture } from "../../lab/helpers/LabFixture.sol";
+import { FRConfig } from "../../../script/lib/FRConfig.sol";
 
 /// @notice The whole Foresight lab stack, as spec section 3 and the section 10 runbook deploy it, on one Foundry EVM
 /// that reactive-test-lib (omni branch) (the real Omni system contract, callback proxies and subscription index) turns into two
@@ -38,7 +40,17 @@ import { LabFixture } from "../../lab/helpers/LabFixture.sol";
 ///   (extraGas 80k, maxChargeGas 50k, gas price coefficient 1.1).
 /// - **Lasna (5318007):** the team's unmodified `ReallocationReactive` x3 (RR-AC owned by `RevivableLock`, RR-B owned
 ///   by FR-LAB, RR-D owned by FR-BASE), with the team defaults converted to Lasna blocks, and two `ForesightReactive`
-///   instances: FR-LAB (MODEL) and FR-BASE (BASELINE), in split-tick mode.
+///   instances: FR-LAB (MODEL) and FR-BASE (BASELINE), in split-tick mode (three hops per tick, spec-v1.2 7.1).
+///
+/// **Slot 1** (build plan P5 L1; spec-v1.2 D14, 8) holds arm C2 (vault 1 on ForesightStrategy STATIC under RR-AC) or,
+/// with `StackConfig.armE`, arm E: FR-E (TRIGGER: CP1, no gate, a material move of 2 pp pokes) owning its own RR-E,
+/// allocator-E, and vault 1 registered on the team's Equalize (FR-E's publishes are inert for it; only the poke
+/// differs from arm A). RR-AC then runs vault A alone.
+///
+/// **v1.2 FR deployment** (build plan P5 L2; `script/lib/FRConfig.sol`): `ModelParams`, `EnsParams` and `TierParams`
+/// from `deploy/fr-params.json` for every instance (the same `TierParams`, spec-v1.2 6); after the wiring,
+/// `setKind(kind, true)` (`StackConfig.kind`, 3 = TAPE_TEST for the lab) → `initState` from a hash-checked InitState
+/// file → `lockConfig`, last. Split mode subscribes the v1.2 `TickContinue` (`FR.TICK_CONTINUE_V12`).
 ///
 /// Clocks: tape time is the Base Sepolia timestamp (`vm.warp`); the shared block number is Lasna's, advanced at
 /// 1.083 s per block (`_now`), and Cron1000 fires whenever it crosses a multiple of 1000. Every TapeDriver call is
@@ -87,6 +99,8 @@ abstract contract LabStack is ReactiveTest, LabFixture {
 
     uint8 internal constant ARM_A = 0;
     uint8 internal constant ARM_C2 = 1;
+    /// @dev Arm E takes slot 1 (triplet 1, vault 1) instead of C2 (spec-v1.2 D14: `src/lab` has four triplets).
+    uint8 internal constant ARM_E = 1;
     uint8 internal constant ARM_B = 2;
     uint8 internal constant ARM_D = 3;
 
@@ -106,8 +120,15 @@ abstract contract LabStack is ReactiveTest, LabFixture {
     /// @param watchClones Each team RR also watches its triplet's clone Borrow/Repay/Liquidate (spec 5.1). Off in
     /// e2e tests that need a deterministic RR schedule; on in `make reproduce`.
     /// @param labH FR-LAB's horizon H (0 = the default, 12).
-    /// @param permissiveLabTiers Relax FR-LAB's tier gate (evidence floor 1 label per H, no loss floor, any ratio and
-    /// coverage) so CALIBRATED can open within a test-sized warm-up. Never used by `make reproduce`.
+    /// @param permissiveLabTiers Relax the tier gate (evidence floor 1 label per H, no loss floor, any coverage) so
+    /// CALIBRATED can open within a test-sized warm-up. Applied to every FR instance, so they keep the same
+    /// `TierParams` (spec-v1.2 6). Never used by `make reproduce`.
+    /// @param armE Slot 1 = arm E (FR-E TRIGGER + RR-E + allocator-E + vault 1 on Equalize) instead of C2 (L1).
+    /// @param kind 0: keep the deployment's kind (TAPE, 1) and its board; else `setKind(kind, true)` on every FR before
+    /// `initState` (the lab: 3 = TAPE_TEST, spec-v1.2 5.2; the Mini and `make demo`: 2 = DEMO).
+    /// @param initLab InitState file for FR-LAB (`FRConfig` format, hash-checked); "" = no `initState`.
+    /// @param initBase ... for FR-BASE. @param initE ... for FR-E.
+    /// @param lock `lockConfig()` on every FR, last.
     struct StackConfig {
         bytes32 tapeId;
         bytes32[3] marketIds;
@@ -115,6 +136,12 @@ abstract contract LabStack is ReactiveTest, LabFixture {
         bool watchClones;
         uint8 labH;
         bool permissiveLabTiers;
+        bool armE;
+        uint8 kind;
+        string initLab;
+        string initBase;
+        string initE;
+        bool lock;
     }
 
     StackConfig internal cfg;
@@ -129,12 +156,16 @@ abstract contract LabStack is ReactiveTest, LabFixture {
     ReactiveAllocator internal allocAC;
     ReactiveAllocator internal allocB;
     ReactiveAllocator internal allocD;
+    /// @dev Arm E only (`StackConfig.armE`).
+    ReactiveAllocator internal allocE;
     ReallocationReactive internal rrAC;
     ReallocationReactive internal rrB;
     ReallocationReactive internal rrD;
+    ReallocationReactive internal rrE;
     RevivableLock internal lock;
     ForesightReactive internal frLab;
     ForesightReactive internal frBase;
+    ForesightReactive internal frE;
 
     uint256 internal t0;
 
@@ -156,60 +187,75 @@ abstract contract LabStack is ReactiveTest, LabFixture {
         strategy = new ForesightStrategy();
         store = new ForecastStore(IPayable(payable(proxy)), storeOwner, address(morpho), MAX_TTL);
 
-        // 4. Lasna (the allocators need the RR addresses): team RRs and the two FR instances.
+        // 4. Lasna (the allocators need the RR addresses): team RRs and the FR instances (v1.2 parameters from
+        //    deploy/fr-params.json, build plan P5 L2).
         _switchToChain(LASNA);
         vm.startPrank(rrOperator);
         rrAC = new ReallocationReactive(FR.CRON1000, 8);
         rrB = new ReallocationReactive(FR.CRON1000, 8);
         rrD = new ReallocationReactive(FR.CRON1000, 8);
+        if (c.armE) rrE = new ReallocationReactive(FR.CRON1000, 8);
         vm.stopPrank();
-        frLab = new ForesightReactive(ForesightDefaults.deployment(FR.MODE_MODEL, 1));
-        frBase = new ForesightReactive(ForesightDefaults.deployment(FR.MODE_BASELINE, 1));
+        frLab = new ForesightReactive(_frDeployment(FR.MODE_MODEL));
+        frBase = new ForesightReactive(_frDeployment(FR.MODE_BASELINE));
+        if (c.armE) frE = new ForesightReactive(_frDeployment(FR.MODE_TRIGGER));
         _registerContract(LASNA, address(rrAC));
         _registerContract(LASNA, address(rrB));
         _registerContract(LASNA, address(rrD));
         _registerContract(LASNA, address(frLab));
         _registerContract(LASNA, address(frBase));
+        if (c.armE) {
+            _registerContract(LASNA, address(rrE));
+            _registerContract(LASNA, address(frE));
+        }
 
         // 1 (cont). Base Sepolia: the team's allocators, owned by the curator.
         _switchToChain(BASE_SEPOLIA);
         allocAC = new ReactiveAllocator(IPayable(payable(proxy)), address(rrAC), curator);
         allocB = new ReactiveAllocator(IPayable(payable(proxy)), address(rrB), curator);
         allocD = new ReactiveAllocator(IPayable(payable(proxy)), address(rrD), curator);
+        if (c.armE) allocE = new ReactiveAllocator(IPayable(payable(proxy)), address(rrE), curator);
 
-        // 2. Vault wiring.
+        // 2. Vault wiring. Slot 1: C2 (STATIC under allocator AC) or E (the team's Equalize under allocator E).
         _wireVault(ARM_A, allocAC, _equalizeSettings());
-        _wireVault(ARM_C2, allocAC, _foresightSettings(allocAC, ForesightStrategy.Mode.STATIC, address(0)));
+        if (c.armE) _wireVault(ARM_E, allocE, _equalizeSettings());
+        else _wireVault(ARM_C2, allocAC, _foresightSettings(allocAC, ForesightStrategy.Mode.STATIC, address(0)));
         _wireVault(ARM_B, allocB, _foresightSettings(allocB, ForesightStrategy.Mode.FORECAST, address(frLab)));
         _wireVault(ARM_D, allocD, _foresightSettings(allocD, ForesightStrategy.Mode.FORECAST, address(frBase)));
 
-        // 3. Store: the two lab sources, slots primed with the ids each publishes (its own triplet's clone ids).
+        // 3. Store: the lab sources, slots primed with the ids each publishes (its own triplet's clone ids). FR-E is a
+        //    source too (its ack gates its poke), though no strategy reads it.
         vm.startPrank(storeOwner);
         store.setSource(address(frLab), true, _cloneIds(ARM_B));
         store.setSource(address(frBase), true, _cloneIds(ARM_D));
+        if (c.armE) store.setSource(address(frE), true, _cloneIds(ARM_E));
         vm.stopPrank();
         // Funding (spec 5.6): 0.02 ETH per store, 0.05 ETH per allocator.
         vm.deal(address(store), 0.02 ether);
         vm.deal(address(allocAC), 0.05 ether);
         vm.deal(address(allocB), 0.05 ether);
         vm.deal(address(allocD), 0.05 ether);
+        if (c.armE) vm.deal(address(allocE), 0.05 ether);
 
         _registerContract(BASE_SEPOLIA, address(driver));
         _registerContract(BASE_SEPOLIA, address(store));
         _registerContract(BASE_SEPOLIA, address(allocAC));
         _registerContract(BASE_SEPOLIA, address(allocB));
         _registerContract(BASE_SEPOLIA, address(allocD));
+        if (c.armE) _registerContract(BASE_SEPOLIA, address(allocE));
         for (uint256 j; j < 4; ++j) {
             _registerContract(BASE_SEPOLIA, address(vaults[j]));
         }
         if (c.watchClones) _registerContract(BASE_SEPOLIA, address(morpho));
 
-        // 4 (cont). Lasna wiring: the team RRs, ownership handed to the lock, FR-LAB and FR-BASE.
+        // 4 (cont). Lasna wiring: the team RRs, RR-AC handed to the lock, then each FR and its RR.
         _switchToChain(LASNA);
         _wireRR(rrAC, allocAC, ARM_A);
-        vm.prank(rrOperator);
-        rrAC.addVault(BASE_SEPOLIA, address(vaults[ARM_C2]), _rrParams());
-        if (c.watchClones) _watch(rrAC, ARM_C2);
+        if (!c.armE) {
+            vm.prank(rrOperator);
+            rrAC.addVault(BASE_SEPOLIA, address(vaults[ARM_C2]), _rrParams());
+            if (c.watchClones) _watch(rrAC, ARM_C2);
+        }
         address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)));
         vm.prank(rrOperator);
         rrAC.transferOwnership(predicted);
@@ -217,15 +263,26 @@ abstract contract LabStack is ReactiveTest, LabFixture {
 
         _wireRR(rrB, allocB, ARM_B);
         _wireRR(rrD, allocD, ARM_D);
+        if (c.armE) _wireRR(rrE, allocE, ARM_E);
         _wireFR(frLab, rrB, allocB, ARM_B);
         _wireFR(frBase, rrD, allocD, ARM_D);
+        if (c.armE) _wireFR(frE, rrE, allocE, ARM_E);
         if (c.labH != 0 || c.permissiveLabTiers) _tuneLab(c.labH, c.permissiveLabTiers);
+
+        // v1.2 order, last (spec-v1.2 5.2 step 4, 7.9): setKind(kind, true) -> initState -> lockConfig.
+        _finishFR(frLab, c.initLab);
+        _finishFR(frBase, c.initBase);
+        if (c.armE) _finishFR(frE, c.initE);
 
         vm.deal(address(frLab), 10 ether);
         vm.deal(address(frBase), 10 ether);
         vm.deal(address(rrAC), 10 ether);
         vm.deal(address(rrB), 10 ether);
         vm.deal(address(rrD), 10 ether);
+        if (c.armE) {
+            vm.deal(address(frE), 10 ether);
+            vm.deal(address(rrE), 10 ether);
+        }
 
         // Apply every subscription made above.
         _reactUntilQuiescent(FeeMode.Subsidized, 4);
@@ -311,17 +368,40 @@ abstract contract LabStack is ReactiveTest, LabFixture {
         fr.acceptRrOwnership();
     }
 
+    /// @dev The constructor argument of every lab FR: spec-v1.2 parameters from deploy/fr-params.json, kind TAPE.
+    function _frDeployment(uint8 mode) internal view returns (I.Deployment memory) {
+        return FRConfig.deployment(FRConfig.PARAMS, mode, T.KIND_TAPE);
+    }
+
+    /// @dev Test-sized tuning, before the kind, the state and the lock: FR-LAB's H, and the permissive gate on every
+    /// instance (so all keep the same TierParams).
     function _tuneLab(uint8 H, bool permissive) internal {
         if (H != 0) {
-            I.ModelParams memory mp = ForesightDefaults.model();
+            (I.ModelParams memory mp,,) = FRConfig.readParams(FRConfig.PARAMS);
             mp.H = H;
             frLab.setModelParams(mp);
         }
-        if (permissive) frLab.setTierParams(_permissiveTiers());
+        if (permissive) {
+            I.TierParams memory tp = _permissiveTiers();
+            frLab.setTierParams(tp);
+            frBase.setTierParams(tp);
+            if (cfg.armE) frE.setTierParams(tp);
+        }
     }
 
-    function _permissiveTiers() internal pure returns (I.TierParams memory tp) {
-        tp = ForesightDefaults.tiers();
+    /// @dev setKind(kind, true) -> initState(stateHash, st) from `initFile` (hash-checked by FRConfig.loadInit, then
+    /// on chain) -> lockConfig, each only if configured.
+    function _finishFR(ForesightReactive fr, string memory initFile) internal {
+        if (cfg.kind != 0) fr.setKind(cfg.kind, true);
+        if (bytes(initFile).length != 0) {
+            (bytes32 h,, I.InitState memory st) = FRConfig.loadInit(initFile);
+            fr.initState(h, st);
+        }
+        if (cfg.lock) fr.lockConfig();
+    }
+
+    function _permissiveTiers() internal view returns (I.TierParams memory tp) {
+        (,, tp) = FRConfig.readParams(FRConfig.PARAMS);
         tp.minLabelsPerH = 1;
         tp.lossMinQ24 = 0;
         tp.covCloseLoQ24 = 0;
@@ -432,6 +512,89 @@ abstract contract LabStack is ReactiveTest, LabFixture {
         return _reactUntilQuiescent(fees, 16);
     }
 
+    /// @notice `_step`, except that the network never delivers the reactive-chain logs of `emitter` with `topic0` and
+    /// `topic2` (e.g. FR's own TickContinue for one hop): each cycle's carried-over logs are filtered before the next
+    /// cycle. The held-back logs are returned in order, so a test can deliver them late with `_deliverLate`.
+    function _stepLosing(
+        Frame[] memory fs,
+        Tick[] memory ts,
+        uint256 time,
+        address emitter,
+        bytes32 topic0,
+        uint256 topic2
+    )
+        internal
+        returns (CallbackResult[] memory r, Vm.Log[] memory held)
+    {
+        _now(time);
+        vm.prank(operator);
+        driver.advance(fs, ts);
+        delete _env.capturedLogs; // accumulate captured logs across rounds, as _reactUntilQuiescent does
+        r = new CallbackResult[](0);
+        held = new Vm.Log[](0);
+        for (uint256 round; round < 16; ++round) {
+            r = _catResults(r, ReactEngine.run(_env, vm, fees));
+            held = _concatLogs(held, _holdPending(emitter, topic0, topic2));
+            if (_env.pendingLogs.length == 0) break;
+        }
+    }
+
+    /// @notice Delivers logs held back by `_stepLosing` now (a late delivery), then settles.
+    function _deliverLate(Vm.Log[] memory logs) internal returns (CallbackResult[] memory) {
+        for (uint256 i; i < logs.length; ++i) {
+            _env.pendingLogs.push(logs[i]);
+        }
+        return _settle();
+    }
+
+    function _holdPending(address emitter, bytes32 topic0, uint256 topic2) private returns (Vm.Log[] memory out) {
+        uint256 n = _env.pendingLogs.length;
+        Vm.Log[] memory all = new Vm.Log[](n);
+        for (uint256 i; i < n; ++i) {
+            all[i] = _env.pendingLogs[i];
+        }
+        delete _env.pendingLogs;
+        out = new Vm.Log[](n);
+        uint256 k;
+        for (uint256 i; i < n; ++i) {
+            Vm.Log memory l = all[i];
+            if (
+                l.emitter == emitter && l.topics.length > 2 && l.topics[0] == topic0 && uint256(l.topics[2]) == topic2
+            ) {
+                out[k++] = l;
+            } else {
+                _env.pendingLogs.push(l);
+            }
+        }
+        assembly {
+            mstore(out, k)
+        }
+    }
+
+    function _catResults(CallbackResult[] memory a, CallbackResult[] memory b)
+        private
+        pure
+        returns (CallbackResult[] memory c)
+    {
+        c = new CallbackResult[](a.length + b.length);
+        for (uint256 i; i < a.length; ++i) {
+            c[i] = a[i];
+        }
+        for (uint256 i; i < b.length; ++i) {
+            c[a.length + i] = b[i];
+        }
+    }
+
+    function _concatLogs(Vm.Log[] memory a, Vm.Log[] memory b) private pure returns (Vm.Log[] memory c) {
+        c = new Vm.Log[](a.length + b.length);
+        for (uint256 i; i < a.length; ++i) {
+            c[i] = a[i];
+        }
+        for (uint256 i; i < b.length; ++i) {
+            c[a.length + i] = b[i];
+        }
+    }
+
     /* ---------------------------------------------------------------------------------------------------------- */
     /*                                          HAND-BUILT TAPES                                                  */
     /* ---------------------------------------------------------------------------------------------------------- */
@@ -473,6 +636,14 @@ abstract contract LabStack is ReactiveTest, LabFixture {
         Tick memory k = _tickNow(nextTickNo);
         k.truth[7] = _aaveWord(0.02e27, 0.03e27);
         r = _step(_noFrames(), _ticks(k), k.tapeTime);
+        ++nextTickNo;
+    }
+
+    /// @notice `_handTick`, with `fr`'s own TickContinue for hop `hop` never delivered (held back and returned).
+    function _handTickLosingHop(ForesightReactive fr, uint8 hop) internal returns (Vm.Log[] memory held) {
+        Tick memory k = _tickNow(nextTickNo);
+        k.truth[7] = _aaveWord(0.02e27, 0.03e27);
+        (, held) = _stepLosing(_noFrames(), _ticks(k), k.tapeTime, address(fr), bytes32(FR.TICK_CONTINUE_V12), hop);
         ++nextTickNo;
     }
 

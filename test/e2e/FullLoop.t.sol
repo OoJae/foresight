@@ -11,6 +11,7 @@ import { ReactiveAllocator } from "@team/ReactiveAllocator.sol";
 import { IForecastStore, ForesightTypes as T } from "../../src/interfaces/IForecastStore.sol";
 import { IForesightReactive as I } from "../../src/reactive/IForesightReactive.sol";
 import { ForesightStrategy } from "../../src/vault/ForesightStrategy.sol";
+import { ForesightReactive } from "../../src/reactive/ForesightReactive.sol";
 import { FR } from "../../src/reactive/lib/FRStorage.sol";
 
 import { LabStack } from "./helpers/LabStack.sol";
@@ -24,13 +25,20 @@ import { LabStack } from "./helpers/LabStack.sol";
 ///   -> Vault V2 -> RebalanceProcessed -> RR ack and FR RebalanceObserved.
 ///
 /// Every callback's rvmId is checked: the store accepts only FR-LAB / FR-BASE, each allocator only its own RR.
+///
+/// v1.2 (spec-v1.2 7.1, 3.7, D12): every tick runs in three hops through the engine (A commits, B scores, sets the tier
+/// and publishes, C learns), so the publish carries the wHash of the W that committed its q90s, read before the tick's
+/// hop C. FR-BASE runs the same gate as FR-LAB: CLOSED, it sends status publishes that never poke; CALIBRATED, its
+/// publishes poke RR-D, and vault D stays TRIM-only (D never becomes EARNED, den = 0). The arm-E loop (FR-E TRIGGER
+/// poking RR-E while CLOSED) is in TriggerArm.t.sol.
 contract FullLoopTest is LabStack {
     uint8 internal constant STATUS_EXECUTED = 0;
     uint8 internal constant STATUS_NOOP = 1;
 
     function setUp() public {
-        // FR-LAB with H = 4 and a relaxed gate, so CALIBRATED opens after a test-sized warm-up (8 blocks of 64
-        // labels). The gate itself is tested in test/reactive/Score.t.sol; this suite tests the loop around it.
+        // FR-LAB with H = 4 and a relaxed gate (on every instance, so FR-BASE's too), so CALIBRATED opens after a
+        // test-sized warm-up (8 blocks of 64 labels). The gate itself is tested in test/reactive/{TierRule,Score,
+        // GateTiming}.t.sol; this suite tests the loop around it.
         _deployStack(_handConfig(false, 4, true));
         _openHand();
     }
@@ -39,31 +47,55 @@ contract FullLoopTest is LabStack {
     /*                                                  FR-LAB                                                    */
     /* ---------------------------------------------------------------------------------------------------------- */
 
-    /// @dev Plays hand ticks (a borrow or repay frame every few ticks, so the event path runs too) until FR-LAB's
-    /// tier changes. The captured logs and returned callbacks are those of the tick on which it changed.
-    function _warmLabUntilTierChange(uint8 from) internal returns (CallbackResult[] memory r, uint256 ticks) {
+    /// @dev Plays hand ticks (a borrow or repay frame every few ticks, so the event path runs too) until `fr`'s tier
+    /// changes. The captured logs and returned callbacks are those of the tick on which it changed; `wBefore` is
+    /// `fr`'s weightsHash read just before that tick (so before its hop C).
+    function _warmUntilTierChange(ForesightReactive fr, uint8 from)
+        internal
+        returns (CallbackResult[] memory r, uint256 ticks, bytes32 wBefore)
+    {
         for (ticks = 1; ticks <= 260; ++ticks) {
             if (ticks % 5 == 0) {
                 if (ticks % 10 == 0) _handRepay(ticks % 3, 4e18, 30);
                 else _handBorrow(ticks % 3, 4e18, 30);
             }
+            wBefore = fr.weightsHash();
             r = _handTick();
-            if (frLab.tier().tier != from) return (r, ticks);
+            if (fr.tier().tier != from) return (r, ticks, wBefore);
         }
-        revert("FR-LAB tier never changed");
+        revert("tier never changed");
     }
 
-    /// The whole loop for FR-LAB (the neural network) and vault B, on the tick where its gate opens.
+    /// The whole loop for FR-LAB (the neural network) and vault B, on the tick where its gate opens, with the tick's
+    /// three hops in order.
     function test_fullLoop_frLab_tierChange_publishAckPokeRebalance() public {
-        (CallbackResult[] memory r, uint256 ticks) = _warmLabUntilTierChange(FR.TIER_CLOSED);
+        (CallbackResult[] memory r, uint256 ticks, bytes32 wBefore) = _warmUntilTierChange(frLab, FR.TIER_CLOSED);
         assertEq(frLab.tier().tier, FR.TIER_CALIBRATED, "the gate opened (TRIM)");
         console2.log("FR-LAB CALIBRATED after ticks:", ticks);
+        uint64 tk = uint64(frLab.core().lastTick);
 
-        // 1. TierChanged -> PublishRequested (hop C) -> setForecast delivered to the store, rvmId = FR-LAB.
-        uint256 iTier = _indexOf(address(frLab), I.TierChanged.selector, 0);
+        // 0. Three hops through the engine (spec-v1.2 7.1): hop A commits and hands T to hop B; hop B scores, changes
+        //    the tier, hands the labels to hop C and publishes; hop C learns (TrainStep), after the publish.
+        uint256 iCommit = _indexOfTick(address(frLab), I.Committed.selector, tk, 0);
+        uint256 iHopB = _indexOfHop(address(frLab), tk, FR.HOP_B, iCommit);
+        uint256 iTier = _indexOf(address(frLab), I.TierChanged.selector, iHopB);
+        uint256 iHopC = _indexOfHop(address(frLab), tk, FR.HOP_LEARN, iTier);
         uint256 iReq = _indexOf(address(frLab), I.PublishRequested.selector, iTier);
-        assertLt(iTier, type(uint256).max, "TierChanged");
-        assertLt(iReq, type(uint256).max, "publish after the tier change");
+        uint256 iTrain = _indexOfTick(address(frLab), I.TrainStep.selector, tk, iHopC);
+        assertLt(iCommit, type(uint256).max, "hop A: Committed(T)");
+        assertLt(iHopB, type(uint256).max, "hop A hands T to hop B (TickContinue HOP_B)");
+        assertLt(iTier, type(uint256).max, "hop B: TierChanged");
+        assertLt(iHopC, type(uint256).max, "hop B hands the labels to hop C (TickContinue HOP_LEARN)");
+        assertLt(iReq, type(uint256).max, "hop B: the publish after the tier change");
+        assertLt(iTrain, type(uint256).max, "hop C: TrainStep(T)");
+        assertLt(iReq, iTrain, "the publish goes out in hop B, before hop C learns");
+        assertEq(_countTick(address(frLab), I.Committed.selector, tk), 1, "one hop A");
+        assertEq(_countHop(address(frLab), tk, FR.HOP_B), 1, "one hop B");
+        assertEq(_countHop(address(frLab), tk, FR.HOP_LEARN), 1, "one hop C");
+        assertEq(_countEmitted(address(frLab), I.PublishRequested.selector), 1, "one publish");
+        assertEq(frLab.core().pendingB, 0, "the tick is complete");
+
+        // 1. TierChanged -> PublishRequested (hop B) -> setForecast delivered to the store, rvmId = FR-LAB.
         CallbackResult memory toStore = _fromTo(r, address(frLab), address(store));
         assertTrue(toStore.success, "setForecast delivered");
         assertEq(_arg0(toStore.payload), address(frLab), "rvmId injected = FR-LAB");
@@ -78,7 +110,11 @@ contract FullLoopTest is LabStack {
         assertEq(status, T.STATUS_STORED);
         assertTrue(flags & T.FLAG_GATE_OPEN != 0, "gate open");
         assertEq(flags & T.FLAG_PREPOSITION, 0, "CALIBRATED is TRIM only");
-        assertEq(tag, frLab.weightsHash(), "modelTag = the weights that made the forecast");
+        // spec-v1.2 3.5, 7.1: the q90s were committed by the W of before this tick's hop C, and the tag names it.
+        assertEq(tag, wBefore, "modelTag = the weights that made the forecast (read before hop C)");
+        (, bytes32 trained) = abi.decode(_recordedLogs()[iTrain].data, (uint8, bytes32));
+        assertEq(trained, frLab.weightsHash(), "hop C's TrainStep names the W after learning");
+        assertTrue(trained != wBefore, "hop C changed W after the publish");
         uint256 iAck = _indexOf(address(frLab), I.AckReceived.selector, iReq);
         uint256 iRun = _indexOf(address(rrB), ReallocationReactive.RebalanceRequested.selector, iAck);
         uint256 iPoked = _indexOf(address(frLab), I.RRPoked.selector, iAck);
@@ -137,19 +173,47 @@ contract FullLoopTest is LabStack {
     /*                                                  FR-BASE                                                   */
     /* ---------------------------------------------------------------------------------------------------------- */
 
-    /// FR-BASE (CP* + the Aave hand rule, no tiers) publishes with the gate open from its first forecast: the same
-    /// ack-gated poke reaches RR-D and vault D's PREPOSITION-capable strategy.
-    function test_fullLoop_frBase_firstForecastPokesRrD() public {
+    /// v1.2 (D12): FR-BASE (CP1, the Aave hand rule disabled) runs FR-LAB's gate. Its first forecast is a CLOSED status
+    /// publish (gateOpen = 0, no PREPOSITION) that never pokes RR-D; vault D runs the bot plan. (v1.1 published it as
+    /// EARNED and poked from the first forecast; that override is deleted.)
+    function test_fullLoop_frBase_closedFirstForecast_isAStatusPublishThatNeverPokes() public {
         CallbackResult[] memory r = _handTick();
         uint64 epoch = _pub(frBase).epoch;
         assertEq(epoch, 1);
+        assertEq(frBase.tier().tier, FR.TIER_CLOSED);
 
         CallbackResult memory toStore = _fromTo(r, address(frBase), address(store));
         assertTrue(toStore.success);
         assertEq(_arg0(toStore.payload), address(frBase), "rvmId = FR-BASE");
         (IForecastStore.SourceState memory h,) = store.getMany(address(frBase), _cloneIds(ARM_D));
         assertEq(h.epoch, epoch);
-        assertEq(h.flags, T.FLAG_GATE_OPEN | T.FLAG_PREPOSITION | uint8(T.KIND_TAPE << T.KIND_SHIFT));
+        assertEq(h.flags, uint8(T.KIND_TAPE << T.KIND_SHIFT), "a status publish: gate closed, no PREPOSITION");
+
+        _assertEmitted(address(frBase), I.AckReceived.selector);
+        _assertNotEmitted(address(frBase), I.RRPoked.selector);
+        _assertNotEmitted(address(frBase), I.RRPokeSkipped.selector);
+        assertEq(_rrState(rrD, ARM_D).sentAt, 0, "RR-D never poked");
+        assertEq(_rebalanceStatuses(address(allocD), address(vaults[ARM_D])).length, 0, "vault D did not run");
+        (,, ForesightStrategy.Trace memory tr,) = strategy.explainVault(allocD, address(vaults[ARM_D]));
+        assertEq(uint8(tr.outcome), uint8(ForesightStrategy.Outcome.GateClosed), "vault D runs the bot plan");
+    }
+
+    /// The whole loop for FR-BASE (the tuned rule) and vault D, on the tick where its gate opens: the same ack-gated
+    /// poke reaches RR-D and vault D's strategy, which reads the forecast TRIM-only (D never becomes EARNED).
+    function test_fullLoop_frBase_tierChange_publishAckPokeRebalance_trimOnly() public {
+        (CallbackResult[] memory r,,) = _warmUntilTierChange(frBase, FR.TIER_CLOSED);
+        assertEq(frBase.tier().tier, FR.TIER_CALIBRATED, "FR-BASE's gate opened (TRIM)");
+        uint256 iTier = _indexOf(address(frBase), I.TierChanged.selector, 0);
+        uint256 iReq = _indexOf(address(frBase), I.PublishRequested.selector, iTier);
+        assertLt(iReq, type(uint256).max, "publish after the tier change");
+
+        CallbackResult memory toStore = _fromTo(r, address(frBase), address(store));
+        assertTrue(toStore.success);
+        assertEq(_arg0(toStore.payload), address(frBase), "rvmId = FR-BASE");
+        uint64 epoch = _pub(frBase).epoch;
+        (IForecastStore.SourceState memory h,) = store.getMany(address(frBase), _cloneIds(ARM_D));
+        assertEq(h.epoch, epoch);
+        assertEq(h.flags, uint8(T.FLAG_GATE_OPEN | (T.KIND_TAPE << T.KIND_SHIFT)), "gate open, TRIM only");
 
         _assertEmitted(address(frBase), I.RRPoked.selector);
         CallbackResult memory toAlloc = _fromTo(r, address(rrD), address(allocD));
@@ -161,8 +225,10 @@ contract FullLoopTest is LabStack {
         _assertEmitted(address(frBase), I.RebalanceObserved.selector);
 
         (,, ForesightStrategy.Trace memory tr,) = strategy.explainVault(allocD, address(vaults[ARM_D]));
-        assertTrue(tr.preposition, "D may pre-position (rule-based arm)");
-        assertEq(tr.header.epoch, epoch);
+        assertEq(tr.header.epoch, epoch, "strategy reads FR-BASE's stored forecast");
+        assertTrue(uint8(tr.outcome) >= uint8(ForesightStrategy.Outcome.NoNeed), "forecast in force (not a fail-safe)");
+        assertFalse(tr.preposition, "D is TRIM-only (den = 0: never EARNED)");
+        assertTrue(frBase.tier().tier != FR.TIER_EARNED);
     }
 
     /// A callback is accepted only with the right rvmId: the store rejects an unknown source at authentication, and
@@ -201,6 +267,9 @@ contract FullLoopTest is LabStack {
     /// The runbook's end state (spec section 10): one team RR and allocator per steering arm, RR-AC frozen behind the
     /// lock, Equalize for A, STATIC for C2, FORECAST for B (FR-LAB) and D (FR-BASE), team defaults everywhere.
     function test_wiring_matchesTheRunbook() public view {
+        // v1.2: split mode subscribes each FR to its own TickContinue (topic0 FR.TICK_CONTINUE_V12).
+        _assertSubscribedToTickContinue(frLab);
+        _assertSubscribedToTickContinue(frBase);
         assertEq(rrAC.owner(), address(lock), "RR-AC owned by RevivableLock");
         assertEq(rrB.owner(), address(frLab), "RR-B owned by FR-LAB");
         assertEq(rrD.owner(), address(frBase), "RR-D owned by FR-BASE");
@@ -274,6 +343,62 @@ contract FullLoopTest is LabStack {
             if (rs[i].sender == sender && rs[i].recipient == recipient) return rs[i];
         }
         revert("no such callback");
+    }
+
+    function _assertSubscribedToTickContinue(ForesightReactive fr) internal view {
+        I.Filter[] memory fs = fr.filters();
+        bool found;
+        for (uint256 i; i < fs.length; ++i) {
+            if (fs[i].contract_ == address(fr) && fs[i].topic0 == FR.TICK_CONTINUE_V12) found = true;
+        }
+        assertTrue(found, "subscribed to its own v1.2 TickContinue");
+        assertTrue(fr.core().flags & FR.F_SPLIT != 0, "split mode");
+    }
+
+    /// @dev Index of the first captured log of `emitter` with `topic0` and topic1 = `tick`, at or after `from`.
+    function _indexOfTick(address emitter, bytes32 topic0, uint64 tick, uint256 from) internal view returns (uint256) {
+        Vm.Log[] memory logs = _recordedLogs();
+        for (uint256 i = from; i < logs.length; ++i) {
+            Vm.Log memory l = logs[i];
+            if (l.emitter == emitter && l.topics.length > 1 && l.topics[0] == topic0 && uint256(l.topics[1]) == tick) {
+                return i;
+            }
+        }
+        return type(uint256).max;
+    }
+
+    /// @dev Index of `emitter`'s TickContinue(tick, hop) (matched by topic0, spec-v1.2 7.8), at or after `from`.
+    function _indexOfHop(address emitter, uint64 tick, uint8 hop, uint256 from) internal view returns (uint256) {
+        Vm.Log[] memory logs = _recordedLogs();
+        for (uint256 i = from; i < logs.length; ++i) {
+            Vm.Log memory l = logs[i];
+            if (
+                l.emitter == emitter && l.topics.length == 3 && l.topics[0] == bytes32(FR.TICK_CONTINUE_V12)
+                    && uint256(l.topics[1]) == tick && uint256(l.topics[2]) == hop
+            ) return i;
+        }
+        return type(uint256).max;
+    }
+
+    function _countTick(address emitter, bytes32 topic0, uint64 tick) internal view returns (uint256 n) {
+        Vm.Log[] memory logs = _recordedLogs();
+        for (uint256 i; i < logs.length; ++i) {
+            Vm.Log memory l = logs[i];
+            if (l.emitter == emitter && l.topics.length > 1 && l.topics[0] == topic0 && uint256(l.topics[1]) == tick) {
+                ++n;
+            }
+        }
+    }
+
+    function _countHop(address emitter, uint64 tick, uint8 hop) internal view returns (uint256 n) {
+        Vm.Log[] memory logs = _recordedLogs();
+        for (uint256 i; i < logs.length; ++i) {
+            Vm.Log memory l = logs[i];
+            if (
+                l.emitter == emitter && l.topics.length == 3 && l.topics[0] == bytes32(FR.TICK_CONTINUE_V12)
+                    && uint256(l.topics[1]) == tick && uint256(l.topics[2]) == hop
+            ) ++n;
+        }
     }
 
     function _ackFor(address rc, uint64 epoch) internal view returns (bool, Vm.Log memory) {

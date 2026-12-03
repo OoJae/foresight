@@ -8,7 +8,8 @@ import { ScoreHarness } from "./helpers/ScoreHarness.sol";
 
 /// @notice Q's v1.2 Hedge kernels (spec-v1.2 3.4; build plan P2): expNegQ24 against test/vectors/q/expneg.json (10,000
 /// points from test/vectors/q/gen_reference.py: bit-exact against the spec's integer algorithm and within 1 Q24 ulp of
-/// a 50-digit reference), its fixed points and monotonicity; udivHE's half-to-even rounding.
+/// a 50-digit reference), its fixed points and monotonicity; udivHE's half-to-even rounding; the D43 lane grid
+/// (`q15Wide`) and the store value (`storeWad`).
 contract QTest is Test {
     ScoreHarness internal h;
     uint256 internal constant Q24 = 1 << 24;
@@ -137,5 +138,50 @@ contract QTest is Test {
     function test_udivHE_zeroDivisorReverts() public {
         vm.expectRevert(); // Panic 0x12
         h.udivHE(1, 0);
+    }
+
+    /* ------------------------------------------- D43: the lane grid ------------------------------------------- */
+
+    /// q15Wide: Q24 -> Q15 half to even, then clamped to [0, 65,535] (a committed lane may exceed 2^15 = 1).
+    function test_q15Wide_gridAndRounding() public pure {
+        assertEq(Q.q15Wide(type(int256).min), 0);
+        assertEq(Q.q15Wide(-1), 0);
+        assertEq(Q.q15Wide(0), 0);
+        assertEq(Q.q15Wide(255), 0, "0.498 ulp -> 0");
+        assertEq(Q.q15Wide(256), 0, "0.5 ulp ties to even (0)");
+        assertEq(Q.q15Wide(257), 1);
+        assertEq(Q.q15Wide(768), 2, "1.5 ulps ties to even (2)");
+        assertEq(Q.q15Wide(int256(Q24)), 32_768, "1 exactly");
+        assertEq(Q.q15Wide(int256(Q24) + 512), 32_769, "above 1: not cut (D43)");
+        assertEq(Q.q15Wide(int256(Q24) + 5_033_165), 42_598, "u = 1 plus theta 0.3");
+        assertEq(Q.q15Wide(65_535 * 512), 65_535, "the top of the grid");
+        assertEq(Q.q15Wide(65_535 * 512 + 256), 65_535, "65,535.5 ties to 65,536, then clamped");
+        assertEq(Q.q15Wide(65_536 * 512), 65_535, "2 -> 65,535");
+        assertEq(Q.q15Wide(type(int256).max >> 1), 65_535);
+    }
+
+    /// Below 1 the wide grid equals the v1.2 clamp; at and above 1 it never cuts below the clamp; it is
+    /// non-decreasing; and the store value of a lane is min(lane, 2^15) in WAD, never above 1e18.
+    function testFuzz_q15Wide_vsClamped_andStoreWad(int256 a, int256 b) public pure {
+        a = bound(a, -int256(1 << 30), int256(1 << 30));
+        b = bound(b, a, int256(1 << 30));
+        uint256 wa = Q.q15Wide(a);
+        assertLe(wa, 0xffff);
+        assertLe(wa, Q.q15Wide(b), "non-decreasing");
+        if (a < int256(Q24)) assertEq(wa, Q.q15Clamped(a), "equal below 1");
+        else assertGe(wa, Q.q15Clamped(a), "never below the clamp at or above 1");
+        uint256 sw = Q.storeWad(wa);
+        assertLe(sw, 1e18, "the store never sees more than 1");
+        assertEq(sw, Q.q15Clamped(a) * 30_517_578_125_000, "the store value is the v1.2 clamp's, exactly");
+    }
+
+    function test_storeWad_exact() public pure {
+        assertEq(Q.storeWad(0), 0);
+        assertEq(Q.storeWad(1), 30_517_578_125_000);
+        assertEq(Q.storeWad(16_384), 0.5e18);
+        assertEq(Q.storeWad(32_767), 1e18 - 30_517_578_125_000);
+        assertEq(Q.storeWad(32_768), 1e18);
+        assertEq(Q.storeWad(32_769), 1e18, "cut to 1");
+        assertEq(Q.storeWad(65_535), 1e18);
     }
 }

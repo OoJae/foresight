@@ -14,7 +14,7 @@ import { IForecastStore, ForesightTypes as T } from "../../src/interfaces/IForec
 import { IForesightReactive as I } from "../../src/reactive/IForesightReactive.sol";
 import { ForesightStrategy } from "../../src/vault/ForesightStrategy.sol";
 import { ForesightReactive } from "../../src/reactive/ForesightReactive.sol";
-import { FR, Pub } from "../../src/reactive/lib/FRStorage.sol";
+import { FR, Pub, Core } from "../../src/reactive/lib/FRStorage.sol";
 import { Tick } from "../../src/lab/TapeTypes.sol";
 
 import { LabStack } from "./helpers/LabStack.sol";
@@ -24,14 +24,21 @@ import { LabStack } from "./helpers/LabStack.sol";
 /// the live Base parameters, the team's unmodified RR and allocator, Foresight's store and strategy.
 ///
 /// A callback "lost in transit" is modelled by taking its recipient out of the library's registry for one cycle: the
-/// system contract emits the CallbackRequest, the library drops it at delivery (as a network that never delivers).
+/// system contract emits the CallbackRequest, the library drops it at delivery (as a network that never delivers). A
+/// lost or delayed hop is FR's own TickContinue held back by `_stepLosing` (and possibly delivered late).
+///
+/// v1.2 (spec-v1.2 D12, 4.1, 6): a CLOSED FR-BASE never pokes, so the publish-and-poke paths run on FR-E (TRIGGER,
+/// slot 1 = arm E: CP1, no gate, a >= 2 pp move is material whatever the tier) with RR-E, allocator E and vault E.
+/// The Base-side expiry checks stay on vault D, whose strategy reads FR-BASE's stored forecast.
 contract UnhappyPathsTest is LabStack {
     uint8 internal constant STATUS_EXECUTED = 0;
     uint8 internal constant STATUS_NOOP = 1;
     uint8 internal constant STATUS_COOLDOWN = 2;
 
     function setUp() public {
-        _deployStack(_handConfig(false, 4, true));
+        StackConfig memory c = _handConfig(false, 4, true);
+        c.armE = true;
+        _deployStack(c);
         _openHand();
     }
 
@@ -40,41 +47,43 @@ contract UnhappyPathsTest is LabStack {
     /* ---------------------------------------------------------------------------------------------------------- */
 
     /// A publish whose callback never arrives times out after 20 Lasna blocks and is resent under a new epoch at the
-    /// next tick; the resend of a material publish keeps its materiality, so its ack still pokes RR-D.
+    /// next tick; the resend of a material publish keeps its materiality, so its ack still pokes RR-E.
     function test_lostCallback_timesOutAndResendsUnderANewEpoch() public {
         _lose(address(store), true);
-        _handTick(); // FR-BASE's first (material) publish is lost
+        _handTick(); // FR-E's first (material) publish is lost
         _lose(address(store), false);
-        Pub memory p = _pub(frBase);
+        Pub memory p = _pub(frE);
         uint64 lost = uint64(p.inFlight);
         assertEq(lost, 1);
-        (IForecastStore.SourceState memory h,) = store.getMany(address(frBase), _cloneIds(ARM_D));
+        assertTrue(p.pending & FR.P_MATERIAL != 0, "a material publish");
+        (IForecastStore.SourceState memory h,) = store.getMany(address(frE), _cloneIds(ARM_E));
         assertEq(h.epoch, 0, "nothing reached the store");
-        assertEq(_rrState(rrD, ARM_D).sentAt, 0, "no ack, no poke");
+        assertEq(_rrState(rrE, ARM_E).sentAt, 0, "no ack, no poke");
 
         _handTick(); // 74 blocks later: timeout, resend
-        (bool timedOut, Vm.Log memory to) = _findEmitted(address(frBase), I.PublishTimedOut.selector);
+        (bool timedOut, Vm.Log memory to) = _findEmitted(address(frE), I.PublishTimedOut.selector);
         assertTrue(timedOut, "PublishTimedOut");
         assertEq(uint256(to.topics[1]), lost);
-        p = _pub(frBase);
+        p = _pub(frE);
         assertEq(p.epoch, lost + 1, "resent under a new epoch");
         assertEq(p.inFlight, 0, "and acked");
-        (h,) = store.getMany(address(frBase), _cloneIds(ARM_D));
+        (h,) = store.getMany(address(frE), _cloneIds(ARM_E));
         assertEq(h.epoch, lost + 1);
-        _assertEmitted(address(frBase), I.RRPoked.selector);
-        assertEq(_rebalanceStatuses(address(allocD), address(vaults[ARM_D])).length, 1, "vault D ran");
+        _assertEmitted(address(frE), I.RRPoked.selector);
+        assertEq(_rebalanceStatuses(address(allocE), address(vaults[ARM_E])).length, 1, "vault E ran");
     }
 
     /// The lost callback turns up late, after its resend landed: the store acks it Stale (it holds a newer epoch),
-    /// FR-BASE records a LateAck and never pokes on it.
+    /// FR-E records a LateAck and never pokes on it.
     function test_lostCallback_lateDelivery_isAckedStale_andNeverPokes() public {
         _lose(address(store), true);
         _handTick();
         _lose(address(store), false);
-        bytes memory late = _payloadOf(address(frBase));
+        bytes memory late = _payloadOf(address(frE));
         _handTick(); // resend (epoch 2) lands and pokes
-        assertEq(_pub(frBase).epoch, 2);
-        uint64 rrSent = _rrState(rrD, ARM_D).sentAt;
+        assertEq(_pub(frE).epoch, 2);
+        _assertEmitted(address(frE), I.RRPoked.selector);
+        uint64 rrSent = _rrState(rrE, ARM_E).sentAt;
 
         _forward(30);
         (bool ok,) = _deliverByHand(address(store), late, PUBLISH_GAS);
@@ -84,36 +93,41 @@ contract UnhappyPathsTest is LabStack {
         assertTrue(found);
         (uint8 status,,,,) = abi.decode(ack.data, (uint8, uint64, uint8, bytes32, IForecastStore.MarketState[]));
         assertEq(status, T.STATUS_STALE, "the store already holds epoch 2");
-        (bool lateAck, Vm.Log memory la) = _findEmitted(address(frBase), I.LateAck.selector);
+        (bool lateAck, Vm.Log memory la) = _findEmitted(address(frE), I.LateAck.selector);
         assertTrue(lateAck);
         assertEq(uint256(la.topics[1]), 1);
-        _assertNotEmitted(address(frBase), I.RRPoked.selector);
-        _assertNotEmitted(address(frBase), I.RRPokeSkipped.selector);
-        assertEq(_rrState(rrD, ARM_D).sentAt, rrSent, "RR-D untouched");
-        (IForecastStore.SourceState memory h,) = store.getMany(address(frBase), _cloneIds(ARM_D));
+        _assertNotEmitted(address(frE), I.RRPoked.selector);
+        _assertNotEmitted(address(frE), I.RRPokeSkipped.selector);
+        assertEq(_rrState(rrE, ARM_E).sentAt, rrSent, "RR-E untouched");
+        (IForecastStore.SourceState memory h,) = store.getMany(address(frE), _cloneIds(ARM_E));
         assertEq(h.epoch, 2, "the newer forecast stays");
     }
 
-    /// Three timeouts in a row: PublishStalled and a 2^k-tick backoff, while Base-side expiry returns vault D to the
-    /// bot plan (Equalize) without any callback.
+    /// Three timeouts in a row: PublishStalled and a 2^k-tick backoff (FR-E's material publishes), while Base-side
+    /// expiry returns vault D to the bot plan (Equalize) without any callback (FR-BASE's last stored forecast, from
+    /// tick 1, expires on its own clock).
     function test_threeTimeouts_stall_andBaseExpiryReturnsTheBotPlan() public {
-        _handTick(); // epoch 1 stored (TTL 640 s)
-        (IForecastStore.SourceState memory h,) = store.getMany(address(frBase), _cloneIds(ARM_D));
+        _handTick(); // epoch 1 of every source stored (TTL 640 s)
+        (IForecastStore.SourceState memory h,) = store.getMany(address(frE), _cloneIds(ARM_E));
+        assertEq(h.epoch, 1);
+        (h,) = store.getMany(address(frBase), _cloneIds(ARM_D));
         assertEq(h.epoch, 1);
         uint64 validUntil = h.validUntil;
 
         _lose(address(store), true);
-        _handBorrow(2, 20e18, 10); // L 0.90 -> 0.95: a material change
+        _handBorrow(2, 20e18, 10); // L 0.90 -> 0.95: a material change for FR-E
         _handTick(); // publish 2: lost
         _handTick(); // timeout 1, resend 3: lost
         _handTick(); // timeout 2, resend 4: lost
         _handTick(); // timeout 3: stalled
-        (bool stalled, Vm.Log memory sl) = _findEmitted(address(frBase), I.PublishStalled.selector);
+        (bool stalled, Vm.Log memory sl) = _findEmitted(address(frE), I.PublishStalled.selector);
         assertTrue(stalled, "PublishStalled");
         (uint8 timeouts, uint32 backoff) = abi.decode(sl.data, (uint8, uint32));
         assertEq(timeouts, 3);
         assertEq(backoff, 2, "2^(3-2) ticks");
-        _assertNotEmitted(address(frBase), I.PublishRequested.selector);
+        _assertNotEmitted(address(frE), I.PublishRequested.selector);
+        (h,) = store.getMany(address(frE), _cloneIds(ARM_E));
+        assertEq(h.epoch, 1, "nothing new reached the store");
 
         // Base: the last stored forecast expires on its own clock and the strategy returns Equalize's plan exactly.
         _after(validUntil + 1);
@@ -181,76 +195,76 @@ contract UnhappyPathsTest is LabStack {
     /*                                              COOLDOWN, SKIPS                                               */
     /* ---------------------------------------------------------------------------------------------------------- */
 
-    /// The curator runs vault D by hand; FR-BASE's poke lands inside the allocator's 600 s cooldown. RR-D receives
+    /// The curator runs vault E by hand; FR-E's poke lands inside the allocator's 600 s cooldown. RR-E receives
     /// Cooldown, keeps the vault dirty, and its own Cron1000 tick resends once its min gap (665 blocks = 720 s) has
-    /// passed. FR-BASE observes both runs.
+    /// passed. FR-E observes both runs.
     function test_cooldown_pokeInsideTheAllocatorCooldown_rrResendsAfterMinGap() public {
         _now(HAND_T0 + 40);
         vm.prank(curator);
-        allocD.poke(address(vaults[ARM_D])); // a manual run: request id 0, ignored by RR-D
+        allocE.poke(address(vaults[ARM_E])); // a manual run: request id 0, ignored by RR-E
         _settle();
 
-        _handTick(); // FR-BASE's first material publish -> poke -> RR-D -> allocator: Cooldown
-        uint8[] memory st = _rebalanceStatuses(address(allocD), address(vaults[ARM_D]));
+        _handTick(); // FR-E's first material publish -> poke -> RR-E -> allocator: Cooldown
+        uint8[] memory st = _rebalanceStatuses(address(allocE), address(vaults[ARM_E]));
         assertEq(st.length, 1);
         assertEq(st[0], STATUS_COOLDOWN, "inside the allocator's cooldown");
-        ReallocationReactive.VaultState memory s = _rrState(rrD, ARM_D);
+        ReallocationReactive.VaultState memory s = _rrState(rrE, ARM_E);
         assertEq(s.inFlight, 0);
-        assertTrue(s.dirty, "RR-D will retry");
+        assertTrue(s.dirty, "RR-E will retry");
         assertEq(s.failures, 0, "Cooldown is not a failure");
-        (bool seen, Vm.Log memory ob) = _findEmitted(address(frBase), I.RebalanceObserved.selector);
+        (bool seen, Vm.Log memory ob) = _findEmitted(address(frE), I.RebalanceObserved.selector);
         assertTrue(seen);
         (uint8 obStatus,) = abi.decode(ob.data, (uint8, uint256));
         assertEq(obStatus, STATUS_COOLDOWN);
 
-        // RR-D's own retry: the first Cron1000 tick at or after sentAt + minGap.
+        // RR-E's own retry: the first Cron1000 tick at or after sentAt + minGap.
         uint256 due = uint256(s.sentAt) + MIN_GAP;
         _forward(due + 1000 - due % 1000 - vm.getBlockNumber());
         _settle();
-        st = _rebalanceStatuses(address(allocD), address(vaults[ARM_D]));
-        assertEq(st.length, 1, "RR-D resent from its cron tick");
+        st = _rebalanceStatuses(address(allocE), address(vaults[ARM_E]));
+        assertEq(st.length, 1, "RR-E resent from its cron tick");
         assertTrue(st[0] == STATUS_EXECUTED || st[0] == STATUS_NOOP);
-        assertFalse(_rrState(rrD, ARM_D).dirty);
+        assertFalse(_rrState(rrE, ARM_E).dirty);
     }
 
-    /// A material ack within RR-D's min gap is skipped (MIN_GAP), and one while RR-D has a request in flight is
-    /// skipped (IN_FLIGHT): RR-D's own state is never touched, so its timeout and retry still run.
+    /// A material ack within RR-E's min gap is skipped (MIN_GAP), and one while RR-E has a request in flight is
+    /// skipped (IN_FLIGHT): RR-E's own state is never touched, so its timeout and retry still run.
     function test_skippedPoke_minGapAndInFlight_rrStateUntouched() public {
-        _handTick(); // poke 1: RR-D runs vault D
-        ReallocationReactive.VaultState memory s1 = _rrState(rrD, ARM_D);
+        _handTick(); // poke 1: RR-E runs vault E
+        ReallocationReactive.VaultState memory s1 = _rrState(rrE, ARM_E);
         assertGt(s1.sentAt, 0);
 
         _handBorrow(2, 20e18, 10); // L 0.90 -> 0.95
         _handTick();
-        (bool skipped, Vm.Log memory sk) = _findEmitted(address(frBase), I.RRPokeSkipped.selector);
+        (bool skipped, Vm.Log memory sk) = _findEmitted(address(frE), I.RRPokeSkipped.selector);
         assertTrue(skipped, "material ack inside the min gap");
         assertEq(abi.decode(sk.data, (uint8)), FR.SKIP_MIN_GAP);
-        assertEq(_rrState(rrD, ARM_D).sentAt, s1.sentAt, "RR-D untouched");
+        assertEq(_rrState(rrE, ARM_E).sentAt, s1.sentAt, "RR-E untouched");
 
-        // Past the min gap; RR-D's next callback is lost, so it stays in flight.
+        // Past the min gap; RR-E's next callback is lost, so it stays in flight.
         _handTicks(10);
-        _lose(address(allocD), true);
+        _lose(address(allocE), true);
         _handRepay(2, 20e18, 10); // back to 0.90: material again
         _handTick();
-        _lose(address(allocD), false);
-        _assertEmitted(address(frBase), I.RRPoked.selector);
-        ReallocationReactive.VaultState memory s2 = _rrState(rrD, ARM_D);
-        assertGt(s2.inFlight, 0, "RR-D's callback is lost in transit");
+        _lose(address(allocE), false);
+        _assertEmitted(address(frE), I.RRPoked.selector);
+        ReallocationReactive.VaultState memory s2 = _rrState(rrE, ARM_E);
+        assertGt(s2.inFlight, 0, "RR-E's callback is lost in transit");
 
         _handBorrow(2, 20e18, 10);
         _handTick();
-        (skipped, sk) = _findEmitted(address(frBase), I.RRPokeSkipped.selector);
+        (skipped, sk) = _findEmitted(address(frE), I.RRPokeSkipped.selector);
         assertTrue(skipped);
         assertEq(abi.decode(sk.data, (uint8)), FR.SKIP_IN_FLIGHT);
-        assertEq(_rrState(rrD, ARM_D).inFlight, s2.inFlight, "still RR-D's own request");
+        assertEq(_rrState(rrE, ARM_E).inFlight, s2.inFlight, "still RR-E's own request");
 
         // The team's own recovery: ackTimeout on a cron tick, then a resend that lands.
         uint256 due = uint256(s2.sentAt) + ACK_TIMEOUT;
         _forward(due + 1000 - due % 1000 - vm.getBlockNumber());
         _settle();
-        _assertEmitted(address(rrD), ReallocationReactive.RequestTimedOut.selector);
-        assertEq(_rrState(rrD, ARM_D).inFlight, 0, "resent and acked");
-        assertEq(_rebalanceStatuses(address(allocD), address(vaults[ARM_D])).length, 1);
+        _assertEmitted(address(rrE), ReallocationReactive.RequestTimedOut.selector);
+        assertEq(_rrState(rrE, ARM_E).inFlight, 0, "resent and acked");
+        assertEq(_rebalanceStatuses(address(allocE), address(vaults[ARM_E])).length, 1);
     }
 
     /* ---------------------------------------------------------------------------------------------------------- */
@@ -292,7 +306,7 @@ contract UnhappyPathsTest is LabStack {
     }
 
     /// Metered fees on Base. The store cannot pay for a delivered callback: the proxy records its debt and refuses
-    /// every later callback to it (InDebt) until someone deposits for it. FR-BASE's timeout and resend carry the
+    /// every later callback to it (InDebt) until someone deposits for it. FR-E's timeout and resend carry the
     /// publish across; nothing reverts on the Reactive side.
     function test_debt_storeInDebtToTheProxy_refusesCallbacks_untilDepositTo() public {
         _handTick(); // subsidized: both sources stored
@@ -307,21 +321,112 @@ contract UnhappyPathsTest is LabStack {
         assertGt(p.debt(address(store)), 0, "store in debt to the proxy");
 
         _handRepay(2, 20e18, 10);
-        CallbackResult[] memory r = _handTick(); // FR-BASE's next material publish: refused at the proxy
-        CallbackResult memory c = _fromTo(r, address(frBase), address(store));
+        CallbackResult[] memory r = _handTick(); // FR-E's next material publish: refused at the proxy
+        CallbackResult memory c = _fromTo(r, address(frE), address(store));
         assertFalse(c.success, "InDebt: not delivered");
-        uint64 refused = uint64(_pub(frBase).inFlight);
+        uint64 refused = uint64(_pub(frE).inFlight);
         assertGt(refused, 0);
-        (IForecastStore.SourceState memory h,) = store.getMany(address(frBase), _cloneIds(ARM_D));
+        (IForecastStore.SourceState memory h,) = store.getMany(address(frE), _cloneIds(ARM_E));
         assertLt(h.epoch, refused);
 
         p.depositTo{ value: 0.02 ether }(address(store));
         assertEq(p.debt(address(store)), 0, "deposit settles the debt");
         _handTick(); // timeout, resend under a new epoch: lands
-        _assertEmitted(address(frBase), I.PublishTimedOut.selector);
-        (h,) = store.getMany(address(frBase), _cloneIds(ARM_D));
+        _assertEmitted(address(frE), I.PublishTimedOut.selector);
+        (h,) = store.getMany(address(frE), _cloneIds(ARM_E));
         assertGt(h.epoch, refused, "delivered again after the deposit");
-        assertEq(_pub(frBase).inFlight, 0, "and acked");
+        assertEq(_pub(frE).inFlight, 0, "and acked");
+    }
+
+    /* ---------------------------------------------------------------------------------------------------------- */
+    /*                                         LOST AND DELAYED HOPS                                              */
+    /* ---------------------------------------------------------------------------------------------------------- */
+
+    /// A lost hop C (spec-v1.2 7.1): FR-LAB's TickContinue(T, HOP_LEARN) is never delivered. Hop B ran (scored, may
+    /// publish) but W and V never learn from tick T. At the next clock hop A emits LearnLost(T) and W and V keep their
+    /// values; that tick then runs all three hops as usual, and a stale delivery of the lost hop C does nothing.
+    function test_lostHopC_learnLost_wUnchanged_nextTickFine() public {
+        _handTicks(6); // FR-LAB (H = 4) learns from tick 5 on
+        bytes32 w0 = _wv(frLab);
+        bytes32 wh0 = frLab.weightsHash();
+
+        // Tick T: hop C lost.
+        Vm.Log[] memory lostC = _handTickLosingHop(frLab, FR.HOP_LEARN);
+        uint64 tickT = uint64(frLab.core().lastTick);
+        assertEq(lostC.length, 1, "one hop C held back");
+        _assertEmitted(address(frLab), I.Scored.selector); // hop B ran
+        _assertNotEmitted(address(frLab), I.TrainStep.selector);
+        Core memory c = frLab.core();
+        assertEq(c.pendingB, tickT, "hop C of T is still due");
+        assertTrue(c.flags & FR.F_LEARN_DUE != 0);
+        assertEq(_wv(frLab), w0, "no learning from T");
+
+        // Tick T + 1, its own hop C held for a moment: hop A gives T's learning up (LearnLost), W and V unchanged.
+        Vm.Log[] memory nextC = _handTickLosingHop(frLab, FR.HOP_LEARN);
+        (bool lostSeen, Vm.Log memory ll) = _findEmitted(address(frLab), I.LearnLost.selector);
+        assertTrue(lostSeen, "LearnLost");
+        assertEq(uint256(ll.topics[1]), tickT, "for tick T");
+        assertEq(_countEmitted(address(frLab), I.LearnLost.selector), 1);
+        assertEq(_wv(frLab), w0, "W and V keep their values");
+        assertEq(frLab.weightsHash(), wh0);
+        _assertNotEmitted(address(frLab), I.LabelDropped.selector); // T's labels were scored; only learning is lost
+        _assertEmitted(address(frLab), I.Scored.selector); // hop B of T + 1 ran
+        assertEq(frLab.core().pendingB, tickT + 1);
+
+        // T + 1's hop C arrives (before the next clock): it learns as usual.
+        _deliverLate(nextC);
+        (bool trained, Vm.Log memory ts) = _findEmitted(address(frLab), I.TrainStep.selector);
+        assertTrue(trained, "the next tick is fine: hop C learns");
+        assertEq(uint256(ts.topics[1]), tickT + 1);
+        assertTrue(_wv(frLab) != w0, "W moved");
+        assertEq(frLab.core().pendingB, 0, "tick complete");
+        assertEq(frLab.core().flags & FR.F_LEARN_DUE, 0);
+
+        // The lost hop C of T turns up after all: a no-op.
+        bytes32 w1 = _wv(frLab);
+        _deliverLate(lostC);
+        _assertNotEmitted(address(frLab), I.TrainStep.selector);
+        assertEq(_wv(frLab), w1, "a stale hop C changes nothing");
+
+        // And the clock after that runs normally.
+        _handTick();
+        _assertNotEmitted(address(frLab), I.LearnLost.selector);
+        _assertEmitted(address(frLab), I.TrainStep.selector);
+        _assertNotEmitted(address(frLab), I.ReactFailed.selector);
+    }
+
+    /// A hop B delayed past the next clock (spec-v1.2 7.1): FR-E's TickContinue(T, HOP_B) arrives only after tick
+    /// T + 1. Hop A of T + 1 drops T's matured labels as HOP_LOST; T + 1 scores and publishes the (material) move
+    /// once; the late hop B of T is a no-op: no second publish, no second poke, no score.
+    function test_hopBDelayedPastTheNextClock_labelsHopLost_noDoublePublish() public {
+        _handTicks(12); // FR-E (H = 8) scores from tick 9 on; RR-E's min gap since the tick-1 poke has passed
+        uint64 epoch0 = _pub(frE).epoch;
+
+        _handBorrow(2, 20e18, 10); // L 0.90 -> 0.95: a material move for FR-E
+        Vm.Log[] memory lateB = _handTickLosingHop(frE, FR.HOP_B);
+        uint64 tickT = uint64(frE.core().lastTick);
+        assertEq(lateB.length, 1, "hop B of T held back");
+        _assertNotEmitted(address(frE), I.Scored.selector);
+        _assertNotEmitted(address(frE), I.PublishRequested.selector);
+        assertEq(frE.core().pendingB, tickT, "hop B of T still due");
+
+        // Tick T + 1 (the next clock): T's labels are dropped as HOP_LOST, then T + 1 runs and publishes once.
+        _handTick();
+        assertEq(_countLabelDrops(address(frE), FR.DROP_HOP_LOST), 3, "T's three matured labels: HOP_LOST");
+        assertEq(_countEmitted(address(frE), I.PublishRequested.selector), 1, "one publish, at T + 1");
+        assertEq(_pub(frE).epoch, epoch0 + 1);
+        assertEq(_countEmitted(address(frE), I.RRPoked.selector), 1, "one poke");
+        assertEq(frE.core().pendingB, 0);
+
+        // The delayed hop B of T arrives: nothing happens.
+        _deliverLate(lateB);
+        _assertNotEmitted(address(frE), I.Scored.selector);
+        _assertNotEmitted(address(frE), I.PublishRequested.selector);
+        _assertNotEmitted(address(frE), I.RRPoked.selector);
+        _assertNotEmitted(address(frE), I.ReactFailed.selector);
+        assertEq(_pub(frE).epoch, epoch0 + 1, "no double publish");
+        (IForecastStore.SourceState memory h,) = store.getMany(address(frE), _cloneIds(ARM_E));
+        assertEq(h.epoch, epoch0 + 1);
     }
 
     /* ---------------------------------------------------------------------------------------------------------- */
@@ -356,6 +461,23 @@ contract UnhappyPathsTest is LabStack {
             if (_arg0(payloads[i]) == rc) return payloads[i];
         }
         revert("no captured publish");
+    }
+
+    /// @dev keccak256 of FR's W and V (the heads hop C trains).
+    function _wv(ForesightReactive fr) internal view returns (bytes32) {
+        (uint256[6] memory w,, uint256[2] memory v) = fr.weights();
+        return keccak256(abi.encode(w, v));
+    }
+
+    function _countLabelDrops(address fr, uint8 reason) internal view returns (uint256 n) {
+        Vm.Log[] memory logs = _recordedLogs();
+        for (uint256 i; i < logs.length; ++i) {
+            Vm.Log memory l = logs[i];
+            if (
+                l.emitter == fr && l.topics.length == 3 && l.topics[0] == I.LabelDropped.selector
+                    && abi.decode(l.data, (uint8)) == reason
+            ) ++n;
+        }
     }
 
     function _lastQ90(ForesightReactive fr) internal view returns (uint256 q) {

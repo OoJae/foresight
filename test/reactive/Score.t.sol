@@ -94,6 +94,30 @@ contract ScoreTest is ScoreFixtures {
         assertEq(hu + hd, 0);
     }
 
+    /// Restored v1.1 pin (the kernel is unchanged in v1.2): over a long run at the 10% target miss rate an offset stays
+    /// put up to rounding. Each step rounds gamma * err to Q24 once (gamma 0.001: +15,099 up, -1,678 down), a bias of 3
+    /// ulps per 10 labels, 1.8e-5 over 1,000 labels; ENS's gamma_E = 131 (+118 / -13) drifts by 1 ulp per 10 labels.
+    function test_aci_longRunDrift_atTheTargetMissRate() public view {
+        uint32[2] memory gs = [uint32(16_777), G_ENS];
+        int256[2] memory bound_ = [int256(1000), 200];
+        for (uint256 k; k < 2; ++k) {
+            int256 t;
+            for (uint256 i; i < 1000; ++i) {
+                (t,) = h.aci(t, gs[k], i % 10 == 0);
+            }
+            assertLe(t < 0 ? -t : t, bound_[k], "drift at the target miss rate");
+        }
+        // Off target the offset moves the right way: 20% misses raise it, 5% lower it.
+        int256 up;
+        int256 down;
+        for (uint256 i; i < 1000; ++i) {
+            (up,) = h.aci(up, 16_777, i % 5 == 0);
+            (down,) = h.aci(down, 16_777, i % 20 == 0);
+        }
+        assertGt(up, 1_000_000, "20% misses: +0.1 * gamma * 1,000 = +0.1 Q24 order");
+        assertLt(down, -400_000, "5% misses: -0.05 * gamma * 1,000");
+    }
+
     function test_aci_clampsAndCountsHits() public view {
         (int256 t, uint256 hits) = h.aci(FR.THETA_HI_Q24, uint32(Q24), true);
         assertEq(t, FR.THETA_HI_Q24);
@@ -160,14 +184,15 @@ contract ScoreTest is ScoreFixtures {
         h.setParams(Params({ eta: 0, linEta: 0, gModel: g[0], gLin: g[2], gCp: g[1], gFrz: g[3], handA: 0, handB: 0 }));
         h.setEns(I.EnsParams(g[4], g[5], g[6], 207_126, 0));
         h.setTheta(3, _tw(t, 7, 6, 5, 4));
+        // Every lane anywhere on the D43 grid [0, 65,535] (a committed lane may exceed 1); the label y <= 2^15.
         Lanes memory l = Lanes({
-            pub: r % (Q15 + 1),
-            cp1: (r >> 16) % (Q15 + 1),
-            cp2: (r >> 32) % (Q15 + 1),
-            cp3: (r >> 48) % (Q15 + 1),
-            esn: (r >> 64) % (Q15 + 1),
-            lin: (r >> 80) % (Q15 + 1),
-            frz: (r >> 96) % (Q15 + 1)
+            pub: r & 0xffff,
+            cp1: (r >> 16) & 0xffff,
+            cp2: (r >> 32) & 0xffff,
+            cp3: (r >> 48) & 0xffff,
+            esn: (r >> 64) & 0xffff,
+            lin: (r >> 80) & 0xffff,
+            frz: (r >> 96) & 0xffff
         });
         uint256 y = (r >> 112) % (Q15 + 1);
         bool model = (r >> 128) % 2 == 0;
@@ -261,6 +286,32 @@ contract ScoreTest is ScoreFixtures {
         assertEq((tw >> FR.TH_NHI_SHIFT) & 0xffff, 0xffff, "nHi saturated");
         assertEq((tw >> FR.TH_COVHI_SHIFT) & 0xffff, 0xfff0, "covHi stops with nHi");
         assertEq(tw >> 248, 0xab, "bits 248..255 ride along");
+    }
+
+    /// D43: committed lanes above 1 (up to 65,535) are scored as they are. A published lane at or above 1 covers a
+    /// locked label (y = 2^15); its loss is q - y (it over-forecasts); the ACI offsets of covering lanes move down; the
+    /// Hedge losses are the wide lanes. (On chain q*_FRZ stays <= 2^15; `labelV12` reads lane 240 as any uint16.)
+    function test_label_d43_wideLanes_coverTheLockedLabel() public {
+        int256[7] memory t;
+        h.setTheta(0, _tw(t, 0, 0, 0, 0));
+        uint256 y = Q15; // u = 1 over the horizon
+        Lanes memory l =
+            Lanes({ pub: 34_078, cp1: 34_406, cp2: 34_406, cp3: 0xffff, esn: Q15, lin: Q15 - 1, frz: 40_000 });
+        uint256 before = h.hx(0);
+        (uint256 add, bool covered, uint256 hxOut,) = h.label(0, _w2(l, 1, FR.STRATUM_HIGH_U), y, true);
+        assertTrue(covered, "lane 192 >= 1 covers the locked label");
+        assertEq(add & ((uint256(1) << 56) - 1), 34_078 - Q15, "pub loss: q - y");
+        assertEq((add >> 56) & ((uint256(1) << 56) - 1), 34_406 - Q15, "CP1 loss");
+        assertEq((add >> 168) & ((uint256(1) << 56) - 1), 40_000 - Q15, "lane 240 is read as uint16 (any value)");
+        assertEq((add >> 224) & 0xff, 1, "covered bit");
+        uint256 tw = h.theta(0);
+        assertEq((tw >> FR.TH_COV_SHIFT) & 0xffffff, 1, "counted as covered");
+        assertEq((tw >> FR.TH_COVHI_SHIFT) & 0xffff, 1, "and in the u >= 0.95 stratum");
+        assertEq(_th(tw, FR.TH_ENS), -13, "ENS covered: -13");
+        (int256 linMiss,) = h.aci(0, G_LIN, true);
+        assertEq(_th(tw, FR.TH_LIN), linMiss, "LIN at 32,767 misses y = 32,768");
+        assertEq(hxOut, h.hedgeStep(before, _lossWord(y, l), BETA), "Hedge on the wide lanes");
+        assertEq(h.loss10(y, 0xffff), 0xffff - Q15, "loss10 at the top of the grid");
     }
 
     /* ------------------------------------------------ block lanes ------------------------------------------------ */

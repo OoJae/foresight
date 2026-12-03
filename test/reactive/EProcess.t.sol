@@ -14,6 +14,8 @@ import { ScoreFixtures } from "./Score.t.sol";
 contract EProcessTest is ScoreFixtures {
     ScoreHarness internal h;
     int256 internal constant E_OPEN = 38_630_968; // ln 10, Q24
+    int256 internal constant LN_HALF_Q24 = -11_629_080; // floor(ln(1/2) * 2^24)
+    int256 internal constant LN_055_Q24 = -10_030_041; // floor(ln(0.55) * 2^24)
 
     function setUp() public {
         h = new ScoreHarness(); // H = 8
@@ -49,9 +51,10 @@ contract EProcessTest is ScoreFixtures {
         uint256 den;
         for (uint256 k; k < 4; ++k) {
             uint256 r = uint256(keccak256(abi.encode(seed, k)));
+            // y <= 2^15; the lanes anywhere on the D43 grid [0, 65,535] (the Lipschitz bound does not need q <= 1).
             uint256 y = r % (Q15 + 1);
-            uint256 qc = (r >> 16) % (Q15 + 1);
-            uint256 qp = (r >> 32) % (Q15 + 1);
+            uint256 qc = (r >> 16) & 0xffff;
+            uint256 qp = (r >> 32) & 0xffff;
             int256 n = int256(ForesightScore.loss10(y, qc)) - int256(ForesightScore.loss10(y, qp));
             uint256 dk = 9 * (qc > qp ? qc - qp : qp - qc);
             assertLe(n < 0 ? uint256(-n) : uint256(n), dk, "per label");
@@ -124,6 +127,87 @@ contract EProcessTest is ScoreFixtures {
         for (uint256 j = 8; j < 16; ++j) {
             assertEq((shadow >> (16 * j)) & 0xffff, 32_768, "lanes >= H are never written");
         }
+    }
+
+    /// Restored pin (v1.1's lane-invariant fuzz, on the v1.2 step): every lane stays a valid wealth process under
+    /// bets built as `scoreV12` builds them (1 to 4 labels a tick, lanes anywhere on the D43 grid): lambda in [0, 1/2],
+    /// A >= 1, and a step loses at most ln(1/2) (|d| <= 1, lambda <= 1/2), at most ln(0.55) when |d| <= 0.9.
+    function testFuzz_lanesStayValidWealthProcesses(uint256 seed) public {
+        for (uint256 t; t < 120; ++t) {
+            uint256 r = uint256(keccak256(abi.encode(seed, t)));
+            int256 num;
+            uint256 den;
+            uint256 n = 1 + r % 4;
+            for (uint256 k; k < n; ++k) {
+                uint256 rk = uint256(keccak256(abi.encode(r, k)));
+                uint256 y = rk % (Q15 + 1);
+                uint256 qc = (rk >> 16) & 0xffff;
+                uint256 qp = (rk >> 32) & 0xffff;
+                if (rk % 5 == 0) qp = qc + (rk >> 48) % 64 > 0xffff ? qc : qc + (rk >> 48) % 64; // near-ties
+                num += int256(ForesightScore.loss10(y, qc)) - int256(ForesightScore.loss10(y, qp));
+                den += 9 * (qc > qp ? qc - qp : qp - qc);
+            }
+            uint256 j = (r >> 8) % 8;
+            (int256 before,,) = h.lane(0, j);
+            h.eprocess(0, j, num, den);
+            (int256 logE, uint256 lam, uint256 A) = h.lane(0, j);
+            if (den == 0) {
+                assertEq(logE, before, "no bet");
+                continue;
+            }
+            assertGe(logE - before, LN_HALF_Q24 - 2, "a step loses at most ln(1/2) (floors: 2 ulps)");
+            if (10 * (num < 0 ? uint256(-num) : uint256(num)) <= 9 * den) {
+                assertGe(logE - before, LN_055_Q24 - 2, "|d| <= 0.9: at most ln(0.55) (floors: 2 ulps)");
+            }
+            assertLe(lam, uint256(1) << 23, "lambda <= 1/2");
+            assertGe(A, Q24, "A >= 1");
+        }
+    }
+
+    /// Restored pin: Q.ln1pQ24 (which the written-out series of `eprocessV12` equals, testFuzz_ln1pSeries_equalsQ)
+    /// against floor(ln(1 + x) * 2^24) from 80-digit decimal arithmetic (Python `decimal`), x = X / 2^48, over the
+    /// e-process range |x| <= 1/2. It is floored: never above the true value (conservative wealth).
+    function test_ln1p_matchesHighPrecisionReference() public pure {
+        int256[15] memory xs = [
+            -int256(1 << 47),
+            -126_663_739_519_795,
+            -70_368_744_177_664,
+            -56_294_995_342_131,
+            -28_147_497_671_066,
+            -28_147_497_671,
+            -1,
+            1,
+            28_147_497_671,
+            14_073_748_835_533,
+            28_147_497_671_066,
+            56_294_995_342_131,
+            70_368_744_177_664,
+            126_663_739_519_795,
+            int256(1 << 47)
+        ];
+        int256[15] memory want = [
+            int256(-11_629_080),
+            -10_030_041,
+            -4_826_505,
+            -3_743_728,
+            -1_767_657,
+            -1678,
+            -1,
+            0,
+            1677,
+            818_563,
+            1_599_039,
+            3_058_848,
+            3_743_727,
+            6_233_802,
+            6_802_575
+        ];
+        for (uint256 i; i < 15; ++i) {
+            int256 got = Q.ln1pQ24(xs[i]);
+            assertLe(got, want[i], "never above the true value");
+            assertGe(got, want[i] - 1, "within one ulp");
+        }
+        assertEq(Q.ln1pQ24(0), 0);
     }
 
     /* --------------------------------------------------- growth --------------------------------------------------- */

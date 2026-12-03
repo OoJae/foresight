@@ -182,12 +182,14 @@ library ForesightTick {
 
     /// @dev Any |q*_pub - last published q90| >= 2 pp (spec 5.3) among the commitments `w2s` of the latest tick. Never
     /// while CLOSED in MODEL and BASELINE (a closed gate never pokes, spec-v1.2 4.1, 6); TRIGGER ignores the tier.
+    /// D43: q*_pub is compared as it would be published (`Q.storeWad`, cut to 1e18), against the last published q90
+    /// (`lastQ90`, also cut): a lane that moves above 1 changes nothing the store would see, so it is never material.
     function _material(Layout storage s, Core memory c, uint256[4] memory w2s) private view returns (bool) {
         if (c.mode != FR.MODE_TRIGGER && c.tier == FR.TIER_CLOSED) return false;
         uint256 last = s.lastQ90;
         for (uint256 m; m < FR.MAX_SLOTS; ++m) {
             if ((c.activeMask >> m) & 1 == 0) continue;
-            uint256 q = ((w2s[m] >> FR.LANE_PUB) & 0xffff) * FR.WAD_PER_Q15;
+            uint256 q = Q.storeWad((w2s[m] >> FR.LANE_PUB) & 0xffff);
             uint256 l = uint64(last >> (64 * m));
             if ((q > l ? q - l : l - q) >= FR.DELTA_Q90_WAD) return true;
         }
@@ -333,9 +335,10 @@ library ForesightTick {
     }
 
     /// @notice The commitment of one MODEL market (spec-v1.2 3.3, 3.5, 7.2), shared by hop A and `predictNow`: the
-    /// feature lanes `fWord` (f1..f5, f9), CP1..CP3 = u + theta, ESN = qE + theta_ESN, LIN = qL + theta_LIN (each
-    /// clamped to [0, 1] in Q15), theta_FRZ at commit (int16 Q15; q*_FRZ = F . z + theta_FRZ is evaluated at maturity),
-    /// and q*_ENS = mixQ15(hx, ., theta_ENS) in the published lane 192. Tick and strata are the caller's.
+    /// feature lanes `fWord` (f1..f5, f9), CP1..CP3 = u + theta, ESN = qE + theta_ESN, LIN = qL + theta_LIN (each on
+    /// the D43 lane grid, `Q.q15Wide`: [0, 65,535] in Q15, so a lane may exceed 2^15 = 1), theta_FRZ at commit (int16
+    /// Q15; q*_FRZ = F . z + theta_FRZ is evaluated at maturity), and q*_ENS = mixQ15(hx, ., theta_ENS) in the published
+    /// lane 192 (also on the wide grid; only the value sent to the store is cut to 1). Tick and strata are the caller's.
     /// @param uT Utilization (Q24). @param qE, qL The raw ESN and LIN outputs (Q24). @param tw The theta word.
     /// @param hx The Hedge book (its cache is the one hop B(T - 1) wrote).
     function commitWord(uint256 fWord, uint256 uT, int256 qE, int256 qL, uint256 tw, uint256 hx)
@@ -345,23 +348,24 @@ library ForesightTick {
     {
         int256 u = int256(uT);
         w2 = fWord;
-        w2 |= Q.q15Clamped(u + Q.lane24(tw, 24 * FR.TH_CP2)) << FR.LANE_CP2;
-        w2 |= Q.q15Clamped(u + Q.lane24(tw, 24 * FR.TH_CP3)) << FR.LANE_CP3;
-        w2 |= Q.q15Clamped(qE + Q.lane24(tw, 24 * FR.TH_ESN)) << FR.LANE_ESN;
-        w2 |= Q.q15Clamped(u + Q.lane24(tw, 24 * FR.TH_CP1)) << FR.LANE_CP1;
-        w2 |= Q.q15Clamped(qL + Q.lane24(tw, 24 * FR.TH_LIN)) << FR.LANE_LIN;
+        w2 |= Q.q15Wide(u + Q.lane24(tw, 24 * FR.TH_CP2)) << FR.LANE_CP2;
+        w2 |= Q.q15Wide(u + Q.lane24(tw, 24 * FR.TH_CP3)) << FR.LANE_CP3;
+        w2 |= Q.q15Wide(qE + Q.lane24(tw, 24 * FR.TH_ESN)) << FR.LANE_ESN;
+        w2 |= Q.q15Wide(u + Q.lane24(tw, 24 * FR.TH_CP1)) << FR.LANE_CP1;
+        w2 |= Q.q15Wide(qL + Q.lane24(tw, 24 * FR.TH_LIN)) << FR.LANE_LIN;
         w2 |= (uint256(Q.rshift(Q.lane24(tw, 24 * FR.TH_FRZ), 9)) & 0xffff) << FR.LANE_FRZ;
         w2 |= ForesightScore.mixQ15(hx, w2, Q.lane24(tw, 24 * FR.TH_ENS)) << FR.LANE_PUB;
     }
 
     /// @notice The commitment of one BASELINE or TRIGGER market (spec-v1.2 4.1, D12), shared with `predictNow`: CP1 =
     /// u + theta_CP1 in lane 208 and, in the published lane 192, the Aave hand rule max(CP1, u + handB) when Aave u >=
-    /// handA (disabled in v1.2 by handA = 2.0). Every other lane is 0; tick and strata are the caller's.
+    /// handA (disabled in v1.2 by handA = 2.0). Both on the D43 lane grid (`Q.q15Wide`); every other lane is 0; tick
+    /// and strata are the caller's.
     function commitBaseline(uint256 uT, uint256 tw, uint256 ua, Params memory p) internal pure returns (uint256) {
         int256 qC = int256(uT) + Q.lane24(tw, 24 * FR.TH_CP1);
         int256 qH = qC;
         if (ua >= p.handA) qH = Q.max(qC, int256(uT + p.handB));
-        return (Q.q15Clamped(qH) << FR.LANE_PUB) | (Q.q15Clamped(qC) << FR.LANE_CP1);
+        return (Q.q15Wide(qH) << FR.LANE_PUB) | (Q.q15Wide(qC) << FR.LANE_CP1);
     }
 
     /// @dev BASELINE and TRIGGER: `commitBaseline`. No brain, no reservoir.
@@ -458,7 +462,8 @@ library ForesightTick {
                 y = Q.maxLaneU16(Q.rotr16(mk.uHist, (tc + 1) & 15), H);
                 if (y > FR.Q15) y = FR.Q15;
                 if (model) {
-                    // FROZEN: q*_F = F . z_{T-H} + theta_F(T - H), from the committed z.
+                    // FROZEN: q*_F = F . z_{T-H} + theta_F(T - H), from the committed z. D43 lists the committed lanes
+                    // only: q*_FRZ (evaluated here, never mixed or published) stays clamped to [0, 1].
                     if (!fLoaded) {
                         F = s.F;
                         fLoaded = true;

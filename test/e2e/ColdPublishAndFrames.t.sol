@@ -19,10 +19,16 @@ import { LabStack } from "./helpers/LabStack.sol";
 ///   (extraGas 80k, maxChargeGas 50k, coefficient 1.1), with every account cooled and Base-like fees, the store paying
 ///   its own callback;
 /// - **same-block multi-log frames**: several mainnet transactions with several logs each, replayed in one Base block,
-///   all reach both FR instances and their mirrors equal the driver's.
+///   all reach every FR instance and their mirrors equal the driver's.
+///
+/// v1.2 (spec-v1.2 D12, 4.1, 6): FR-BASE is gated like FR-LAB, so its first forecast is a CLOSED status publish that
+/// never pokes. The poke path is tested on FR-E (TRIGGER, slot 1 = arm E), whose first forecast is material (a move
+/// from no publish) whatever the tier: the same 3-id setForecast through the same store, then ack and poke.
 contract ColdPublishAndFramesTest is LabStack {
     function setUp() public {
-        _deployStack(_handConfig(false, 0, false));
+        StackConfig memory c = _handConfig(false, 0, false);
+        c.armE = true;
+        _deployStack(c);
         _openHand();
     }
 
@@ -41,12 +47,12 @@ contract ColdPublishAndFramesTest is LabStack {
         _handTick();
         _env.contractRegistered[address(store)] = true;
         (uint64[] memory limits, bytes[] memory payloads) = _capturedCallbacks(address(store));
-        assertEq(payloads.length, 2, "FR-LAB status publish and FR-BASE's first forecast");
-        bytes memory payload;
+        assertEq(payloads.length, 3, "FR-LAB's and FR-BASE's status publishes, FR-E's first (material) forecast");
         for (uint256 i; i < payloads.length; ++i) {
             assertEq(limits[i], PUBLISH_GAS, "requested at the 600k publish gas limit");
-            if (_arg0(payloads[i]) == address(frBase)) payload = payloads[i];
         }
+        bytes memory payload = _payloadOf(payloads, address(frE));
+        assertTrue(_pub(frE).pending & FR.P_MATERIAL != 0, "FR-E's first forecast is material");
 
         // Base-like fees; every account the delivery touches is cold, as in a fresh transaction.
         vm.fee(0.005 gwei);
@@ -55,7 +61,7 @@ contract ColdPublishAndFramesTest is LabStack {
         uint256 storeBalance = address(store).balance;
         (bool ok, uint256 txGas) = _deliverByHand(address(store), payload, PUBLISH_GAS);
         assertTrue(ok);
-        (IForecastStore.SourceState memory h, uint64[] memory q) = store.getMany(address(frBase), _cloneIds(ARM_D));
+        (IForecastStore.SourceState memory h, uint64[] memory q) = store.getMany(address(frE), _cloneIds(ARM_E));
         assertEq(h.epoch, 1, "the cold publish landed");
         assertEq(q.length, 3);
         assertLt(txGas, PUBLISH_GAS, "within the callback gas limit");
@@ -63,11 +69,11 @@ contract ColdPublishAndFramesTest is LabStack {
         assertLt(address(store).balance, storeBalance);
         console2.log("cold setForecast (3 ids) through the live-parameter proxy, tx gas:", txGas);
 
-        // The ack flows back into the loop: FR-BASE clears its publish and pokes RR-D.
+        // The ack flows back into the loop: FR-E clears its publish and pokes RR-E.
         _settle();
-        _assertEmitted(address(frBase), I.AckReceived.selector);
-        _assertEmitted(address(frBase), I.RRPoked.selector);
-        assertEq(_pub(frBase).inFlight, 0);
+        _assertEmitted(address(frE), I.AckReceived.selector);
+        _assertEmitted(address(frE), I.RRPoked.selector);
+        assertEq(_pub(frE).inFlight, 0);
     }
 
     /// Below the limit the proxy keeps back (extraGas + maxChargeGas = 130k) plus the store's need, the callback fails
@@ -77,18 +83,25 @@ contract ColdPublishAndFramesTest is LabStack {
         _handTick();
         _env.contractRegistered[address(store)] = true;
         (, bytes[] memory payloads) = _capturedCallbacks(address(store));
-        bytes memory payload = _arg0(payloads[0]) == address(frBase) ? payloads[0] : payloads[1];
+        bytes memory payload = _payloadOf(payloads, address(frE));
         _cool();
         (bool ok,) = _deliverByHand(address(store), payload, 200_000);
         assertTrue(ok, "the proxy swallows the failure");
-        (IForecastStore.SourceState memory h,) = store.getMany(address(frBase), _cloneIds(ARM_D));
+        (IForecastStore.SourceState memory h,) = store.getMany(address(frE), _cloneIds(ARM_E));
         assertEq(h.epoch, 0, "nothing stored");
         _settle();
         _assertNotEmitted(address(store), TOPIC_FORECAST_ACK);
 
         _handTick(); // timeout and resend under epoch 2, delivered by the network
-        (h,) = store.getMany(address(frBase), _cloneIds(ARM_D));
+        (h,) = store.getMany(address(frE), _cloneIds(ARM_E));
         assertEq(h.epoch, 2);
+    }
+
+    function _payloadOf(bytes[] memory payloads, address rc) internal pure returns (bytes memory) {
+        for (uint256 i; i < payloads.length; ++i) {
+            if (_arg0(payloads[i]) == rc) return payloads[i];
+        }
+        revert("no captured publish");
     }
 
     function _cool() internal {
@@ -128,12 +141,14 @@ contract ColdPublishAndFramesTest is LabStack {
         assertEq(driver.logCount(), n, "every log replayed");
         _assertMirrorsMatchDriver(frLab);
         _assertMirrorsMatchDriver(frBase);
+        _assertMirrorsMatchDriver(frE);
         assertGt(frLab.aave().uaCur, 0, "the Aave update in the same transaction was routed too");
         _assertNotEmitted(address(frLab), I.ReactFailed.selector);
 
         _handTick();
         _assertNotEmitted(address(frLab), I.MirrorDrift.selector);
         _assertNotEmitted(address(frBase), I.MirrorDrift.selector);
+        _assertNotEmitted(address(frE), I.MirrorDrift.selector);
         _assertNotEmitted(address(frLab), I.IntegrityStrike.selector);
     }
 
@@ -142,7 +157,7 @@ contract ColdPublishAndFramesTest is LabStack {
     /// dropped. The next TapeTick's truth exposes the gap (MirrorDrift, an integrity strike) and resyncs the mirror:
     /// the integrity path works, and the upstream fix (a per-log index and hash) is what removes the need for the flag.
     function test_sameBlockFrames_withoutSynthIndex_laterLogsAreDropped_andTheTickCatchesIt() public {
-        frLab.setFlags(FR.F_SPLIT); // FR-LAB without the synthetic index; FR-BASE keeps it
+        frLab.setFlags(FR.F_SPLIT); // FR-LAB without the synthetic index; FR-BASE and FR-E keep it
         _handTick();
         _burst();
         (uint256 tsa,) = driver.mirror(1);

@@ -15,8 +15,9 @@ import { Pack } from "./Pack.sol";
 /// artifact, which saves the cold library access of a separate DELEGATECALL in every hop B.
 ///
 /// Per label (test-then-train: these commitments were fixed H ticks ago):
-/// - loss: rho(y, q) = (y - q)(0.9 - 1{y < q}), with y and q in Q15 and q clamped to [0, 1]. 10 rho is then an exact
-///   integer (9 (y - q) or q - y), so the per-block sums carry no rounding at all;
+/// - loss: rho(y, q) = (y - q)(0.9 - 1{y < q}), with y in [0, 2^15] (u <= 1) and q the committed lane in [0, 65,535]
+///   (Q15; D43: a committed lane may exceed 1, only the published q90 is cut to 1; q*_FRZ stays in [0, 2^15]). 10 rho
+///   is then an exact integer (9 (y - q) or q - y, at most 9 * 2^15 < 2^19), so the per-block sums carry no rounding;
 /// - calibration (ACI, per market and predictor): theta += gamma (1{y > q*} - 0.1), clamped to [-0.2, 0.3], one
 ///   half-to-even rounding in Q24. Clamp hits are counted;
 /// - coverage of the published predictor, per market (and for u >= 0.95 at commit); the Hedge update (MODEL).
@@ -212,7 +213,8 @@ library ForesightScore {
     /// @dev ACI, each `aci` (one half-to-even rounding in Q24, clamp to [-0.2, 0.3], hits counted), on the miss of its
     /// own committed lane: CP1 (gammaCp) in every mode; in MODEL also ESN (gammaModel), LIN (gammaLin), FRZ
     /// (gammaFrz), CP2 and CP3 (EnsParams) and ENS (gammaEns, on the published lane). Outside MODEL the other six
-    /// offsets are kept. The Hedge losses are the committed (clamped) lanes [CP1, CP2, CP3, ESN, LIN].
+    /// offsets are kept. The Hedge losses are the committed lanes [CP1, CP2, CP3, ESN, LIN]. Every lane is read as
+    /// uint16 in [0, 65,535] (D43: a committed lane may exceed 2^15 = 1); y <= 2^15, so a lane at or above 1 covers.
     function labelV12(
         Market storage mk,
         Params memory p,
@@ -446,10 +448,12 @@ library ForesightScore {
     }
 
     /// @notice The ensemble mix of spec 3.5, used by `_commit` (hop A) and `predictNow`: with the cached weights m_i of
-    /// `hx` and the committed, clamped Q15 expert lanes of `w2` (CP1 208, CP2 80, CP3 96, ESN 144, LIN 224),
-    /// q*_ENS = q15Clamped(udivHE((sum_i m_i q_i) << 9, sum_i m_i) + thetaEnsQ24).
+    /// `hx` and the committed Q15 expert lanes of `w2` (CP1 208, CP2 80, CP3 96, ESN 144, LIN 224; each in [0, 65,535]
+    /// since D43), q*_ENS = q15Wide(udivHE((sum_i m_i q_i) << 9, sum_i m_i) + thetaEnsQ24), in [0, 65,535] (D43: on the
+    /// committed lane grid, not cut to 1; only the published q90 is, `Q.storeWad`).
     /// @dev The cache of a valid book has a lane at 32,768, so the denominator is >= 32,768. An all-zero cache (an hx
-    /// word never written, whose log-weights are then all 0) is read as the uniform book it encodes.
+    /// word never written, whose log-weights are then all 0) is read as the uniform book it encodes. num < 5 * 2^15 *
+    /// 2^16 = 2^34.4, so num << 9 cannot overflow.
     function mixQ15(uint256 hx, uint256 w2, int256 thetaEnsQ24) internal pure returns (uint256 qEnsQ15) {
         uint256 num;
         uint256 den;
@@ -476,7 +480,7 @@ library ForesightScore {
                 )
             )
         }
-        return Q.q15Clamped(int256(Q.udivHE(num << 9, den)) + thetaEnsQ24);
+        return Q.q15Wide(int256(Q.udivHE(num << 9, den)) + thetaEnsQ24);
     }
 
     /// @notice A fresh Hedge book: v_i = 0, m_i = 32,768 (uniform). Used by `setSlot` and `initState`.
@@ -689,7 +693,8 @@ library ForesightScore {
     /// - CALIBRATED needs integrity, evidence and the window coverage in the open band (from CLOSED) or in the stay
     ///   band (otherwise); EARNED also needs ln(min_j E_j) >= eOpen and stays while >= eClose.
     /// Reasons: INTEGRITY, NO_EVIDENCE, MISCALIBRATED, OK, EVIDENCE, EVIDENCE_LOST. There is no ratio test (INFERIOR is
-    /// never set) and no SKILL badge. TierChanged reports the window ratio L_pub / L_CP1 (report only) and coverage.
+    /// never set) and no SKILL badge. TierChanged reports the window ratio L_pub / L_CP1 (report only), coverage and
+    /// ln(min_j E_j), in WAD, the ratio and ln E saturated at the uint64 / int64 bounds instead of wrapping.
     function evaluateV12(Layout storage s, ScoreBoard storage sb, Board memory b, uint256 H, uint256 T)
         internal
         returns (uint256 out)
@@ -718,8 +723,17 @@ library ForesightScore {
         }
         if (to != from) {
             (uint256 ratio, uint256 cov,,) = windowStatsV12(sb.window);
+            // WAD, saturated rather than wrapped: the ratio (< 2^32 in Q24) passes uint64 above ~18.4, ln E (|eMin| <
+            // 2^29 in Q24) passes int64 above ~9.22 nats (E > ~1e4). cov <= 1 always fits.
+            uint256 rW = ratio * 1e18 >> 24;
+            int256 eW = eMin * 1e18 >> 24;
             emit I.TierChanged(
-                from, to, reason, uint64(ratio * 1e18 >> 24), uint64(cov * 1e18 >> 24), int64(eMin * 1e18 >> 24)
+                from,
+                to,
+                reason,
+                uint64(rW > type(uint64).max ? type(uint64).max : rW),
+                uint64(cov * 1e18 >> 24),
+                int64(eW > type(int64).max ? type(int64).max : eW < type(int64).min ? type(int64).min : eW)
             );
             out = FR.OUT_TIER_CHANGED | (to < from ? FR.OUT_DOWNGRADE : 0);
         }

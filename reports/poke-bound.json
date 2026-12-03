@@ -1,0 +1,35 @@
+{
+  "definition": "spec-v1.2 D41: after a TRIM run (gate open) from a seeded random snapshot (team fixture: USDC, 6 decimals; Equalize as the bot; third-party supply 500-5,000 per market, a 1,000-6,000 deposit, up to 45% of it in each of markets 1 and 2, borrows 0-98% of supply), margin = W_after - min(W_now, floor target); W = idle + the vault's withdrawable part of the liquidity market; floor target = 1500 bps of total assets. Two forecast domains per market: q90 between u now and 1, and q90 anywhere in [0, 1]. Exploratory: records, never gates (build plan P5).",
+  "forecastAnywhere": {
+    "firstCounterexampleSeed": 0,
+    "minMarginAssets": 0,
+    "minMarginBpsOfTotalAssets": 0,
+    "negativeMarginRuns": 0,
+    "runs": 128,
+    "runsBelowTheBotsRun": 0,
+    "runsBelowWNow": 50,
+    "runsExecuted": 127,
+    "runsTrimmed": 21,
+    "worstFloor": 471000000,
+    "worstSeed": 52,
+    "worstWAfter": 471000000,
+    "worstWBot": 314000000,
+    "worstWNow": 785000000
+  },
+  "forecastAtOrAboveNow": {
+    "firstCounterexampleSeed": 0,
+    "minMarginAssets": 0,
+    "minMarginBpsOfTotalAssets": 0,
+    "negativeMarginRuns": 0,
+    "runs": 128,
+    "runsBelowTheBotsRun": 0,
+    "runsBelowWNow": 48,
+    "runsExecuted": 127,
+    "runsTrimmed": 25,
+    "worstFloor": 471000000,
+    "worstSeed": 52,
+    "worstWAfter": 471000000,
+    "worstWBot": 314000000,
+    "worstWNow": 785000000
+  }
+}

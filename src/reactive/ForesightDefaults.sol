@@ -44,8 +44,8 @@ library ForesightDefaults {
 
     function tiers() internal pure returns (I.TierParams memory) {
         return I.TierParams({
-            eOpenQ24: 38_630_968, // ln 10
-            eCloseQ24: 27_001_888, // ln 5
+            eOpenQ24: 38_630_968, // ceil(ln 10 * 2^24)
+            eCloseQ24: 27_001_888, // ceil(ln 5 * 2^24)
             dropMaxBps: 1000,
             holdTicks: 32,
             minLabelsPerH: 100,

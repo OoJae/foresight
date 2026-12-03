@@ -1,0 +1,36 @@
+{
+  "_comment": "ForesightReactive v1.2 parameters (docs/spec-v1.2.md 3.2, 4.4, 7.5), read by script/lib/FRConfig.sol for every instance: FR-LAB (MODEL), FR-BASE (BASELINE), FR-E (TRIGGER) and FR-MAIN (MODEL). One file, so every instance gets the same TierParams (spec-v1.2 6: equal tierParamsHash in ConfigLocked). Q24 values are round(x * 2^24), half to even; eOpen and eClose are ceil(ln 10 * 2^24) and ceil(ln 5 * 2^24). test/e2e/GateParity.t.sol pins every value to ForesightDefaults. Frozen by spec-v1.2 D29: a change after any v1.2 run touches KelpDAO is a disclosed deviation.",
+  "model": {
+    "H": 8,
+    "leakShift": 1,
+    "etaQ24": 10486,
+    "linEtaQ24": 10486,
+    "gammaModelQ24": 1049,
+    "gammaLinQ24": 1049,
+    "gammaCpQ24": 4194,
+    "gammaFrzQ24": 1049,
+    "handAQ24": 33554432,
+    "handBQ24": 0
+  },
+  "ens": {
+    "gammaCp2Q24": 8389,
+    "gammaCp3Q24": 16777,
+    "gammaEnsQ24": 131,
+    "betaQ24": 207126,
+    "alphaQ24": 0
+  },
+  "tiers": {
+    "eOpenQ24": 38630968,
+    "eCloseQ24": 27001888,
+    "dropMaxBps": 1000,
+    "holdTicks": 32,
+    "minLabelsPerH": 100,
+    "lossMinQ24": 8389,
+    "covOpenLoQ24": 14428406,
+    "covOpenHiQ24": 15770583,
+    "covCloseLoQ24": 13925089,
+    "covCloseHiQ24": 16273900,
+    "driftTolQ24": 168,
+    "maxTickGapSecs": 0
+  }
+}

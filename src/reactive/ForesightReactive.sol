@@ -294,7 +294,8 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
     }
 
     /// @dev setForecast(address(0), ++epoch, ttl, flags, publishIds, q90, wHash) through the system contract: the q90s
-    /// are the published lane of ring[t], the modelTag the cached wHash of the W that committed them. A downgrade to
+    /// are the published lane of ring[t] cut to 1 (D43, `Q.storeWad`: the lane may exceed 2^15, the store never sees
+    /// more than 1e18), the modelTag the cached wHash of the W that committed them. A downgrade to
     /// CLOSED re-sends the last q90 with WIND_DOWN for the rest of its TTL ("no snap-back"); the bot plan resumes when
     /// it expires on Base.
     function _publish(Layout storage s, Core memory c, StoreCfg memory st, Pub memory p, uint256 t, uint8 trig, uint8 tr)
@@ -335,7 +336,7 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
             ids[k] = mk.publishId;
             uint64 q = keepLast
                 ? uint64(last >> (64 * m))
-                : uint64(((mk.ring[r][2] >> FR.LANE_PUB) & 0xffff) * FR.WAD_PER_Q15);
+                : uint64(Q.storeWad((mk.ring[r][2] >> FR.LANE_PUB) & 0xffff));
             q90[k++] = q;
             next |= uint256(q) << (64 * m);
         }
@@ -690,7 +691,9 @@ contract ForesightReactive is AbstractReactive, IForesightReactive {
 
     /// @notice The forecasts a tick would commit now for slot i, WAD (spec-v1.2 7.8), by hop A's commit math, from the
     /// current state x, theta and Hedge book, the features of the last tick and the mirror's utilization. Right after
-    /// hop A they equal that tick's `Committed` lanes; `qFrz` is the value hop B scores at maturity.
+    /// hop A they equal that tick's `Committed` lanes; `qFrz` is the value hop B scores at maturity. D43: the first six
+    /// are committed lane values, so each may exceed 1e18 (up to 65,535 / 32,768 WAD); a publish sends min(qEns, 1e18);
+    /// qFrz stays <= 1e18.
     function predictNow(uint8 i)
         external
         view

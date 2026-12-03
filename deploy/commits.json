@@ -1,0 +1,127 @@
+{
+  "_comment": "The PreRegistry commitments (build plan section 4 O3; PREREG F2; spec-v1.2 D30), read by script/Commit.s.sol. Each entry's hash is computed from its source file when the script runs, never typed here. Sources: sha256File (the first 64 hex digits: a sha256sum line), initState (an FRConfig InitState file, both its hashes checked; field stateHash | modelHash), json (a bytes32 at `field`), tierParams / modelParams (ConfigLocked's tierParamsHash / modelParamsHash of an fr-params file: keccak256(abi.encode(TierParams)) and keccak256(abi.encode(ModelParams, EnsParams))), keccakFile (keccak256 of the file's bytes). Kinds are left-aligned bytes32 strings, as PreRegistry's KIND_* constants. Files marked (P4) are written by make warmstart, make mini-state and make mini; reports/prereg/v1.2.sha256 by P0 at F1.",
+  "lasnaChainId": 5318007,
+  "registryFrom": "reports/deployments/mini-lasna.json",
+  "groups": {
+    "o3": [
+      {
+        "kind": "PREREG",
+        "source": "sha256File",
+        "path": "reports/prereg/v1.2.sha256",
+        "uri": "sha256 of docs/PREREG.v1.2.md (F1), recorded in reports/prereg/v1.2.sha256"
+      },
+      {
+        "kind": "CONFIG",
+        "source": "tierParams",
+        "path": "deploy/fr-params.json",
+        "uri": "ConfigLocked.tierParamsHash = keccak256(abi.encode(TierParams)) of deploy/fr-params.json: FR-LAB, FR-BASE, FR-E, FR-MAIN (spec-v1.2 6)"
+      },
+      {
+        "kind": "CONFIG",
+        "source": "modelParams",
+        "path": "deploy/fr-params.json",
+        "uri": "ConfigLocked.modelParamsHash = keccak256(abi.encode(ModelParams, EnsParams)) of deploy/fr-params.json"
+      },
+      {
+        "kind": "MODEL",
+        "source": "initState",
+        "path": "reports/warmstart/fr-lab.initstate.json",
+        "field": "modelHash",
+        "uri": "modelHash of FR-LAB's warm start (W, F, V, theta, Hedge, freezeBias; spec-v1.2 D30); FR-MAIN installs the same"
+      },
+      {
+        "kind": "STATE",
+        "source": "initState",
+        "path": "reports/warmstart/fr-lab.initstate.json",
+        "field": "stateHash",
+        "uri": "FR-LAB TAPE-TEST InitState (make warmstart): reports/warmstart/fr-lab.initstate.json"
+      },
+      {
+        "kind": "STATE",
+        "source": "initState",
+        "path": "reports/warmstart/fr-base.initstate.json",
+        "field": "stateHash",
+        "uri": "FR-BASE TAPE-TEST InitState (make warmstart): reports/warmstart/fr-base.initstate.json"
+      },
+      {
+        "kind": "STATE",
+        "source": "initState",
+        "path": "reports/warmstart/fr-e.initstate.json",
+        "field": "stateHash",
+        "uri": "FR-E TAPE-TEST InitState (make warmstart): reports/warmstart/fr-e.initstate.json"
+      },
+      {
+        "kind": "STATE",
+        "source": "initState",
+        "path": "reports/mini-state/initstate.json",
+        "field": "stateHash",
+        "uri": "FR-LAB DEMO InitState at the end of KelpDAO tick 249 (make mini-state): reports/mini-state/initstate.json"
+      },
+      {
+        "kind": "TAPE",
+        "source": "json",
+        "path": "reports/reproduce.json",
+        "field": ".tapeHash",
+        "uri": "KelpDAO tape hash (tape/encode_frames.ts; reports/reproduce.json tapeHash)"
+      },
+      {
+        "kind": "TAPE",
+        "source": "json",
+        "path": "reports/reproduce.json",
+        "field": ".tapeScheduleHash",
+        "uri": "KelpDAO tape schedule hash (TapeDriver.setExpectedSchedule; reports/reproduce.json tapeScheduleHash)"
+      },
+      {
+        "kind": "TAPE",
+        "source": "json",
+        "path": "reports/mini/tape.json",
+        "field": ".scheduleHash",
+        "uri": "Mini window (KelpDAO ticks 250-370) tape schedule hash (P4: reports/mini/tape.json scheduleHash)"
+      },
+      {
+        "kind": "TAPE",
+        "source": "json",
+        "path": "reports/mini/tape.json",
+        "field": ".probeScheduleHash",
+        "uri": "Mini window probe schedule hash (WithdrawProbe.seal; P4: reports/mini/tape.json probeScheduleHash)"
+      }
+    ],
+    "main": [
+      {
+        "kind": "STATE",
+        "source": "initState",
+        "path": "reports/mainnet/fr-main.initstate.json",
+        "field": "stateHash",
+        "uri": "FR-MAIN InitState: FR-LAB's model + Morpho M1/M2/L and Aave WETH mirrors at b0 (b0 in the file), no board (DeployMainnet PHASE=mirrors)"
+      }
+    ],
+    "addresses-mini": [
+      {
+        "kind": "ADDRESSES",
+        "source": "keccakFile",
+        "path": "reports/deployments/mini-base.json",
+        "uri": "keccak256 of reports/deployments/mini-base.json (Mini, Base Sepolia)"
+      },
+      {
+        "kind": "ADDRESSES",
+        "source": "keccakFile",
+        "path": "reports/deployments/mini-lasna.json",
+        "uri": "keccak256 of reports/deployments/mini-lasna.json (Mini, Lasna)"
+      }
+    ],
+    "addresses-main": [
+      {
+        "kind": "ADDRESSES",
+        "source": "keccakFile",
+        "path": "reports/deployments/mainnet-base.json",
+        "uri": "keccak256 of reports/deployments/mainnet-base.json (store-main, Base)"
+      },
+      {
+        "kind": "ADDRESSES",
+        "source": "keccakFile",
+        "path": "reports/deployments/mainnet-reactive.json",
+        "uri": "keccak256 of reports/deployments/mainnet-reactive.json (FR-MAIN, Reactive mainnet)"
+      }
+    ]
+  }
+}

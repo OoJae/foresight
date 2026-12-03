@@ -214,7 +214,9 @@ interface IForesightReactive {
     /// @notice A tick trained the heads on `labels` matured labels; `weightsHash` = keccak256(abi.encode(W)) after it.
     event TrainStep(uint64 indexed tick, uint8 labels, bytes32 weightsHash);
     /// @notice Hop B: a matured commitment was scored (spec-v1.2 7.8). `committed` is its ring word 2 (FR.LANE_*) with
-    /// q*_FRZ in lane 240, `y` the label (WAD), `covered` = y <= q*_pub. topic0 =
+    /// q*_FRZ in lane 240, `y` the label (WAD, <= 1e18), `covered` = y <= q*_pub. The committed forecast lanes are
+    /// uint16 Q15 in [0, 65,535] (D43: they may exceed 2^15 = 1; the published q90 was min(q*_pub, 1)); q*_FRZ is in
+    /// [0, 2^15]. topic0 =
     /// keccak256("Scored(uint64,uint8,uint8,uint64,uint256,bool)").
     /// @dev `slot` identifies the market: SlotSet / slotState(slot) give its market and publish ids.
     event Scored(uint64 indexed tick, uint8 indexed slot, uint8 kind, uint64 y, uint256 committed, bool covered);
@@ -262,7 +264,8 @@ interface IForesightReactive {
     event OwnershipTransferred(address indexed newOwner);
 
     /// @notice Hop A: the commitment of tick `tick`, ring word 2 (FR.LANE_*) of each active slot, in slot order.
-    /// Replaces v1.1's `Forecast`.
+    /// Replaces v1.1's `Forecast`. Forecast lanes are uint16 Q15 in [0, 65,535] (D43: a lane may exceed 2^15 = 1; only
+    /// the q90 sent to the store is cut to 1); lane 240 is theta_FRZ (int16 Q15) here.
     event Committed(uint64 indexed tick, uint256[] committed);
     /// @notice Hop B (MODEL): each active slot's hx word (FR.HX_*) after the Hedge update, in slot order.
     event EnsembleStep(uint64 indexed tick, uint256[] hx);

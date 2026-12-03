@@ -12,7 +12,9 @@ import { Q } from "../../src/reactive/lib/Q.sol";
 import { FRTestBase } from "./helpers/FRTestBase.sol";
 
 /// @notice Hop A's commitment (spec-v1.2 3.3, 3.5, 7.2): ring word 2 lane by lane, the brain on `w2 & FEAT_MASK` only,
-/// the published lane equal to `mixQ15` of the hx that hop B(T - 1) left, and `predictNow` equal to `Committed`.
+/// the published lane equal to `mixQ15` of the hx that hop B(T - 1) left, and `predictNow` equal to `Committed`. D43:
+/// every committed lane and the mix live on the wide grid [0, 65,535] (Q15), and only the q90 sent to the store is cut
+/// to 1 (the locked-market case of D-9, and a fuzz of the store value).
 contract CommitTest is FRTestBase {
     uint8 internal constant H = 8;
     uint256 internal constant RL = H + 1;
@@ -31,10 +33,12 @@ contract CommitTest is FRTestBase {
         _tick(); // init
     }
 
+    /// @dev The committed lane grid of D43, written out: Q24 -> Q15 half to even, clamped to [0, 65,535] (a lane may
+    /// exceed 2^15 = 1; only the published q90 is cut to 1).
     function _q15(int256 q) internal pure returns (uint256) {
         if (q <= 0) return 0;
-        if (q >= int256(1 << 24)) return 1 << 15;
-        return uint256(ReferenceBrain.rshiftHalfEven(q, 9));
+        int256 v = ReferenceBrain.rshiftHalfEven(q, 9);
+        return v > 0xffff ? 0xffff : uint256(v);
     }
 
     function _hx(uint8 m) internal view returns (uint256 hx) {
@@ -220,6 +224,150 @@ contract CommitTest is FRTestBase {
             ++seen;
         }
         assertEq(seen, 3);
+    }
+
+    /* ----------------------------------------------------- D43 ----------------------------------------------------- */
+
+    int32 internal constant PLUS_5PCT = 838_861; // round(0.05 * 2^24)
+    int32 internal constant MINUS_1PCT = -167_772; // round(-0.01 * 2^24)
+
+    /// @dev An InitState with the current weights, the simulator's mirrors, the given offsets on every market (ESN and
+    /// LIN `tNet`, CP1..CP3 `tCp`, ENS `tEns`, FRZ 0) and, with `cpOnly`, a Hedge book that weighs CP1..CP3 only (ESN and
+    /// LIN at the INT32_MIN floor, weight 0), so that the mix is the plain mean of the three CP lanes.
+    function _state(int32 tCp, int32 tNet, int32 tEns, bool cpOnly) internal view returns (I.InitState memory st) {
+        (st.w, st.f, st.v) = fr.weights();
+        for (uint256 m; m < 3; ++m) {
+            st.tsa[m] = uint128(tsa[m]);
+            st.tba[m] = uint128(tba[m]);
+            int32[7] memory th;
+            th[FR.TH_ESN] = tNet;
+            th[FR.TH_LIN] = tNet;
+            th[FR.TH_CP1] = tCp;
+            th[FR.TH_CP2] = tCp;
+            th[FR.TH_CP3] = tCp;
+            th[FR.TH_ENS] = tEns;
+            st.theta[m] = th;
+            if (cpOnly) {
+                uint256 floor_ = uint256(uint32(type(int32).min));
+                st.hedge[m] = (floor_ << (32 * FR.HX_ESN)) | (floor_ << (32 * FR.HX_LIN));
+            }
+        }
+    }
+
+    /// D43, the D-9 case (research/v12/results/parity_posthoc.json A5): a market locked at u = 1 over the horizon, every
+    /// expert offset > 0 and theta_ENS < 0. v1.2's D24 clamp cut each expert to exactly 1 before the mix, so the mix plus
+    /// the negative theta_ENS sat just under the locked label and ENS missed. On the wide grid the CP lanes are
+    /// u + 0.05 = 34,406 (> 2^15), the mix with theta_ENS = -0.01 is 34,078 >= 2^15: lane 192 covers y = 1; the store
+    /// receives exactly 1e18 (and `lastQ90` holds it); `predictNow` returns the raw lane (> 1e18, documented).
+    function test_d43_lockedMarket_publishedLaneCoversLockedLabel() public {
+        _deploy(FR.MODE_MODEL, H, true);
+        for (uint256 m; m < 3; ++m) {
+            tba[m] = tsa[m]; // u = 1 exactly, and no flows: locked for the whole run
+        }
+        I.InitState memory st = _state(PLUS_5PCT, PLUS_5PCT, MINUS_1PCT, true);
+        fr.initState(keccak256(abi.encode(st)), st);
+        _tick(); // init, T = 0
+        vm.recordLogs();
+        _tick(); // hop A of T = 1
+        (uint64 T, uint256[] memory words) = _committed(vm.getRecordedLogs());
+        assertEq(T, 1);
+        // The v1.2 rule on the same state, for the record: experts cut to 2^15, mix = 2^15, plus theta_ENS, cut again.
+        uint256 v12 = Q.q15Clamped(int256(uint256(1 << 15) << 9) + MINUS_1PCT);
+        assertLt(v12, 1 << 15, "under D24's clamp the locked label is missed");
+        for (uint8 m; m < 3; ++m) {
+            uint256 w2 = words[m];
+            assertEq(fr.slotState(m).uQ24, 1 << 24, "u = 1");
+            assertEq((w2 >> FR.LANE_CP1) & 0xffff, 34_406, "CP1 = u + 0.05, above 1, not cut");
+            assertEq((w2 >> FR.LANE_CP2) & 0xffff, 34_406, "CP2");
+            assertEq((w2 >> FR.LANE_CP3) & 0xffff, 34_406, "CP3");
+            uint256 q = (w2 >> FR.LANE_PUB) & 0xffff;
+            assertEq(q, 34_078, "ENS = 34,406 - 0.01: still above 1");
+            assertGe(q, 1 << 15, "lane 192 >= 2^15");
+            (uint64 qEns,,,,,,) = fr.predictNow(m);
+            assertEq(qEns, 34_078 * FR.WAD_PER_Q15, "predictNow: the committed lane, raw");
+            assertGt(qEns, 1e18, "a view may exceed 1e18 (D43, documented)");
+        }
+        // Hop B of T = 1: the first (CLOSED status) publish carries ring[1]'s lane 192, cut to 1.
+        (, Vm.Log[] memory logs) = _hopBLogs(1);
+        Req[] memory rs = _requests(logs, address(fr));
+        assertEq(rs.length, 1, "the first status publish");
+        assertEq(rs[0].q90.length, 3);
+        (, uint256 last) = fr.pub();
+        for (uint256 k; k < 3; ++k) {
+            assertEq(rs[0].q90[k], 1e18, "the store receives exactly 1e18");
+            assertEq(uint64(last >> (64 * k)), 1e18, "lastQ90 holds the published (cut) value");
+        }
+        if (_learnDue(1)) _hopC(1);
+        // T = 2 .. H, then hop B of T = 1 + H matures the commitment of T = 1.
+        for (uint256 i; i < H - 1; ++i) {
+            _tickSplit();
+        }
+        _tick();
+        (, logs) = _hopBLogs(1 + H);
+        uint256 seen;
+        for (uint256 i; i < logs.length; ++i) {
+            if (logs[i].emitter != address(fr) || logs[i].topics[0] != SCORED) continue;
+            (, uint64 y, uint256 committed, bool covered) = abi.decode(logs[i].data, (uint8, uint64, uint256, bool));
+            assertEq((committed >> FR.RING_TICK_SHIFT) & 0xffffff, 1, "the commitment of T = 1");
+            assertEq(y, 1e18, "the locked label y = 1");
+            assertEq((committed >> FR.LANE_PUB) & 0xffff, 34_078);
+            assertTrue(covered, "the label counts as covered");
+            ++seen;
+        }
+        assertEq(seen, 3);
+        for (uint8 m; m < 3; ++m) {
+            I.SlotView memory v = fr.slotState(m);
+            assertEq(v.n, 1);
+            assertEq(v.covered, 1, "coverage counts it");
+            assertEq(v.coveredHighU, 1, "and in the u >= 0.95 stratum");
+            assertEq(v.thetaQ24[FR.TH_ENS], MINUS_1PCT - 13, "ENS's ACI saw a cover (-13)");
+        }
+    }
+
+    /// D43: whatever the state (random offsets in [-0.2, 0.3], a random Hedge book, u in [0.9, 1] or locked at 1), the
+    /// q90 that leaves the chain is min(lane 192, 2^15) in WAD, exactly, so never above 1e18, and `lastQ90` never holds
+    /// more; the committed lane itself (and `predictNow`) may exceed 1.
+    function test_d43_storeValueNeverAbove1(uint256 seed) public {
+        // setUp's instance: MODEL, split, init tick done, nothing published yet.
+        uint256 r = uint256(keccak256(abi.encode(seed)));
+        I.InitState memory st;
+        (st.w, st.f, st.v) = fr.weights();
+        for (uint256 m; m < 3; ++m) {
+            uint256 rm = uint256(keccak256(abi.encode(r, m)));
+            tba[m] = rm % 3 == 0 ? tsa[m] : tsa[m] * (9000 + (rm >> 8) % 1001) / 10_000;
+            st.tsa[m] = uint128(tsa[m]);
+            st.tba[m] = uint128(tba[m]);
+            for (uint256 k; k < 7; ++k) {
+                uint256 rk = uint256(keccak256(abi.encode(rm, k)));
+                // biased to positive offsets, so that lanes above 1 are common
+                st.theta[m][k] = int32(FR.THETA_LO_Q24 + int256(rk % uint256(FR.THETA_HI_Q24 - FR.THETA_LO_Q24 + 1)));
+                if (rk % 3 == 0 && st.theta[m][k] < 0) st.theta[m][k] = -st.theta[m][k];
+            }
+            uint256 top = (rm >> 40) % 5;
+            for (uint256 i; i < 5; ++i) {
+                if (i == top) continue;
+                int256 v = -int256((rm >> (48 + 8 * i)) % 256) << 19; // down to about -2^27 (Q24)
+                st.hedge[m] |= (uint256(v) & 0xffffffff) << (32 * i);
+            }
+        }
+        fr.initState(keccak256(abi.encode(st)), st);
+        _tick(); // init
+        vm.recordLogs();
+        _tick(); // hop A
+        (uint64 T, uint256[] memory words) = _committed(vm.getRecordedLogs());
+        (, Vm.Log[] memory logs) = _hopBLogs(T);
+        Req[] memory rs = _requests(logs, address(fr));
+        assertEq(rs.length, 1, "the first status publish");
+        (, uint256 last) = fr.pub();
+        for (uint8 k; k < 3; ++k) {
+            uint256 lane = (words[k] >> FR.LANE_PUB) & 0xffff;
+            uint256 want = (lane > 1 << 15 ? 1 << 15 : lane) * FR.WAD_PER_Q15;
+            assertEq(rs[0].q90[k], want, "q90 = min(lane 192, 2^15) in WAD");
+            assertLe(rs[0].q90[k], 1e18, "never above 1e18");
+            assertEq(uint64(last >> (64 * k)), want);
+            (uint64 qEns,,,,,,) = fr.predictNow(k);
+            assertEq(qEns, lane * FR.WAD_PER_Q15, "predictNow: the raw lane");
+        }
     }
 
     /// BASELINE (and TRIGGER): predictNow's ENS and CP1 are the published and CP1 lanes; the other lanes are 0.

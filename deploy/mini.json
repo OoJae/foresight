@@ -1,6 +1,7 @@
 {
-  "_comment": "The Mini profile (spec section 10): one FR (FR-LAB), two vaults (A: team Equalize via RR-A; B: ForesightStrategy via RR-B owned by FR-LAB), the KelpDAO onset slice, under 30 lREACT. Read by script/Mini.s.sol. Same parameters as deploy/lab.json except the arms and the funding.",
+  "_comment": "The v1.2 Mini profile (spec-v1.2 5.5, D21, D34; build plan O4): one FR (FR-LAB), two vaults (A: team Equalize via RR-A; B: ForesightStrategy via RR-B owned by FR-LAB), KelpDAO ticks 250-370 at 1x from FR-LAB's state at tick 250 (make mini-state). Read by script/Mini.s.sol. Same parameters as deploy/lab.json except the arms, the funding, the RRs' clone watches (off: the team's shipped watchMarkets: [], spec-v1.2 D34) and the FR kind and state (DEMO, from make mini-state). The Base side is deployed (reports/deployments/mini-base.json, v1.1 onset-slice funding below); Mini.s.sol starts at PHASE=lasna.",
   "arms": 5,
+  "slot1": "C2",
   "baseSepolia": {
     "chainId": 84532,
     "callbackProxy": "0x476F44b11F5C942c58f4c8E3d0300E5710743585",
@@ -56,27 +57,41 @@
     "minFlowAssets": 500000000000000000,
     "vaultsPerTick": 8,
     "cronTier": "Cron1000",
-    "watchClones": true
+    "watchClones": false,
+    "_watchClones": "spec-v1.2 D34: the Mini's RR-A and RR-B run the team's shipped watchMarkets: [] (DEMO, no claims); every claim venue keeps D26's watch-on comparator (deploy/lab.json)."
   },
   "fr": {
+    "_comment": "v1.2 (build plan P5 L2, script/lib/FRConfig.sol): parameters from `params`; split mode; setKind(2 = DEMO, true) -> initState (FR-LAB's state at KelpDAO tick 250, `make mini-state`, hash-checked) -> lockConfig, last (spec-v1.2 5.5, D21).",
     "publishGas": 600000,
     "timeoutBlocks": 20,
     "maxTtl": 900,
     "aaveReserveFactorBps": 1500,
-    "split": true
+    "split": true,
+    "params": "deploy/fr-params.json",
+    "kind": 2,
+    "initState": {
+      "frLab": "reports/mini-state/initstate.json"
+    },
+    "lock": true
   },
   "store": {
     "maxTtl": 900
   },
   "funding": {
-    "_comment": "Mini: FR-LAB 15 lREACT, RR-A and RR-B 3 lREACT each (21 lREACT); the onset slice is about 75 ticks (docs/operations.md, 'Mini profile'). Base Sepolia prepaid callback credit (callback proxy depositTo, not withdrawable): store 0.005 ETH, each allocator 0.01 ETH (0.025 ETH in all; a 3M-gas rebalance costs about 0.00002 ETH at 0.006 gwei); top up with depositTo. The full lab keeps spec 5.6 (0.02 / 0.05).",
+    "_comment": "v1.2 Mini (build plan P5 L3; spec-v1.2 9.4 O4): FR-LAB 30 lREACT (121 ticks x ~0.099 + 5-10 of events + ~1 of acks and pokes, about 18-23), RR-A and RR-B 2 lREACT each with watchMarkets: [] (about 1-2): 34 lREACT sent by PHASE=lasna, plus its gas; the operator holds 35 + deploy gas. Base Sepolia prepaid callback credit (sent by PHASE=base, already done; not withdrawable): store 0.005 ETH, each allocator 0.01 ETH; top up with depositTo. The full lab keeps spec 5.6 (0.02 / 0.05).",
     "storeWei": 5000000000000000,
     "allocatorWei": 10000000000000000,
-    "rrWei": 3000000000000000000,
-    "frWei": 15000000000000000000
+    "rrWei": 2000000000000000000,
+    "frWei": 30000000000000000000
   },
   "tape": {
     "name": "kelpdao",
+    "window": {
+      "fromTick": 250,
+      "toTick": 370,
+      "_comment": "spec-v1.2 5.5: the Mini installs FR-LAB's state at the end of tick 249 and replays ticks 250-370 (17:35-20:16 UTC). A windowed tape has its own tape id (tape/encode_frames.ts tapeIdOf(name)): FR-LAB's clock reads it from tapeIdFrom (make mini's summary of the window's tape; FR_TAPE_ID overrides), and every Mini phase's preflight fails clearly while that file is absent. tapeId below is the full KelpDAO tape's, kept for reference."
+    },
+    "tapeIdFrom": "reports/mini/tape.json",
     "tapeId": "0xc30e13b9d768cb5290506c700e556d5188d1545f02c836944a6b78e894b1310b",
     "tapeHash": "0x9657519aa234558d7255bef42ff4013f2102fca2a6f7b3414b2d6dbb4999d2fa",
     "marketIds": [

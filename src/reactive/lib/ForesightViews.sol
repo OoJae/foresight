@@ -94,6 +94,8 @@ library ForesightViews {
     /// (before hop B) the first six equal that tick's `Committed` lanes. FRZ = F . z + theta_FRZ (the theta lane rounded
     /// to Q15 as at commit), the value hop B scores at maturity. BASELINE and TRIGGER: ENS is the published lane (CP1 or
     /// the hand rule), CP1 its own; the others are 0.
+    /// D43: the first six are committed lane values (Q15 in [0, 65,535] times 1e18 / 2^15), so any of them may exceed
+    /// 1e18 (up to 65,535 / 32,768 WAD); the q90 a publish sends for ENS is min(ENS, 1e18). FRZ stays in [0, 1e18].
     function predictNow(uint8 i) external view returns (uint64[7] memory q) {
         Layout storage s = FRStorage.load();
         Core memory c = s.core;

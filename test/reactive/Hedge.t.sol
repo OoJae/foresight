@@ -253,7 +253,11 @@ contract HedgeTest is ScoreFixtures {
             num = q[0] + q[1] + q[2] + q[3] + q[4];
             den = 5;
         }
-        return Q.q15Clamped(int256(Q.udivHE(num << 9, den)) + theta);
+        // D43: the committed lane grid, written out (half to even, then [0, 65,535]).
+        int256 v = int256(Q.udivHE(num << 9, den)) + theta;
+        if (v <= 0) return 0;
+        v = Q.rshift(v, 9);
+        return v > 0xffff ? 0xffff : uint256(v);
     }
 
     function _expertWord(uint256[5] memory q) internal pure returns (uint256) {
@@ -262,17 +266,23 @@ contract HedgeTest is ScoreFixtures {
             | (q[4] << FR.LANE_LIN) | (uint256(0xffff) << FR.LANE_PUB) | (uint256(0xabcd) << FR.LANE_FRZ) | 0x1234;
     }
 
-    /// mixQ15 = q15Clamped(udivHE((sum m_i q_i) << 9, sum m_i) + theta_ENS), the rounded dot product, clamped.
+    /// mixQ15 = q15Wide(udivHE((sum m_i q_i) << 9, sum m_i) + theta_ENS), the rounded dot product on the D43 lane grid
+    /// ([0, 65,535] in Q15), for expert lanes anywhere in [0, 65,535] (a committed lane may exceed 1 since D43).
     function testFuzz_mix_isTheRoundedDotProductPlusTheta(uint256 seed, int256 theta) public view {
         theta = bound(theta, FR.THETA_LO_Q24, FR.THETA_HI_Q24);
         uint256 w = _book(seed);
         uint256[5] memory q;
         for (uint256 i; i < 5; ++i) {
-            q[i] = uint256(keccak256(abi.encode(seed, "q", i))) % (Q15 + 1);
+            uint256 r = uint256(keccak256(abi.encode(seed, "q", i)));
+            // a third of the lanes near or above 1, the rest anywhere on the grid
+            q[i] = r % 3 == 0 ? Q15 - 2048 + (r >> 8) % 4096 : (r >> 8) % 0x10000;
         }
         assertEq(h.mix(w, _expertWord(q), theta), _refMix(w, q, theta));
     }
 
+    /// D43: the mix is clamped to the committed lane grid [0, 65,535], not to [0, 1]: experts at exactly 1 with a
+    /// positive theta_ENS give more than 1; experts above 1 with a negative theta_ENS can stay at or above 1 (the locked
+    /// market of D-9), which the v1.2 clamp at 1 turned into a miss.
     function test_mix_uniformIsTheAverage_andClamps() public view {
         uint256 u = h.hedgeInit();
         uint256[5] memory q = [uint256(10_000), 20_000, 30_000, 12_000, 14_000];
@@ -282,7 +292,16 @@ contract HedgeTest is ScoreFixtures {
         uint256[5] memory zero;
         assertEq(h.mix(u, _expertWord(zero), FR.THETA_LO_Q24), 0, "clamped at 0");
         uint256[5] memory one = [Q15, Q15, Q15, Q15, Q15];
-        assertEq(h.mix(u, _expertWord(one), FR.THETA_HI_Q24), Q15, "clamped at 1");
+        // 2^15 + rshift_halfEven(5,033,165, 9) = 32,768 + 9,830 = 42,598: no longer cut to 1
+        assertEq(h.mix(u, _expertWord(one), FR.THETA_HI_Q24), 42_598, "not clamped at 1 (D43)");
+        uint256[5] memory top = [uint256(0xffff), 0xffff, 0xffff, 0xffff, 0xffff];
+        assertEq(h.mix(u, _expertWord(top), FR.THETA_HI_Q24), 0xffff, "clamped at 65,535");
+        assertEq(h.mix(u, _expertWord(top), 0), 0xffff, "the top of the grid is exact");
+        // The D-9 case: experts committed above 1 (u = 1 plus a positive offset), theta_ENS slightly negative.
+        uint256[5] memory locked = [uint256(34_406), 34_406, 34_406, 34_406, 34_406];
+        int256 tEns = -167_772; // -0.01
+        assertEq(h.mix(u, _expertWord(locked), tEns), 34_078, "stays above 1: the locked label is covered");
+        assertLt(Q.q15Clamped(int256(Q15 << 9) + tEns), Q15, "the v1.2 clamp (experts cut to 1 first) missed it");
         assertEq(h.mix(0, _expertWord(q), 0), 17_200, "an all-zero cache reads as the uniform book");
     }
 
@@ -305,13 +324,14 @@ contract HedgeTest is ScoreFixtures {
         y = bound(y, 0, Q15);
         Lanes memory l;
         uint256 r = uint256(keccak256(abi.encode(seed)));
-        l.pub = r % (Q15 + 1);
-        l.cp1 = (r >> 16) % (Q15 + 1);
-        l.cp2 = (r >> 32) % (Q15 + 1);
-        l.cp3 = (r >> 48) % (Q15 + 1);
-        l.esn = (r >> 64) % (Q15 + 1);
-        l.lin = (r >> 80) % (Q15 + 1);
-        l.frz = (r >> 96) % (Q15 + 1);
+        // Every lane anywhere on the D43 grid [0, 65,535]; y <= 2^15.
+        l.pub = r & 0xffff;
+        l.cp1 = (r >> 16) & 0xffff;
+        l.cp2 = (r >> 32) & 0xffff;
+        l.cp3 = (r >> 48) & 0xffff;
+        l.esn = (r >> 64) & 0xffff;
+        l.lin = (r >> 80) & 0xffff;
+        l.frz = (r >> 96) & 0xffff;
         uint256 w = _book(seed);
         h.setHx(2, w);
         (,, uint256 got,) = h.label(2, _w2(l, 1, 0), y, true);

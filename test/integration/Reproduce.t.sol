@@ -50,8 +50,10 @@ contract ReproduceTest is LabStack {
     uint32[2] internal reactFailed;
     uint32 internal tierChanges;
     uint64 internal firstGateOpenTick;
-    /// @dev Scored labels: n, covered by the published q90, and 10 x pinball loss sums (WAD) for model, CP*, LIN,
-    /// FROZEN, per FR.
+    /// @dev Scored labels: n, covered by the published q90, and 10 x pinball loss sums (WAD), per FR, over the lanes
+    /// of the v1.2 committed word: [0] the published lane 192 (FR-LAB: the ensemble ENS, where v1.1 summed the
+    /// network's qModel; FR-BASE: CP1), [1] CP1 = CPg (208), [2] LIN (224), [3] FRZ (240). Lanes are read as committed
+    /// (spec-v1.2 D43: up to 65,535 Q15, so a lane above 1 WAD is scored as is, as the chain scores it).
     uint256[2] internal nScored;
     uint256[2] internal nCovered;
     uint256[4][2] internal loss10;
@@ -292,7 +294,7 @@ contract ReproduceTest is LabStack {
             );
         }
         console2.log("FR-LAB scored labels, coverage of q90 (bps):", nScored[0], nScored[0] == 0 ? 0 : nCovered[0] * 10_000 / nScored[0]);
-        console2.log("  loss ratios x1e4, model/CP*, model/LIN, model/FROZEN:", _ratio(0, 1), _ratio(0, 2));
+        console2.log("  loss ratios x1e4, published (ENS)/CP1, ENS/LIN, ENS/FRZ:", _ratio(0, 1), _ratio(0, 2));
         console2.log("  ", _ratio(0, 3));
         console2.log("FR-LAB weightsHash (an on-chain run of this tape must reproduce it):");
         console2.logBytes32(wh);
@@ -384,9 +386,9 @@ contract ReproduceTest is LabStack {
         vm.serializeUint("frLab", "timeouts", timeouts[0]);
         vm.serializeUint("frLab", "scoredLabels", nScored[0]);
         vm.serializeUint("frLab", "coverageBps", nScored[0] == 0 ? 0 : nCovered[0] * 10_000 / nScored[0]);
-        vm.serializeUint("frLab", "lossRatioModelOverCpX1e4", _ratio(0, 1));
-        vm.serializeUint("frLab", "lossRatioModelOverLinX1e4", _ratio(0, 2));
-        frj = vm.serializeUint("frLab", "lossRatioModelOverFrozenX1e4", _ratio(0, 3));
+        vm.serializeUint("frLab", "lossRatioEnsOverCp1X1e4", _ratio(0, 1));
+        vm.serializeUint("frLab", "lossRatioEnsOverLinX1e4", _ratio(0, 2));
+        frj = vm.serializeUint("frLab", "lossRatioEnsOverFrzX1e4", _ratio(0, 3));
         string memory fb;
         vm.serializeUint("frBase", "publishes", publishes[1]);
         vm.serializeUint("frBase", "pokes", pokes[1]);

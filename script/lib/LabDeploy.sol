@@ -21,8 +21,8 @@ import { ForecastStore } from "../../src/vault/ForecastStore.sol";
 import { ForesightStrategy } from "../../src/vault/ForesightStrategy.sol";
 import { ForesightReactive } from "../../src/reactive/ForesightReactive.sol";
 import { IForesightReactive as I } from "../../src/reactive/IForesightReactive.sol";
-import { ForesightDefaults } from "../../src/reactive/ForesightDefaults.sol";
 import { FR } from "../../src/reactive/lib/FRStorage.sol";
+import { ForesightTypes as T } from "../../src/interfaces/IForecastStore.sol";
 import { LabToken } from "../../src/lab/mocks/LabToken.sol";
 import { OracleMock } from "../../src/lab/mocks/OracleMock.sol";
 import { TapeDriver } from "../../src/lab/TapeDriver.sol";
@@ -31,6 +31,8 @@ import { ExperimentMeter } from "../../src/lab/ExperimentMeter.sol";
 import { RevivableLock, IReallocationReactiveLifecycle } from "../../src/lab/RevivableLock.sol";
 import { PreRegistry } from "../../src/lab/PreRegistry.sol";
 import { ITapeDriverView } from "../../src/lab/interfaces/ILabHooks.sol";
+
+import { FRConfig } from "./FRConfig.sol";
 
 /// @title LabDeploy
 /// @notice The lab deployment of spec section 10 (runbook steps 1 to 4), shared by DeployBaseLab, DeployLasna, Wire
@@ -46,14 +48,33 @@ import { ITapeDriverView } from "../../src/lab/interfaces/ILabHooks.sol";
 ///   2. DeployLasna    (Lasna)         PreRegistry, team RR-AC/B/D (Cron1000), FR-LAB, FR-BASE (libraries linked).
 ///   3. Wire PHASE=base   (Base Sepolia) allocators' reactive senders, B and D's FORECAST settings, store sources.
 ///   4. Wire PHASE=lasna  (Lasna)        RRs: allocator, vaults, clone watches; RR-AC to the RevivableLock; RR-B and RR-D
-///      to FR-LAB and FR-BASE (transferOwnership, then acceptRrOwnership); FR slots, clock, store, Aave, split.
-/// Arms are a bit mask: bit a = arm a (A 0, C2 1, B 2, D 3). The lab is 0xF; the Mini profile is A and B (0x5).
+///      to FR-LAB and FR-BASE (transferOwnership, then acceptRrOwnership); FR slots, clock, store, Aave, split; then,
+///      last, each FR's setKind(kind, true) -> initState (hash-checked file) -> lockConfig (v1.2, below).
+/// Arms are a bit mask: bit a = arm a (A 0, slot 1, B 2, D 3). The lab is 0xF; the Mini profile is A and B (0x5).
+///
+/// **Slot 1** (build plan P5 L1; spec-v1.2 D14, 8) holds arm C2 (`"slot1": "C2"`, the default: vault 1 on
+/// ForesightStrategy STATIC under allocator AC and RR-AC) or arm E (`"slot1": "E"`: FR-E in TRIGGER mode owning RR-E,
+/// allocator E, and vault 1 registered on the team's Equalize; FR-E is a store source for triplet 1's clone ids).
+///
+/// **v1.2 FR deployment** (build plan P5 L2; `FRConfig`): every FR is constructed with `ModelParams`, `EnsParams` and
+/// `TierParams` from `.fr.params` (deploy/fr-params.json: the same TierParams for FR-LAB, FR-BASE and FR-E, spec-v1.2
+/// 6) and kind TAPE; split mode (`.fr.split`) subscribes the v1.2 TickContinue. After the wiring: `setKind(.fr.kind,
+/// true)` (lab 3 = TAPE_TEST, Mini 2 = DEMO), `initState` from `.fr.initState.{frLab,frBase,frE}` (hash-checked by
+/// `FRConfig.loadInit`, then on chain), and `lockConfig` (`.fr.lock`), last. `FR_NO_INIT=true` (fork rehearsals
+/// before `make warmstart`) skips both initState and the lock, never one without the other.
+///
+/// **Environment overrides** (rehearsals; none is needed for a real run): `FR_INIT_LAB`, `FR_INIT_BASE`, `FR_INIT_E`
+/// (an InitState file in place of the profile's: forge can read only ./reports, ./deploy and the other fs_permissions
+/// paths, so a synthetic file goes under reports/tmp/); `FR_TAPE_ID` (the clock's tape id in place of `.tape.tapeId`);
+/// `DEPLOY_CFG`, `DEPLOY_OUT_DIR` (above). `_checkInits` runs before the broadcast of every Lasna phase.
 abstract contract LabDeploy is Script {
     using stdJson for string;
     using MarketParamsLib for MarketParams;
 
     uint8 internal constant ARM_A = 0;
     uint8 internal constant ARM_C2 = 1;
+    /// @dev Arm E takes slot 1 instead of C2 (`"slot1": "E"`).
+    uint8 internal constant ARM_E = 1;
     uint8 internal constant ARM_B = 2;
     uint8 internal constant ARM_D = 3;
     uint256 internal constant MAX_MAX_RATE = 200e16 / uint256(365 days);
@@ -76,6 +97,8 @@ abstract contract LabDeploy is Script {
         address allocAC;
         address allocB;
         address allocD;
+        /// @dev Slot 1 = E only.
+        address allocE;
         address[4] vaults;
         address[4] adapters;
         /// @dev Read by the Lasna phases, which cannot call Base contracts.
@@ -92,6 +115,9 @@ abstract contract LabDeploy is Script {
         address frLab;
         address frBase;
         address lock;
+        /// @dev Slot 1 = E only.
+        address rrE;
+        address frE;
     }
 
     /* ---------------------------------------------------------------------------------------------------------- */
@@ -102,8 +128,10 @@ abstract contract LabDeploy is Script {
         return vm.envOr("PROFILE", string("lab"));
     }
 
+    /// @dev deploy/<profile>.json, or the file `DEPLOY_CFG` names (rehearsals of a variant, e.g. slot 1 = E, written
+    /// under reports/tmp/).
     function _cfg(string memory profile) internal view returns (string memory) {
-        return vm.readFile(string.concat("deploy/", profile, ".json"));
+        return vm.readFile(vm.envOr("DEPLOY_CFG", string.concat("deploy/", profile, ".json")));
     }
 
     /// @dev `DEPLOY_OUT_DIR` redirects the deployment files (rehearsals on a fork write to reports/tmp/, never next to
@@ -114,6 +142,16 @@ abstract contract LabDeploy is Script {
 
     function _has(uint256 mask, uint8 arm) internal pure returns (bool) {
         return (mask >> arm) & 1 != 0;
+    }
+
+    /// @dev Slot 1 holds arm E (`"slot1": "E"`) rather than C2 (the default).
+    function _slot1E(string memory c) internal view returns (bool) {
+        return keccak256(bytes(c.readStringOr(".slot1", "C2"))) == keccak256("E");
+    }
+
+    /// @dev Allocator AC exists for arm A, and for slot 1 when it holds C2.
+    function _needsAC(string memory c, uint256 mask) internal view returns (bool) {
+        return _has(mask, ARM_A) || (_has(mask, ARM_C2) && !_slot1E(c));
     }
 
     function _me() internal returns (address me) {
@@ -162,7 +200,8 @@ abstract contract LabDeploy is Script {
         o.equalize = address(new EqualizeUtilizationsStrategy());
         o.strategy = address(new ForesightStrategy());
         o.store = address(new ForecastStore(proxy, me, address(morpho), uint32(c.readUint(".store.maxTtl"))));
-        if (_has(mask, ARM_A) || _has(mask, ARM_C2)) o.allocAC = address(new ReactiveAllocator(proxy, me, me));
+        if (_needsAC(c, mask)) o.allocAC = address(new ReactiveAllocator(proxy, me, me));
+        if (_has(mask, ARM_E) && _slot1E(c)) o.allocE = address(new ReactiveAllocator(proxy, me, me));
         if (_has(mask, ARM_B)) o.allocB = address(new ReactiveAllocator(proxy, me, me));
         if (_has(mask, ARM_D)) o.allocD = address(new ReactiveAllocator(proxy, me, me));
 
@@ -205,6 +244,7 @@ abstract contract LabDeploy is Script {
         if (o.allocAC != address(0)) _depositTo(address(proxy), o.allocAC, af_);
         if (o.allocB != address(0)) _depositTo(address(proxy), o.allocB, af_);
         if (o.allocD != address(0)) _depositTo(address(proxy), o.allocD, af_);
+        if (o.allocE != address(0)) _depositTo(address(proxy), o.allocE, af_);
     }
 
     function _createMarkets(string memory c, IMorpho morpho, address irm, BaseOut memory o)
@@ -225,7 +265,8 @@ abstract contract LabDeploy is Script {
     /// @dev Runbook step 2 for one vault: registerVault and addMarket before the allocator pass-throughs; with timelock
     /// 0 setIsAllocator and addAdapter; then the caps on the adapter, collateral and market ids of every market, before
     /// any deposit; the forceDeallocate penalty; then the pass-throughs (liquidity market L, max rate). The final
-    /// settings are written by `configureVault` (here for A and C2; B and D in Wire, once FR-LAB and FR-BASE exist).
+    /// settings are written by `configureVault` (here for A and C2; B and D in Wire, once FR-LAB and FR-BASE exist). Vault
+    /// E keeps the team's Equalize it is registered with.
     function _wireVault(string memory c, BaseOut memory o, MarketParams[12] memory p, uint8 a) internal {
         IVaultV2 v = IVaultV2(o.vaults[a]);
         ReactiveAllocator al = ReactiveAllocator(payable(_allocOf(o, a)));
@@ -250,7 +291,7 @@ abstract contract LabDeploy is Script {
         _curatorDo(v, abi.encodeCall(IVaultV2.setForceDeallocatePenalty, (o.adapters[a], FORCE_DEALLOCATE_PENALTY)));
         al.setLiquidityAdapterAndData(address(v), o.adapters[a], abi.encode(p[a * 3 + 2]));
         al.setMaxRate(address(v), MAX_MAX_RATE);
-        if (a == ARM_C2) al.configureVault(address(v), _settings(c, o, a, address(0)));
+        if (a == ARM_C2 && o.allocE == address(0)) al.configureVault(address(v), _settings(c, o, a, address(0)));
     }
 
     /// @dev Every vault starts from the same allocation (deploy/<profile>.json `.vault.startSplitBps`: M1, M2 of the
@@ -292,7 +333,9 @@ abstract contract LabDeploy is Script {
         require(ok, "depositTo failed");
     }
 
+    /// @dev Slot 1's allocator is allocator E when slot 1 holds E (allocE set), else AC.
     function _allocOf(BaseOut memory o, uint8 a) internal pure returns (address) {
+        if (a == 1 && o.allocE != address(0)) return o.allocE;
         return a < 2 ? o.allocAC : a == ARM_B ? o.allocB : o.allocD;
     }
 
@@ -369,26 +412,36 @@ abstract contract LabDeploy is Script {
     /*                                             STEP 2: LASNA                                                  */
     /* ---------------------------------------------------------------------------------------------------------- */
 
-    /// @notice Runbook step 4 (contracts): PreRegistry, the team RRs (Cron1000), FR-LAB and FR-BASE. forge links the
-    /// FR libraries (ForesightBrain, Mirror, ForesightTick, ForesightAdmin, ForesightState, ForesightViews) itself.
+    /// @notice Runbook step 4 (contracts): PreRegistry, the team RRs (Cron1000), FR-LAB, FR-BASE and (slot 1 = E)
+    /// RR-E and FR-E, each FR with the v1.2 parameters of `.fr.params` and kind TAPE (the lab's kind is set at the end
+    /// of the wiring). forge links the FR libraries (ForesightBrain, Mirror, ForesightTick, ForesightAdmin,
+    /// ForesightState, ForesightViews) itself.
     function _deployLasna(string memory c, uint256 mask) internal returns (LasnaOut memory o) {
         address me = _me();
         o.registry = address(new PreRegistry(me));
         uint256 rrFund = c.readUint(".funding.rrWei");
         uint256 frFund = c.readUint(".funding.frWei");
         uint256 perTick = c.readUint(".reactive.vaultsPerTick");
-        if (_has(mask, ARM_A) || _has(mask, ARM_C2)) {
+        if (_needsAC(c, mask)) {
             o.rrAC = address(new ReallocationReactive{ value: rrFund }(FR.CRON1000, perTick));
         }
         if (_has(mask, ARM_B)) {
             o.rrB = address(new ReallocationReactive{ value: rrFund }(FR.CRON1000, perTick));
-            o.frLab = address(new ForesightReactive{ value: frFund }(ForesightDefaults.deployment(FR.MODE_MODEL, 1)));
+            o.frLab = address(new ForesightReactive{ value: frFund }(_frDeployment(c, FR.MODE_MODEL)));
         }
         if (_has(mask, ARM_D)) {
             o.rrD = address(new ReallocationReactive{ value: rrFund }(FR.CRON1000, perTick));
-            o.frBase =
-                address(new ForesightReactive{ value: frFund }(ForesightDefaults.deployment(FR.MODE_BASELINE, 1)));
+            o.frBase = address(new ForesightReactive{ value: frFund }(_frDeployment(c, FR.MODE_BASELINE)));
         }
+        if (_has(mask, ARM_E) && _slot1E(c)) {
+            o.rrE = address(new ReallocationReactive{ value: rrFund }(FR.CRON1000, perTick));
+            o.frE = address(new ForesightReactive{ value: frFund }(_frDeployment(c, FR.MODE_TRIGGER)));
+        }
+    }
+
+    /// @dev The v1.2 constructor argument: `.fr.params` (default deploy/fr-params.json), kind TAPE.
+    function _frDeployment(string memory c, uint8 mode) internal view returns (I.Deployment memory) {
+        return FRConfig.deployment(c.readStringOr(".fr.params", FRConfig.PARAMS), mode, T.KIND_TAPE);
     }
 
     /* ---------------------------------------------------------------------------------------------------------- */
@@ -410,6 +463,11 @@ abstract contract LabDeploy is Script {
             ReactiveAllocator(payable(b.allocD)).configureVault(b.vaults[ARM_D], _settings(c, b, ARM_D, l.frBase));
             store.setSource(l.frBase, true, _cloneIds(b, ARM_D));
         }
+        if (b.allocE != address(0)) {
+            // Vault E stays on the team's Equalize (registered so in step 1); FR-E is a source only for its acks.
+            ReactiveAllocator(payable(b.allocE)).setReactiveSender(l.rrE);
+            store.setSource(l.frE, true, _cloneIds(b, ARM_E));
+        }
     }
 
     /// @notice Lasna side of the wiring, after the curator's setIsAllocator executed (step 1): the RRs, the hand-over of
@@ -417,9 +475,76 @@ abstract contract LabDeploy is Script {
     function _wireLasna(string memory c, BaseOut memory b, LasnaOut memory l, uint256 mask) internal returns (address lock) {
         bool watch = c.readBool(".reactive.watchClones");
         if (l.rrAC != address(0)) lock = _wireAC(c, b, l, mask, watch);
-        if (_has(mask, ARM_B)) _wireFR(c, b, ForesightReactive(payable(l.frLab)), ReallocationReactive(payable(l.rrB)), ARM_B, watch);
+        if (_has(mask, ARM_B)) {
+            _wireFR(c, b, ForesightReactive(payable(l.frLab)), ReallocationReactive(payable(l.rrB)), ARM_B, watch);
+            _finishFR(c, ForesightReactive(payable(l.frLab)), ".fr.initState.frLab");
+        }
         if (_has(mask, ARM_D)) {
             _wireFR(c, b, ForesightReactive(payable(l.frBase)), ReallocationReactive(payable(l.rrD)), ARM_D, watch);
+            _finishFR(c, ForesightReactive(payable(l.frBase)), ".fr.initState.frBase");
+        }
+        if (l.frE != address(0)) {
+            _wireFR(c, b, ForesightReactive(payable(l.frE)), ReallocationReactive(payable(l.rrE)), ARM_E, watch);
+            _finishFR(c, ForesightReactive(payable(l.frE)), ".fr.initState.frE");
+        }
+    }
+
+    /// @notice v1.2 order, last (spec-v1.2 5.2 step 4, 7.9): `setKind(.fr.kind, true)` → `initState` from the file at
+    /// `initKey` (hash-checked by `FRConfig.loadInit`, then on chain; skipped if the profile names none) →
+    /// `lockConfig` (`.fr.lock`). With `FR_NO_INIT=true` neither initState nor the lock is sent. The file is read when
+    /// the script runs: `_initPath` (an `FR_INIT_*` variable overrides the profile) and a clear revert if it is absent.
+    function _finishFR(string memory c, ForesightReactive fr, string memory initKey) internal {
+        if (c.keyExists(".fr.kind")) fr.setKind(uint8(c.readUint(".fr.kind")), true);
+        if (vm.envOr("FR_NO_INIT", false)) {
+            console2.log("FR_NO_INIT: no initState, no lockConfig for", address(fr));
+            return;
+        }
+        string memory path = _initPath(c, initKey);
+        if (bytes(path).length != 0) {
+            FRConfig.requireInit(path, _initHint(c));
+            (bytes32 h, bytes32 mh, I.InitState memory st) = FRConfig.loadInit(path);
+            fr.initState(h, st);
+            console2.log("initState", address(fr), path);
+            console2.logBytes32(h);
+            console2.logBytes32(mh);
+        }
+        if (c.readBoolOr(".fr.lock", false)) fr.lockConfig();
+    }
+
+    /// @dev The InitState file for the instance at `initKey` (`.fr.initState.frLab|frBase|frE`): the variable
+    /// `FR_INIT_LAB|FR_INIT_BASE|FR_INIT_E` if set (fork rehearsals point it at a file under reports/tmp/), else the
+    /// profile's path; "" if neither names one.
+    function _initPath(string memory c, string memory initKey) internal view returns (string memory) {
+        bytes32 k = keccak256(bytes(initKey));
+        string memory env = k == keccak256(".fr.initState.frLab")
+            ? "FR_INIT_LAB"
+            : k == keccak256(".fr.initState.frBase") ? "FR_INIT_BASE" : "FR_INIT_E";
+        string memory fallback_ = c.keyExists(initKey) ? c.readString(initKey) : "";
+        return vm.envOr(env, fallback_);
+    }
+
+    /// @dev What produces the profile's InitState files (shown when one is missing).
+    function _initHint(string memory c) internal view returns (string memory) {
+        return c.readUintOr(".fr.kind", 0) == 2
+            ? "make mini-state writes it; or set FR_INIT_LAB, or FR_NO_INIT=true for a rehearsal"
+            : "make warmstart writes it; or set FR_INIT_LAB/FR_INIT_BASE/FR_INIT_E, or FR_NO_INIT=true for a rehearsal";
+    }
+
+    /// @notice Preflight, before any broadcast: every InitState file the Lasna wiring will install exists and passes
+    /// `FRConfig.loadInit` (both hashes). A Mini or lab run fails here, at no cost, rather than after funding the FRs.
+    function _checkInits(string memory c, uint256 mask) internal view {
+        if (vm.envOr("FR_NO_INIT", false)) return;
+        string[3] memory keys = [".fr.initState.frLab", ".fr.initState.frBase", ".fr.initState.frE"];
+        bool[3] memory used = [_has(mask, ARM_B), _has(mask, ARM_D), _has(mask, ARM_E) && _slot1E(c)];
+        for (uint256 k; k < 3; ++k) {
+            if (!used[k]) continue;
+            string memory path = _initPath(c, keys[k]);
+            if (bytes(path).length == 0) continue;
+            FRConfig.requireInit(path, _initHint(c));
+            (bytes32 h, bytes32 mh,) = FRConfig.loadInit(path);
+            console2.log("InitState ok:", path);
+            console2.logBytes32(h);
+            console2.logBytes32(mh);
         }
     }
 
@@ -433,7 +558,7 @@ abstract contract LabDeploy is Script {
         ReallocationReactive rr = ReallocationReactive(payable(l.rrAC));
         rr.setAllocator(chain, b.allocAC);
         for (uint8 a; a < 2; ++a) {
-            if (!_has(mask, a)) continue;
+            if (!_has(mask, a) || (a == ARM_C2 && b.allocE != address(0))) continue; // slot 1 = E has its own RR
             rr.addVault(chain, b.vaults[a], _rrParams(c));
             if (watch) _watch(rr, chain, b, a);
         }
@@ -484,9 +609,11 @@ abstract contract LabDeploy is Script {
         }
     }
 
+    /// @dev The clock's topic is the tape's id: `.tape.tapeId`, or `FR_TAPE_ID` (a windowed tape, such as the Mini's
+    /// ticks 250-370, has its own id: tape/encode_frames.ts `tapeIdOf(name)`).
     function _frConfig(string memory c, BaseOut memory b, ForesightReactive fr) internal {
         uint256 chain = c.readUint(".baseSepolia.chainId");
-        fr.setClock(FR.CLOCK_TAPE, chain, b.driver, uint256(c.readBytes32(".tape.tapeId")));
+        fr.setClock(FR.CLOCK_TAPE, chain, b.driver, uint256(_tapeId(c)));
         fr.setStore(
             chain,
             b.store,
@@ -496,6 +623,19 @@ abstract contract LabDeploy is Script {
         );
         fr.setAave(chain, b.driver, c.readAddress(".tape.aaveReserve"), uint16(c.readUint(".fr.aaveReserveFactorBps")));
         fr.setFlags(c.readBool(".fr.split") ? FR.F_SPLIT : 0);
+    }
+
+    /// @dev `FR_TAPE_ID` if set; else, when the profile names `.tape.tapeIdFrom` (the Mini: the window's tape summary
+    /// that `make mini` writes), that file's `.tapeId`, with a clear revert if it is absent; else `.tape.tapeId`.
+    function _tapeId(string memory c) internal view returns (bytes32) {
+        bytes32 env = vm.envOr("FR_TAPE_ID", bytes32(0));
+        if (env != bytes32(0)) return env;
+        if (c.keyExists(".tape.tapeIdFrom")) {
+            string memory from = c.readString(".tape.tapeIdFrom");
+            require(vm.exists(from), string.concat("tape summary not found: ", from, " (make mini writes it; or set FR_TAPE_ID)"));
+            return vm.readFile(from).readBytes32(".tapeId");
+        }
+        return c.readBytes32(".tape.tapeId");
     }
 
     /* ---------------------------------------------------------------------------------------------------------- */
@@ -517,6 +657,7 @@ abstract contract LabDeploy is Script {
         vm.serializeAddress(k, "allocAC", o.allocAC);
         vm.serializeAddress(k, "allocB", o.allocB);
         vm.serializeAddress(k, "allocD", o.allocD);
+        vm.serializeAddress(k, "allocE", o.allocE);
         address[] memory v = new address[](4);
         address[] memory ad = new address[](4);
         for (uint256 i; i < 4; ++i) {
@@ -549,6 +690,7 @@ abstract contract LabDeploy is Script {
         o.allocAC = j.readAddress(".allocAC");
         o.allocB = j.readAddress(".allocB");
         o.allocD = j.readAddress(".allocD");
+        o.allocE = j.readAddressOr(".allocE", address(0)); // files written before slot 1 = E existed have none
         address[] memory v = j.readAddressArray(".vaults");
         address[] memory ad = j.readAddressArray(".adapters");
         for (uint256 i; i < 4; ++i) {
@@ -570,6 +712,8 @@ abstract contract LabDeploy is Script {
         vm.serializeAddress(k, "rrD", o.rrD);
         vm.serializeAddress(k, "frLab", o.frLab);
         vm.serializeAddress(k, "frBase", o.frBase);
+        vm.serializeAddress(k, "rrE", o.rrE);
+        vm.serializeAddress(k, "frE", o.frE);
         string memory json = vm.serializeAddress(k, "lock", o.lock);
         vm.createDir(vm.envOr("DEPLOY_OUT_DIR", string(OUT_DIR)), true); // writeJson does not create folders
         vm.writeJson(json, _outPath(profile, "lasna"));
@@ -585,6 +729,8 @@ abstract contract LabDeploy is Script {
         o.frLab = j.readAddress(".frLab");
         o.frBase = j.readAddress(".frBase");
         o.lock = j.readAddress(".lock");
+        o.rrE = j.readAddressOr(".rrE", address(0));
+        o.frE = j.readAddressOr(".frE", address(0));
     }
 
     function _requireChain(string memory c, string memory key) internal view {

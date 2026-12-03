@@ -25,6 +25,7 @@ contract TickTest is FRTestBase {
     bytes32 internal constant PUBLISH_REQUESTED = keccak256("PublishRequested(uint64,uint8,uint32,uint8)");
     bytes32 internal constant CALLBACK_REQUEST = keccak256("CallbackRequest(uint256,address,address,uint8,bytes)");
     bytes32 internal constant DROPPED = keccak256("LabelDropped(uint64,bytes32,uint8)");
+    uint8 internal constant FLAG_WIND_DOWN = 1 << 2; // ForesightTypes.FLAG_WIND_DOWN
 
     function setUp() public {
         _deploy(FR.MODE_MODEL, H, false);
@@ -36,7 +37,16 @@ contract TickTest is FRTestBase {
         }
     }
 
+    /// @dev The committed lane grid of D43, written out: Q24 -> Q15 half to even, clamped to [0, 65,535] (a lane may
+    /// exceed 2^15 = 1; only the published q90 is cut to 1).
     function _q15(int256 q) internal pure returns (uint256) {
+        if (q <= 0) return 0;
+        int256 v = ReferenceBrain.rshiftHalfEven(q, 9);
+        return v > 0xffff ? 0xffff : uint256(v);
+    }
+
+    /// @dev q*_FRZ at maturity: Q24 -> Q15 half to even, clamped to [0, 2^15] (D43 lists the committed lanes only).
+    function _q15Frz(int256 q) internal pure returns (uint256) {
         if (q <= 0) return 0;
         if (q >= int256(1 << 24)) return 1 << 15;
         return uint256(ReferenceBrain.rshiftHalfEven(q, 9));
@@ -187,7 +197,7 @@ contract TickTest is FRTestBase {
             uint256 fz = z[2] & FR.FEAT_MASK;
             // FROZEN is evaluated at maturity from the committed z and theta_FRZ(commit), on the feature lanes.
             int256 qf = ReferenceBrain.predict(before.F, [z[0], z[1]], fz) + (ReferenceBrain.lane16(z[2], 15) << 9);
-            assertEq((committed >> FR.LANE_FRZ) & 0xffff, _q15(qf), "FROZEN at maturity");
+            assertEq((committed >> FR.LANE_FRZ) & 0xffff, _q15Frz(qf), "FROZEN at maturity");
             int256 y = int256(uint256(yWad) / FR.WAD_PER_Q15) << 9;
             int256 q = ReferenceBrain.predict(W, [z[0], z[1]], fz);
             W = ReferenceBrain.update(W, [z[0], z[1]], fz, y, q, p.eta);
@@ -271,6 +281,8 @@ contract TickTest is FRTestBase {
 
     Seq internal seqOne;
     Seq internal seqSplit;
+    /// @dev windDown publishes (FLAG_WIND_DOWN in PublishRequested) per instance: [one hop, split].
+    uint256[2] internal windDowns;
 
     function _absorb(Vm.Log[] memory logs, address oneHop, address split) internal {
         bytes32[6] memory t0 = [COMMITTED, SCORED, ENSEMBLE_STEP, TRAIN_STEP, PUBLISH_REQUESTED, TIER_CHANGED];
@@ -290,53 +302,117 @@ contract TickTest is FRTestBase {
                 s.h[k] = keccak256(abi.encode(s.h[k], l.topics, l.data));
                 ++s.n[k];
             }
+            if (l.topics[0] == PUBLISH_REQUESTED) {
+                (uint8 flags,,) = abi.decode(l.data, (uint8, uint32, uint8));
+                if (flags & FLAG_WIND_DOWN != 0) ++windDowns[l.emitter == oneHop ? 0 : 1];
+            }
         }
     }
 
-    /// The split tick runs the same sequence as the one-hop tick (spec-v1.2 3.7): over H + 40 ticks of random flows,
-    /// the Committed, Scored, EnsembleStep, TrainStep, TierChanged and publish sequences (PublishRequested and the
-    /// setForecast payload, modelTag included) are equal event by event, and so are the final weights, scores,
-    /// offsets and Hedge books. Hops B and C are delivered in the tick's own block, as the one-hop tick runs them.
+    /// @dev One tick `t` to both instances: the same flows and TapeTick; the split one gets hop B (and hop C if due) in
+    /// the tick's own block, as the one-hop tick runs them. Every other tick (`ack`) acks the publish in flight on both
+    /// (the same epochs), so that heartbeats, timeouts and resends all occur.
+    function _equivTick(ForesightReactive oneHop, ForesightReactive split, uint64 t, bool ack) internal {
+        vm.recordLogs();
+        fr = oneHop;
+        _randomFlowsNoTruth(t);
+        fr = split;
+        _replayLast();
+        vm.warp(vm.getBlockTimestamp() + TICK_SECONDS);
+        vm.roll(vm.getBlockNumber() + TICK_BLOCKS);
+        _deliverTo(oneHop, _tickRec(t));
+        _deliverTo(split, _tickRec(t));
+        _deliverTo(split, _hopRec(split, t, FR.HOP_B, 0));
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        _absorb(logs, address(oneHop), address(split));
+        (bool due, uint256 arg) = _learnArgOf(logs, address(split), t);
+        if (due) {
+            vm.recordLogs();
+            _deliverTo(split, _hopRec(split, t, FR.HOP_LEARN, arg));
+            _absorb(vm.getRecordedLogs(), address(oneHop), address(split));
+        }
+        if (ack) {
+            (Pub memory pa,) = oneHop.pub();
+            (Pub memory pb,) = split.pub();
+            assertEq(pa.inFlight, pb.inFlight, "the same epoch in flight");
+            if (pa.inFlight != 0) {
+                vm.recordLogs();
+                fr = oneHop;
+                _ack(uint64(pa.inFlight), FR.ACK_STORED);
+                fr = split;
+                _ack(uint64(pb.inFlight), FR.ACK_STORED);
+                _absorb(vm.getRecordedLogs(), address(oneHop), address(split));
+            }
+        }
+    }
+
+    /// @dev A CALIBRATED coverage board (b-cov, spec-v1.2 5.2) for `initState`: 13 blocks done, 9,000 labels, the loss
+    /// and both coverage bits set; a window and blocks consistent with each other (the window minus any evicted block
+    /// never underflows).
+    function _openBoard(I.InitState memory st) internal pure {
+        uint256 bits = FR.B_LOSS_OK | FR.B_COV_OPEN | FR.B_COV_STAY;
+        st.hasBoard = true;
+        st.board.header = 9000 | (uint256(13) << 64) | (uint256(FR.TIER_CALIBRATED) << 112)
+            | (uint256(FR.R_OK) << 120) | (bits << 128);
+        st.board.window = (uint256(1) << 255) | (uint256(512) << 240) | (uint256(470) << 224) | 123_456;
+        for (uint256 i; i < 9; ++i) {
+            st.board.blocks[i] = (uint256(1) << 255) | (uint256(64) << 232) | (uint256(58 + i % 3) << 224) | (i + 1);
+        }
+        st.board.blocks[4] = uint256(1) << 255; // the open block (13 % 9), empty
+    }
+
+    /// The split tick runs the same sequence as the one-hop tick (spec-v1.2 3.7), event by event: Committed, Scored,
+    /// EnsembleStep, TrainStep, TierChanged and the publishes (PublishRequested and the setForecast payload, modelTag
+    /// included), and so are the final weights, scores, offsets and Hedge books.
+    /// - Phase 1: H + 40 ticks of random flows from a fresh instance (default gate, CLOSED: statuses, timeouts).
+    /// - Phase 2: both install the same state (`initState` with the phase-1 weights, offsets and Hedge books and a
+    ///   CALIBRATED coverage board) under a permissive gate, run open (heartbeats, deltas), lose a tick (an integrity
+    ///   strike: the downgrade to CLOSED and its windDown publish, in hop B), wait out the hold and reopen (a second
+    ///   TierChanged and its publish). Both tier changes and the windDown are compared between the two instances.
     function test_split_isEquivalentToOneHop() public {
         ForesightReactive oneHop = fr;
         _deploySplitTwin();
         ForesightReactive split = fr;
         uint256 start = nextTick;
         for (uint256 i; i < H + 40; ++i) {
-            uint64 t = uint64(start + i);
-            vm.recordLogs();
-            // The same flows and ticks to both instances.
-            fr = oneHop;
-            _randomFlowsNoTruth(t);
-            fr = split;
-            _replayLast();
-            vm.warp(vm.getBlockTimestamp() + TICK_SECONDS);
-            vm.roll(vm.getBlockNumber() + TICK_BLOCKS);
-            _deliverTo(oneHop, _tickRec(t));
-            _deliverTo(split, _tickRec(t));
-            _deliverTo(split, _hopRec(split, t, FR.HOP_B, 0));
-            Vm.Log[] memory logs = vm.getRecordedLogs();
-            _absorb(logs, address(oneHop), address(split));
-            (bool due, uint256 arg) = _learnArgOf(logs, address(split), t);
-            if (due) {
-                vm.recordLogs();
-                _deliverTo(split, _hopRec(split, t, FR.HOP_LEARN, arg));
-                _absorb(vm.getRecordedLogs(), address(oneHop), address(split));
-            }
-            // Ack every other publish (the same epochs on both), so that heartbeats, timeouts and resends all occur.
-            if (i % 2 == 0) {
-                (Pub memory pa,) = oneHop.pub();
-                (Pub memory pb,) = split.pub();
-                assertEq(pa.inFlight, pb.inFlight, "the same epoch in flight");
-                if (pa.inFlight != 0) {
-                    fr = oneHop;
-                    _ack(uint64(pa.inFlight), FR.ACK_STORED);
-                    fr = split;
-                    _ack(uint64(pb.inFlight), FR.ACK_STORED);
-                }
-            }
+            _equivTick(oneHop, split, uint64(start + i), i % 2 == 0);
         }
-        nextTick = uint64(start + H + 40);
+
+        // Phase 2: the same installed, CALIBRATED state on both; a permissive gate (never EARNED).
+        I.InitState memory st = oneHop.exportState();
+        assertEq(keccak256(abi.encode(st)), keccak256(abi.encode(split.exportState())), "the same state after phase 1");
+        _openBoard(st);
+        I.TierParams memory tp = ForesightDefaults.tiers();
+        tp.minLabelsPerH = 0;
+        tp.lossMinQ24 = 0;
+        tp.covOpenLoQ24 = 0;
+        tp.covCloseLoQ24 = 0;
+        tp.covOpenHiQ24 = uint32(1 << 24);
+        tp.covCloseHiQ24 = uint32(1 << 24);
+        bytes32 h = keccak256(abi.encode(st));
+        ForesightReactive[2] memory both = [oneHop, split];
+        for (uint256 k; k < 2; ++k) {
+            both[k].setTierParams(tp);
+            both[k].initState(h, st);
+            assertEq(both[k].tier().tier, FR.TIER_CALIBRATED, "installed CALIBRATED");
+        }
+        uint256 t = start + H + 40;
+        uint256 gapAt = 12;
+        bool closed;
+        bool reopened;
+        for (uint256 i; i < 50; ++i) {
+            if (i == gapAt) ++t; // a lost tick on both: integrity strike, downgrade, windDown
+            _equivTick(oneHop, split, uint64(t), i % 2 == 0);
+            ++t;
+            uint8 tier = oneHop.tier().tier;
+            assertEq(split.tier().tier, tier, "the same tier");
+            if (i >= gapAt && tier == FR.TIER_CLOSED) closed = true;
+            if (closed && tier == FR.TIER_CALIBRATED) reopened = true;
+        }
+        nextTick = uint64(t);
+        assertTrue(closed, "the lost tick closed the gate");
+        assertTrue(reopened, "the gate reopened after the hold");
+
         string[6] memory names = ["Committed", "Scored", "EnsembleStep", "TrainStep", "publish", "TierChanged"];
         for (uint256 k; k < 6; ++k) {
             assertEq(seqSplit.h[k], seqOne.h[k], names[k]);
@@ -347,11 +423,18 @@ contract TickTest is FRTestBase {
         assertGt(seqOne.n[2], 0, "Hedge steps");
         assertGt(seqOne.n[3], 0, "training");
         assertGt(seqOne.n[4], 1, "publishes");
+        emit log_named_uint("TierChanged events (each instance)", seqOne.n[5]);
+        emit log_named_uint("windDown publishes (each instance)", windDowns[0]);
+        emit log_named_uint("publishes (each instance)", seqOne.n[4]);
+        assertGe(seqOne.n[5], 2, "tier changes: the downgrade and the reopening");
+        assertGt(windDowns[0], 0, "a windDown publish");
+        assertEq(windDowns[1], windDowns[0], "the same windDowns");
         assertEq(oneHop.weightsHash(), split.weightsHash(), "same weights");
         I.ScoreView memory a = oneHop.scores();
         I.ScoreView memory b = split.scores();
         assertEq(a.nLabels, b.nLabels);
         assertGt(a.nLabels, 0);
+        assertEq(a.nDropped, b.nDropped);
         assertEq(a.lossPubWad, b.lossPubWad);
         assertEq(a.lossRefWad, b.lossRefWad);
         assertEq(keccak256(abi.encode(a.logEQ24)), keccak256(abi.encode(b.logEQ24)), "same e-process");

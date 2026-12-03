@@ -199,7 +199,7 @@ contract ViewsTest is FRTestBase {
         assertEq(minusNet, ForesightScore.mixQ15(hx, w2, thetaEns), "mix_{-net} = the chain's mix without ESN, LIN");
     }
 
-    /// q* = q15Clamped(udivHE((sum_{i<n} m_i q_i) << 9, sum_{i<n} m_i) + theta_ENS) (spec-v1.2 3.5).
+    /// q* = q15Wide(udivHE((sum_{i<n} m_i q_i) << 9, sum_{i<n} m_i) + theta_ENS) (spec-v1.2 3.5, D43).
     function _mix(uint16[5] memory mw, uint256[5] memory q, uint256 n, int256 thetaEns)
         internal
         pure
@@ -211,7 +211,7 @@ contract ViewsTest is FRTestBase {
             num += uint256(mw[k]) * q[k];
             den += mw[k];
         }
-        return Q.q15Clamped(int256(Q.udivHE(num << 9, den)) + thetaEns);
+        return Q.q15Wide(int256(Q.udivHE(num << 9, den)) + thetaEns);
     }
 
     function _wad(uint256 w2, uint256 lane) internal pure returns (uint64) {

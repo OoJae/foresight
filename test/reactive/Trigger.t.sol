@@ -157,6 +157,74 @@ contract TriggerTest is FRTestBase {
         assertGt(statuses, 0, "statuses published");
     }
 
+    /// D43 in TRIGGER (FR-E): a market locked at u = 1 with theta_CP1 = +0.05 commits lane 192 = 34,406 (above 1) and
+    /// the store receives exactly 1e18; the locked label counts as covered. The 2 pp delta is measured on the value the
+    /// store would receive (min(lane, 1)): u falling to 0.97 moves the lane by 3 pp (34,406 -> 33,423) but both are
+    /// above 1, so nothing material is published (no poke); u falling to 0.90 moves the store value by 5 pp: material.
+    function test_d43_trigger_lockedMarket_deltaIsOnTheStoreValue() public {
+        I.InitState memory st;
+        (st.w, st.f, st.v) = fr.weights();
+        for (uint256 m; m < 3; ++m) {
+            tba[m] = tsa[m]; // u = 1
+            st.tsa[m] = uint128(tsa[m]);
+            st.tba[m] = uint128(tba[m]);
+            st.theta[m][FR.TH_CP1] = 838_861; // +0.05
+        }
+        fr.initState(keccak256(abi.encode(st)), st);
+        _tick(); // init
+        Vm.Log[] memory logs = _tickLogs(); // T = 1: material (from nothing), one hop
+        Req[] memory rs = _requests(logs, address(fr));
+        assertEq(rs.length, 1);
+        assertTrue(rs[0].trigger & FR.P_DELTA != 0, "material: q90 moved from nothing");
+        for (uint256 k; k < 3; ++k) {
+            assertEq(rs[0].q90[k], 1e18, "the store receives exactly 1e18");
+            assertEq((fr.ring(uint8(k), 1)[2] >> FR.LANE_PUB) & 0xffff, 34_406, "lane 192 above 1");
+        }
+        _ack(rs[0].epoch, FR.ACK_STORED);
+
+        // u -> 0.97 on every market: lanes 33,423 (> 2^15), a raw move of 3 pp, a store move of 0.
+        for (uint256 m; m < 3; ++m) {
+            _supply(m, tsa[m] * 309 / 10_000, makeAddr("lender"));
+        }
+        logs = _tickLogs();
+        assertEq(_requests(logs, address(fr)).length, 0, "nothing the store would see moved: no publish");
+        assertEq(_pub().pending & FR.P_DELTA, 0, "and no delta pending");
+        uint256 lane = (fr.ring(0, 2)[2] >> FR.LANE_PUB) & 0xffff;
+        assertGt(lane, 1 << 15);
+        assertGe((34_406 - lane) * FR.WAD_PER_Q15, FR.DELTA_Q90_WAD, "the raw lane did move >= 2 pp");
+
+        // Market 1 -> u = 0.90: lane 0.95, a store move of 5 pp: material.
+        _supply(1, tsa[1] * 778 / 10_000, makeAddr("lender"));
+        logs = _tickLogs();
+        rs = _requests(logs, address(fr));
+        assertEq(rs.length, 1);
+        assertTrue(rs[0].trigger & FR.P_DELTA != 0, "a delta on the store value");
+        uint256 l1 = (fr.ring(1, 3)[2] >> FR.LANE_PUB) & 0xffff;
+        assertLt(l1, 1 << 15);
+        assertEq(rs[0].q90[1], l1 * FR.WAD_PER_Q15, "below 1 the q90 is the lane");
+        assertEq(rs[0].q90[0], 1e18, "above 1 it is cut to 1");
+        _ack(rs[0].epoch, FR.ACK_STORED);
+
+        // Maturity of T = 1 at T = 1 + H: y <= 1 and lane 192 = 34,406 > 2^15, so the label is covered.
+        uint256 seen;
+        for (uint256 i; i < H - 3; ++i) {
+            _tick();
+            Pub memory p = _pub();
+            if (p.inFlight != 0) _ack(uint64(p.inFlight), FR.ACK_STORED);
+        }
+        logs = _tickLogs(); // T = 1 + H
+        for (uint256 i; i < logs.length; ++i) {
+            if (logs[i].emitter != address(fr) || logs[i].topics[0] != SCORED) continue;
+            (, uint64 y, uint256 committed, bool covered) = abi.decode(logs[i].data, (uint8, uint64, uint256, bool));
+            assertEq((committed >> FR.RING_TICK_SHIFT) & 0xffffff, 1);
+            assertEq((committed >> FR.LANE_PUB) & 0xffff, 34_406);
+            assertLe(y, 1e18);
+            assertTrue(covered, "lane 192 above 1 covers any label");
+            ++seen;
+        }
+        assertEq(seen, 3);
+    }
+
     /// The allocator's RebalanceProcessed for RR's request in flight (Executed), as the network would deliver it.
     function _rrAck(ReallocationReactive rr) internal {
         (, ReallocationReactive.VaultState memory st,) = rr.vaultInfo(BASE_SEPOLIA, vaultE);

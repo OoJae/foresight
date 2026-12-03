@@ -18,6 +18,7 @@ contract BaselineTest is FRTestBase {
     uint8 internal constant H = 8;
     bytes32 internal constant TIER_CHANGED = keccak256("TierChanged(uint8,uint8,uint8,uint64,uint64,int64)");
     bytes32 internal constant COMMITTED = keccak256("Committed(uint64,uint256[])");
+    bytes32 internal constant SCORED = keccak256("Scored(uint64,uint8,uint8,uint64,uint256,bool)");
     bytes32 internal constant RR_POKED = keccak256("RRPoked(uint64)");
     bytes32 internal constant RR_POKE_SKIPPED = keccak256("RRPokeSkipped(uint64,uint8)");
 
@@ -228,6 +229,63 @@ contract BaselineTest is FRTestBase {
             } else {
                 assertGt(pokes, 0, "control: TRIGGER pokes on the same flows");
             }
+        }
+    }
+
+    /// D43 in BASELINE (FR-BASE): a market locked at u = 1 with theta_CP1 = +0.05. The published lane 192 (= CP1, the
+    /// hand rule off) is u + 0.05 = 34,406 on the wide grid, not cut to 2^15; the store receives exactly 1e18; at
+    /// maturity the locked label y = 1 counts as covered and its loss is the over-forecast q - y.
+    function test_d43_baseline_lockedMarket_publishedLaneCoversLockedLabel() public {
+        _baseline(true);
+        I.InitState memory st;
+        (st.w, st.f, st.v) = fr.weights();
+        for (uint256 m; m < 3; ++m) {
+            tba[m] = tsa[m]; // u = 1, no flows
+            st.tsa[m] = uint128(tsa[m]);
+            st.tba[m] = uint128(tba[m]);
+            st.theta[m][FR.TH_CP1] = 838_861; // +0.05
+            st.theta[m][FR.TH_ENS] = -167_772; // ignored outside MODEL
+        }
+        fr.initState(keccak256(abi.encode(st)), st);
+        _tick(); // init
+        Vm.Log[] memory logs = _step(true); // T = 1: A, then B with the first status publish
+        uint256[] memory words;
+        for (uint256 k; k < logs.length; ++k) {
+            if (logs[k].emitter == address(fr) && logs[k].topics[0] == COMMITTED) {
+                words = abi.decode(logs[k].data, (uint256[]));
+            }
+        }
+        assertEq(words.length, 3);
+        for (uint256 m; m < 3; ++m) {
+            assertEq((words[m] >> FR.LANE_PUB) & 0xffff, 34_406, "lane 192 = CP1 = u + 0.05, above 1");
+            assertEq((words[m] >> FR.LANE_CP1) & 0xffff, 34_406);
+        }
+        Req[] memory rs = _requests(logs, address(fr));
+        assertEq(rs.length, 1, "the first status publish");
+        for (uint256 k; k < 3; ++k) {
+            assertEq(rs[0].q90[k], 1e18, "the store receives exactly 1e18");
+        }
+        _ackInFlight();
+        for (uint256 i; i < H; ++i) {
+            logs = _step(true); // T = 2 .. 1 + H; the last one matures T = 1
+        }
+        uint256 seen;
+        for (uint256 i; i < logs.length; ++i) {
+            if (logs[i].emitter != address(fr) || logs[i].topics[0] != SCORED) continue;
+            (, uint64 y, uint256 committed, bool covered) = abi.decode(logs[i].data, (uint8, uint64, uint256, bool));
+            assertEq((committed >> FR.RING_TICK_SHIFT) & 0xffffff, 1);
+            assertEq(y, 1e18);
+            assertTrue(covered, "the locked label counts as covered");
+            ++seen;
+        }
+        assertEq(seen, 3);
+        I.ScoreView memory sv = fr.scores();
+        assertEq(sv.nLabels, 3);
+        assertEq(sv.lossPubWad, sv.lossRefWad, "the published predictor is CP1");
+        for (uint8 m; m < 3; ++m) {
+            I.SlotView memory v = fr.slotState(m);
+            assertEq(v.covered, v.n, "covered");
+            assertEq(v.thetaQ24[FR.TH_ENS], -167_772, "ENS's offset untouched outside MODEL");
         }
     }
 

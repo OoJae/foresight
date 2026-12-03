@@ -2,6 +2,7 @@
 pragma solidity ^0.8.29;
 
 import { ReallocationReactive } from "@team/ReallocationReactive.sol";
+import { IReactive } from "@reactive/src/interfaces/IReactive.sol";
 
 import { IForesightReactive as I } from "../../src/reactive/IForesightReactive.sol";
 import { ForesightDefaults } from "../../src/reactive/ForesightDefaults.sol";
@@ -13,7 +14,8 @@ import { FRTestBase } from "./helpers/FRTestBase.sol";
 /// libraries start cold as in production; `_deliver` subtracts the transaction's intrinsic and calldata gas, which the
 /// network pays outside react().
 /// Gates (spec-v1.2 9.1): every split hop <= 300,000 (hop A max with the gate open, hop A after a missing tick, hop B
-/// without and with a publish, the opening hop B, the downgrade hop B with its windDown, hop C, the Cron100 hops); the
+/// without and with a publish, the opening hop B, the downgrade hop Bs with their windDown (integrity after a lost
+/// tick; coverage at a block close, also against the 285,000 target), hop C, the Cron100 hops); the
 /// first learning hop C < 760,000; FR-BASE (gated) and FR-E one-hop ticks <= 456,000; the one-hop MODEL tick at M = 3
 /// < 760,000 (tests only); ForecastAck + RR poke <= 150,000, a plain ack <= 40,000; a Morpho event <= 100,000, an Aave
 /// update <= 40,000. Targets, asserted as well: hop A <= 290,000 and hop B <= 285,000 (with and without a publish,
@@ -96,6 +98,26 @@ contract GasTest is FRTestBase {
         tp.eCloseQ24 = type(int64).max;
     }
 
+    /// The harness method of `_deliver` (raw gasleft difference of a top-level call, minus the transaction's intrinsic
+    /// and calldata gas) on a react() that does nothing, with a tick-sized record: the residual is the call overhead
+    /// the method still counts (cold account access, ABI decoding of the record), small next to every gate. If forge
+    /// stopped isolating top-level calls the raw measurement would fall below the intrinsic gas and this test fails.
+    function test_gas_harnessCalibration() public {
+        _deploy(FR.MODE_MODEL, H, true);
+        EmptyReact e = new EmptyReact();
+        IReactive.LogRecord memory r = _tickRec(0);
+        bytes memory cd = abi.encodeCall(IReactive.react, (r));
+        uint256 g = gasleft();
+        e.react(r);
+        uint256 raw = g - gasleft();
+        uint256 intrinsic = _intrinsic(cd);
+        emit log_named_uint("raw gas of an empty react() with a TapeTick record", raw);
+        emit log_named_uint("intrinsic + calldata gas subtracted by _deliver", intrinsic);
+        assertGe(raw, intrinsic, "top-level calls are isolated: the raw figure includes the transaction's own gas");
+        emit log_named_uint("residual counted by the method", raw - intrinsic);
+        assertLe(raw - intrinsic, 5000, "the residual is small next to every gate");
+    }
+
     /* --------------------------------------------------- split tick ------------------------------------------------- */
 
     function test_gas_splitTick_M3_H8() public {
@@ -126,7 +148,8 @@ contract GasTest is FRTestBase {
     }
 
     /// The rare paths: the opening hop B (tier change + its publish in the same hop), hop A with the gate open, hop A
-    /// after a missing tick (strike), and the downgrade hop B with its windDown publish.
+    /// after a missing tick (strike), and the two downgrade hop Bs with their windDown publish: the coverage downgrade
+    /// at a block close (3 labels, closeBlock, TierChanged, windDown) and the integrity downgrade after a lost tick.
     function test_gas_splitTick_tierChangeAndWindDown() public {
         _deploy(FR.MODE_MODEL, H, true);
         fr.setTierParams(_permissive());
@@ -154,6 +177,54 @@ contract GasTest is FRTestBase {
             if (_learnDue(t)) _hopC(t);
             _ackInFlight();
         }
+        // A coverage downgrade at a block close (the costlier downgrade path: 3 labels, closeBlock, the tier change,
+        // TierChanged and the windDown publish, all in one hop B): a stay band the window coverage cannot meet takes
+        // effect at the next block close.
+        I.TierParams memory tight = _permissive();
+        tight.covOpenHiQ24 = 0;
+        tight.covCloseHiQ24 = 0; // bands [0, 0]: any coverage above 0 is out
+        fr.setTierParams(tight);
+        uint256 bCov;
+        bool covWind;
+        for (uint256 i; i < 40 && fr.tier().tier == FR.TIER_CALIBRATED; ++i) {
+            _labTick(1100 + i);
+            uint256 blocksBefore = fr.scores().blocksDone;
+            uint256 labelsBefore = fr.scores().nLabels;
+            _tick();
+            uint64 t = nextTick - 1;
+            uint256 b = _hopB(t);
+            if (fr.tier().tier == FR.TIER_CLOSED) {
+                bCov = b;
+                assertEq(fr.scores().blocksDone, blocksBefore + 1, "the downgrade came with a block close");
+                assertEq(fr.scores().nLabels, labelsBefore + 3, "three labels scored in that hop");
+                assertEq(fr.tier().reason, FR.R_MISCALIBRATED);
+                covWind = _pub().pending & FR.P_WIND_SENT != 0;
+            }
+            if (_learnDue(t)) _hopC(t);
+            _ackInFlight();
+        }
+        assertEq(fr.tier().tier, FR.TIER_CLOSED, "coverage downgrade");
+        assertTrue(covWind, "its windDown was published in the same hop B");
+        // Reopen at the next block close under the permissive bands, for the integrity path below.
+        fr.setTierParams(_permissive());
+        for (uint256 i; i < 40 && fr.tier().tier == FR.TIER_CLOSED; ++i) {
+            _labTick(1200 + i);
+            _tick();
+            uint64 t = nextTick - 1;
+            _hopB(t);
+            if (_learnDue(t)) _hopC(t);
+            _ackInFlight();
+        }
+        assertEq(fr.tier().tier, FR.TIER_CALIBRATED, "reopened");
+        for (uint256 i; i < 4; ++i) {
+            _labTick(1300 + i);
+            _tick();
+            uint64 t = nextTick - 1;
+            _hopB(t);
+            if (_learnDue(t)) _hopC(t);
+            _ackInFlight();
+        }
+
         ++nextTick; // a lost tick: integrity strike -> downgrade in hop B, windDown published there
         uint256 aGap = _tick();
         uint64 tg = nextTick - 1;
@@ -164,13 +235,16 @@ contract GasTest is FRTestBase {
         emit log_named_uint("hop A with the gate open, max", aOpen);
         emit log_named_uint("hop B with the gate open (delta / heartbeat publishes), max", bOpenMax);
         emit log_named_uint("hop A after a missing tick (strike)", aGap);
-        emit log_named_uint("hop B with the downgrade and its windDown publish", bDown);
+        emit log_named_uint("hop B with the downgrade (integrity, gap) and its windDown publish", bDown);
+        emit log_named_uint("hop B with a coverage downgrade at a block close (3 labels) and its windDown", bCov);
         emit log_named_uint("hop C after the downgrade", cDown);
         assertLe(bOpen, HOP_GAS_CAP);
         assertLe(aOpen, HOP_GAS_CAP);
         assertLe(bOpenMax, HOP_GAS_CAP);
         assertLe(aGap, HOP_GAS_CAP);
         assertLe(bDown, HOP_GAS_CAP);
+        assertLe(bCov, HOP_GAS_CAP);
+        assertLe(bCov, HOP_B_TARGET, "the coverage downgrade at a block close, target");
         assertLe(cDown, HOP_GAS_CAP);
         assertLe(aOpen, HOP_A_TARGET, "hop A max (gate open), target");
         assertLe(bOpen, HOP_B_TARGET, "the opening hop B with its publish, target");
@@ -199,9 +273,10 @@ contract GasTest is FRTestBase {
 
     /// One hop at M = 2 (spec-v1.2 9.1: "report (<= 456,000 if supported)", estimated ~427k; the second O2 fallback,
     /// J10): the steady-state max, the opening tick (a block close, the tier change and its publish in one reaction;
-    /// permissive gate) and the gate-open ticks after it. Measured 2026-12-03: steady 435,142 and gate open 440,748
-    /// (asserted <= 456,000); the opening tick 457,495, 1,495 over 456,000, so it is asserted only against the 760,000
-    /// that reach react() and reported (not tuned).
+    /// permissive gate) and the gate-open ticks after it. Measured 2026-12-03 before D43: steady 435,142 and gate open
+    /// 440,748 (asserted <= 456,000); the opening tick 457,495, 1,495 over 456,000. After D43 (same fixture, a different
+    /// trajectory: lanes may now exceed 1): steady 435,193, gate open 444,366, opening tick 461,273 (5,273 over). The
+    /// opening tick is asserted only against the 760,000 that reach react() and reported (not tuned).
     function test_gas_oneHopTick_M2_H8_report() public {
         _deploy(FR.MODE_MODEL, H, false);
         _deactivateSlot2();
@@ -391,6 +466,11 @@ contract GasTest is FRTestBase {
 }
 
 import { ForesightReactive } from "../../src/reactive/ForesightReactive.sol";
+
+/// @dev A react() that does nothing (the harness calibration).
+contract EmptyReact {
+    function react(IReactive.LogRecord calldata) external { }
+}
 
 /// @dev Deploys a two-slot FR-LAB instance (for the M = 2 one-hop measurement).
 contract ForesightReactiveTwoSlots {

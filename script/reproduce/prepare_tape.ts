@@ -1,12 +1,17 @@
-// Prepares the tape `make reproduce` replays (test/integration/Reproduce.t.sol).
+// Prepares a tape for the Foundry replays of build plan P4: `make reproduce` (test/integration/Reproduce.t.sol) and
+// `make warmstart` (test/integration/WarmStart.t.sol, july-train; spec-v1.2 5.2, D10).
 //
-// Input: a raw tape (tape/raw/<tape>/{manifest.json, logs.jsonl, truth.jsonl}, tape/SCHEMA.md). Output, in --out:
-//   manifest.json, logs.jsonl, truth.jsonl   the (optionally windowed) raw tape
-//   redemptions.jsonl                        the depositor schedule (rule below), before scaling
+// Input: a raw tape (tape/raw/<tape>/{manifest.json, logs.jsonl, truth.jsonl}, tape/SCHEMA.md). When the manifest
+// carries `sha256` (every tape built by research/build_tapes.py does), logs.jsonl and truth.jsonl are checked against
+// it first, so a replay only runs on the committed bytes. Output, in --out:
+//   manifest.json, logs.jsonl, truth.jsonl   the (optionally windowed) raw tape; the manifest's counts and sha256 are
+//                                            those of the files written here, and `source` names the raw tape
+//   redemptions.jsonl                        the depositor schedule (rule below), before scaling; empty with --no-schedule
 //   encoded.hex, encoded.meta.json           tape/encode_frames.ts output (unchanged encoder)
 //   chunks/{open.hex, NNNN.hex, index.json}  Foundry-sized pieces (encode_frames.writeChunks)
 //   chunks/probe.hex                         abi.encode(uint64[] times, uint128[] assets): the scaled schedule
-//   reproduce.json                           window, rule, scale, counts (read back into reports/reproduce.json)
+//   reproduce.json                           window, rule, scale, counts, tapeId / tapeHash / scheduleHash (also
+//                                            written to --summary <path> when given)
 //
 // Depositor rule (disclosed stand-in; spec 7.2 asks for the real Withdraw stream of the most-exposed mainnet vault,
 // which the research package has not produced yet): **pro-rata lender redemptions**. Every mainnet Morpho Withdraw on
@@ -15,15 +20,28 @@
 //   scale = vaultAssets / (tsa_M1 + tsa_M2 + tsa_L at t0)            (WAD)
 // Consecutive withdrawals are merged until their scaled sum reaches --min-request (default 0.05 tWETH), so the probe
 // sees a bounded number of all-or-nothing requests, each timed at the withdrawal that completes it.
+// --no-schedule writes no depositor schedule (the warm start: july-train only trains the FR instances; no vault is
+// measured on it and no WithdrawProbe schedule is sealed).
 //
-// Usage: npx tsx script/reproduce/prepare_tape.ts <rawDir> --out <dir> [--window full|crunch|onset]
+// Usage: npx tsx script/reproduce/prepare_tape.ts <rawDir> --out <dir> [--window full|crunch|onset] [--ticks A-B]
+//                                                 [--no-schedule] [--summary <path>]
 //                                                 [--vault-assets 50e18] [--min-request 5e16] [--chunks 250]
 // --window crunch keeps the 6 hours around the first tape-market lock (u >= 99%): 3 h before, 3 h after.
 // --window onset keeps the DEMO slice (spec 7.1): 60 min before the first lock to 15 min after (on KelpDAO, L locks
 // at 19:59:47 UTC, so 18:59:47-20:14:47, the spec's 19:00-20:15).
+// --ticks A-B (a tick window, spec-v1.2 5.5: `make mini-state` plays KelpDAO ticks 0-249, `make mini` and `make demo`
+// ticks 250-370) keeps truth rows A..B inclusive: row A is the snapshot the tape opens from (its TapeTick 0) and rows
+// A+1..B become ticks 1..B-A. Logs are kept by source block, in (block of row A, block of row B], so adjacent windows
+// (0-249, 249-370) partition the tape's logs exactly; nothing after tick B is framed. A window is a tape of its own:
+// name `<tape>-t<A>-<B>`, hence its own tape id (encode_frames tapeIdOf(name)). It overrides --window.
+//
+// july-train (`make warmstart`): `prepare_tape.ts tape/raw/july-train --out <dir> --no-schedule` (the whole tape: 5,400
+// ticks of 80 s from 2025-07-14 00:00 UTC; spec-v1.2 5.2). It has no lock, so only --window full and --ticks apply.
 
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { encodeAbiParameters } from "viem";
 
 import { encodeTape, writeChunks, writeEncoded } from "../../tape/encode_frames.ts";
@@ -36,6 +54,9 @@ interface Args {
   raw: string;
   out: string;
   window: "full" | "crunch" | "onset";
+  ticks: [number, number] | null;
+  schedule: boolean;
+  summary: string;
   vaultAssets: bigint;
   minRequest: bigint;
   chunks: number;
@@ -46,20 +67,63 @@ function parseBig(s: string): bigint {
   return m ? BigInt(m[1]) * 10n ** BigInt(m[2]) : BigInt(s);
 }
 
-function parseArgs(argv: string[]): Args {
-  const a: Args = { raw: "", out: "", window: "full", vaultAssets: 50n * WAD, minRequest: 5n * 10n ** 16n, chunks: 250 };
+function parseTicks(s: string): [number, number] {
+  const m = /^(\d+)-(\d+)$/.exec(s ?? "");
+  if (!m) throw new Error(`--ticks A-B (e.g. 250-370), got ${s}`);
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  if (!(b > a)) throw new Error(`--ticks: need A < B, got ${s}`);
+  return [a, b];
+}
+
+export function parseArgs(argv: string[]): Args {
+  const a: Args = {
+    raw: "",
+    out: "",
+    window: "full",
+    ticks: null,
+    schedule: true,
+    summary: "",
+    vaultAssets: 50n * WAD,
+    minRequest: 5n * 10n ** 16n,
+    chunks: 250,
+  };
   for (let i = 0; i < argv.length; i++) {
     const next = () => argv[++i];
     if (argv[i] === "--out") a.out = next();
     else if (argv[i] === "--window") a.window = next() as Args["window"];
+    else if (argv[i] === "--ticks") a.ticks = parseTicks(next());
+    else if (argv[i] === "--no-schedule") a.schedule = false;
+    else if (argv[i] === "--summary") a.summary = next();
     else if (argv[i] === "--vault-assets") a.vaultAssets = parseBig(next());
     else if (argv[i] === "--min-request") a.minRequest = parseBig(next());
     else if (argv[i] === "--chunks") a.chunks = Number(next());
+    else if (argv[i].startsWith("--")) throw new Error(`unknown option ${argv[i]}`);
     else a.raw = argv[i];
   }
-  if (!a.raw || !a.out) throw new Error("usage: prepare_tape.ts <rawDir> --out <dir> [--window full|crunch|onset]");
+  if (!a.raw || !a.out) {
+    throw new Error(
+      "usage: prepare_tape.ts <rawDir> --out <dir> [--window full|crunch|onset] [--ticks A-B] [--no-schedule] [--summary <path>]",
+    );
+  }
   if (!["full", "crunch", "onset"].includes(a.window)) throw new Error("--window full|crunch|onset");
   return a;
+}
+
+function sha256File(path: string): string {
+  return createHash("sha256").update(readFileSync(path)).digest("hex");
+}
+
+/** Checks the raw tape's files against its manifest's sha256, when the manifest has one. Throws on a mismatch. */
+export function verifyRaw(dir: string): boolean {
+  const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
+  if (!manifest.sha256) return false;
+  for (const f of ["logs", "truth"] as const) {
+    const got = sha256File(join(dir, `${f}.jsonl`));
+    if (got !== manifest.sha256[f]) {
+      throw new Error(`${dir}/${f}.jsonl: sha256 ${got} differs from the manifest's ${manifest.sha256[f]}`);
+    }
+  }
+  return true;
 }
 
 function utilization(row: TruthRow, id: string): number {
@@ -67,31 +131,41 @@ function utilization(row: TruthRow, id: string): number {
   return Number(BigInt(m.tba)) / Number(BigInt(m.tsa));
 }
 
-function main(): void {
-  const args = parseArgs(process.argv.slice(2));
+/** Prepares the tape described by `argv` (the command line without the program name); returns the summary. */
+export function prepareTape(argv: string[]): Record<string, unknown> {
+  const args = parseArgs(argv);
+  const verified = verifyRaw(args.raw);
   const raw = loadRawTape(args.raw);
   const ids = raw.manifest.markets.map((m) => m.id.toLowerCase());
   const tick = raw.manifest.tickSeconds;
 
-  // Window: the whole tape, or a slice around the first lock of a tape market.
+  // Window: the whole tape, a slice around the first lock of a tape market, or truth rows A..B.
   let rows = raw.truth;
-  if (args.window !== "full") {
+  let windowName: string = args.window;
+  if (args.ticks) {
+    const [a, b] = args.ticks;
+    if (b >= raw.truth.length) throw new Error(`--ticks ${a}-${b}: the tape has ticks 0-${raw.truth.length - 1}`);
+    rows = raw.truth.slice(a, b + 1);
+    windowName = `t${a}-${b}`;
+  } else if (args.window !== "full") {
     const lockAt = raw.truth.find((r) => ids.some((id) => utilization(r, id) >= 0.99));
-    if (!lockAt) throw new Error("no lock on this tape: use --window full");
+    if (!lockAt) throw new Error("no lock on this tape: use --window full or --ticks A-B");
     const [before, after] = args.window === "crunch" ? [3 * 3600, 3 * 3600] : [3600, 900];
     rows = raw.truth.filter((r) => r.t >= lockAt.t - before && r.t <= lockAt.t + after);
   }
   const t0 = rows[0];
   const tLast = rows[rows.length - 1];
-  const logs: RawLog[] = raw.logs.filter((l) => l.blockNumber > t0.block && l.blockTimestamp <= tLast.t + tick);
+  const logs: RawLog[] = args.ticks
+    ? raw.logs.filter((l) => l.blockNumber > t0.block && l.blockNumber <= tLast.block)
+    : raw.logs.filter((l) => l.blockNumber > t0.block && l.blockTimestamp <= tLast.t + tick);
 
-  // Depositor schedule: pro-rata lender redemptions, merged up to the minimum request.
+  // Depositor schedule: pro-rata lender redemptions, merged up to the minimum request (none with --no-schedule).
   const supply0 = ids.reduce((s, id) => s + BigInt((t0.markets[id] ?? t0.markets[id.toLowerCase()]).tsa), 0n);
   const scaleWad = (args.vaultAssets * WAD) / supply0;
   const redemptions: { t: number; assets: string }[] = [];
   let acc = 0n;
   let withdrawals = 0;
-  for (const l of logs) {
+  for (const l of args.schedule ? logs : []) {
     if (l.topics[0]?.toLowerCase() !== MORPHO_WITHDRAW || !ids.includes(l.topics[1]?.toLowerCase() ?? "")) continue;
     if (l.blockTimestamp > tLast.t) continue; // the probe only runs on framed tape time
     withdrawals++;
@@ -102,8 +176,13 @@ function main(): void {
     }
   }
 
-  // The raw tape for the window, in tape/SCHEMA.md format.
-  const name = args.window === "full" ? raw.manifest.tape : `${raw.manifest.tape}-${args.window}`;
+  // The raw tape for the window, in tape/SCHEMA.md format; counts and sha256 describe the files written here.
+  const name = windowName === "full" ? raw.manifest.tape : `${raw.manifest.tape}-${windowName}`;
+  const jsonl = (xs: unknown[]) => xs.map((x) => JSON.stringify(x)).join("\n") + "\n";
+  mkdirSync(args.out, { recursive: true });
+  writeFileSync(join(args.out, "logs.jsonl"), jsonl(logs));
+  writeFileSync(join(args.out, "truth.jsonl"), jsonl(rows));
+  writeFileSync(join(args.out, "redemptions.jsonl"), jsonl(redemptions));
   const manifest = {
     ...raw.manifest,
     tape: name,
@@ -111,12 +190,11 @@ function main(): void {
     toBlock: tLast.block,
     fromTime: t0.t,
     toTime: tLast.t,
+    counts: { logs: logs.length, truth: rows.length },
+    sha256: { logs: sha256File(join(args.out, "logs.jsonl")), truth: sha256File(join(args.out, "truth.jsonl")) },
+    source: { tape: raw.manifest.tape, sha256: raw.manifest.sha256 ?? null, sha256Verified: verified },
   };
-  mkdirSync(args.out, { recursive: true });
   writeFileSync(join(args.out, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
-  writeFileSync(join(args.out, "logs.jsonl"), logs.map((l) => JSON.stringify(l)).join("\n") + "\n");
-  writeFileSync(join(args.out, "truth.jsonl"), rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
-  writeFileSync(join(args.out, "redemptions.jsonl"), redemptions.map((r) => JSON.stringify(r)).join("\n") + "\n");
 
   // The unchanged encoder, then the probe schedule beside the chunks.
   const { encoded, meta } = encodeTape(loadRawTape(args.out), { probeScaleWad: scaleWad });
@@ -130,8 +208,11 @@ function main(): void {
 
   const summary = {
     source: args.raw,
+    sourceSha256Verified: verified,
     tape: name,
-    window: args.window,
+    window: windowName,
+    ticksFrom: args.ticks ? args.ticks[0] : null,
+    ticksTo: args.ticks ? args.ticks[1] : null,
     fromTime: t0.t,
     toTime: tLast.t,
     ticks: rows.length - 1,
@@ -142,9 +223,10 @@ function main(): void {
     tapeHash: meta.tapeHash,
     scheduleHash: meta.scheduleHash,
     mirrorMismatches: meta.mirrorCheck.mismatches,
-    depositorRule:
-      "pro-rata lender redemptions: each mainnet Morpho Withdraw on the three tape markets, scaled by vaultAssets / " +
-      "supply(t0), merged up to minRequest (stand-in for the pre-registered most-exposed-vault schedule)",
+    depositorRule: args.schedule
+      ? "pro-rata lender redemptions: each mainnet Morpho Withdraw on the three tape markets, scaled by vaultAssets / " +
+        "supply(t0), merged up to minRequest (stand-in for the pre-registered most-exposed-vault schedule)"
+      : "none (--no-schedule): the replay trains the FR instances only",
     vaultAssets: args.vaultAssets.toString(),
     supplyAtT0: supply0.toString(),
     probeScaleWad: scaleWad.toString(),
@@ -153,10 +235,17 @@ function main(): void {
     probeRequests: encoded.probeTimes.length,
     probeTotal: encoded.probeAssets.reduce((s, x) => s + x, 0n).toString(),
   };
-  writeFileSync(join(args.out, "reproduce.json"), JSON.stringify(summary, null, 2) + "\n");
-  console.log(JSON.stringify(summary, null, 2));
+  const text = JSON.stringify(summary, null, 2) + "\n";
+  writeFileSync(join(args.out, "reproduce.json"), text);
+  if (args.summary) {
+    mkdirSync(dirname(args.summary), { recursive: true });
+    writeFileSync(args.summary, text);
+  }
   // Keep the input untouched: read-only check that we never wrote under the raw dir.
   readFileSync(join(args.raw, "manifest.json"));
+  return summary;
 }
 
-main();
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  console.log(JSON.stringify(prepareTape(process.argv.slice(2)), null, 2));
+}

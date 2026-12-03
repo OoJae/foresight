@@ -121,11 +121,30 @@ library Q {
         return uint24(v > type(uint24).max ? type(uint24).max : v);
     }
 
-    /// @notice A Q24 forecast clamped to [0, 1] and stored as Q15 (half to even).
+    /// @notice A Q24 forecast clamped to [0, 1] and stored as Q15 (half to even). Since D43 only q*_FRZ (evaluated at
+    /// maturity, never mixed or published) uses it; every committed lane uses `q15Wide`.
     function q15Clamped(int256 qQ24) internal pure returns (uint256) {
         if (qQ24 <= 0) return 0;
         if (qQ24 >= int256(Q24)) return 1 << 15;
         return uint256(rshift(qQ24, 9));
+    }
+
+    /// @notice D43 (spec-v1.2 2): a Q24 forecast on the committed lane grid, uint16 Q15 clamped to [0, 65,535], i.e.
+    /// [0, 65,535 / 32,768] ~ [0, 2), rounded half to even before the upper clamp. Every committed forecast lane (CP1,
+    /// CP2, CP3, ESN, LIN; CP1 and the published lane in BASELINE and TRIGGER) and the mixed ENS lane 192 use it, so an
+    /// expert above 1 is not capped at 1 before the mix (the float design's semantics). Labels stay in [0, 2^15];
+    /// q*_FRZ at maturity stays `q15Clamped` (D43 lists the committed lanes only). Only the value that leaves the chain
+    /// is cut to 1: `storeWad`.
+    function q15Wide(int256 qQ24) internal pure returns (uint256 v) {
+        if (qQ24 <= 0) return 0;
+        v = uint256(rshift(qQ24, 9));
+        if (v > 0xffff) v = 0xffff;
+    }
+
+    /// @notice D43: the WAD a committed Q15 lane leaves the chain as (the q90 sent to ForecastStore, and the value the
+    /// 2 pp materiality test compares): min(q15, 2^15) * 1e18 / 2^15, exact, in [0, 1e18].
+    function storeWad(uint256 q15) internal pure returns (uint256) {
+        return (q15 > 32_768 ? 32_768 : q15) * 30_517_578_125_000;
     }
 
     /// @notice Low 64 bits of a word.
@@ -143,8 +162,8 @@ library Q {
 
     /// @notice ln(1 + x) for |x| <= 1/2, with x in Q48, returned in Q24 rounded down.
     /// @dev ln(1 + x) = 2 atanh(t), t = x / (2 + x), |t| <= 1/3; the odd series is summed in Q64 to t^23 (truncation
-    /// below 2^-36 for |x| <= 0.45, the e-process range), then floored to Q24. Deterministic integer arithmetic, checked
-    /// against a high-precision reference in test/reactive/Score.t.sol. No off-chain twin reproduces it yet: the
+    /// below 2^-36 for |x| <= 1/2, the v1.2 e-process range: lambda <= 1/2, |d| <= 1), then floored to Q24. Deterministic integer arithmetic, checked
+    /// against a high-precision reference in test/reactive/EProcess.t.sol. No off-chain twin reproduces it yet: the
     /// TypeScript twin covers the brain kernels only (docs/reviews/2026-12-review.md).
     function ln1pQ24(int256 xQ48) internal pure returns (int256 r) {
         assembly ("memory-safe") {

@@ -212,6 +212,37 @@ contract TierRuleTest is Test {
         assertEq(out & FR.OUT_TIER_CHANGED, FR.OUT_TIER_CHANGED);
     }
 
+    /// TierChanged's WAD report fields saturate instead of wrapping (phase B verifier): ln E above ~9.22 nats (E > 1e4)
+    /// no longer fits int64 in WAD, nor does a ratio L_pub / L_CP1 above ~18.4 fit uint64. At eMinQ10 = 32,767 (ln E
+    /// = 32 nats, the shadow's ceiling) the event carries type(int64).max; with L_CP1 = 0 and L_pub > 0 (ratio = 2^32 -
+    /// 1 in Q24) it carries type(uint64).max; at eMinQ10 = -32,768 type(int64).min. Values in range are unchanged.
+    function test_tierChanged_reportFieldsSaturate() public {
+        uint8 both = FR.B_COV_OPEN | FR.B_COV_STAY;
+        h.setWindow(0, 3000 | (uint256(461) << 224) | (uint256(512) << 240) | (uint256(1) << 255)); // L_CP1 = 0
+        uint64 cov = uint64(((uint256(461) << 24) / 512) * 1e18 >> 24);
+        vm.expectEmit(false, false, false, true);
+        emit I.TierChanged(FR.TIER_CALIBRATED, FR.TIER_EARNED, FR.R_EVIDENCE, type(uint64).max, cov, type(int64).max);
+        (, Board memory a) = h.evaluate(_ready(FR.TIER_CALIBRATED, both, type(int16).max), T);
+        assertEq(a.tier, FR.TIER_EARNED);
+        // From EARNED with a hold: closes, and ln E far below zero saturates at int64's minimum.
+        Board memory b = _board(FR.TIER_EARNED, Integrity.HOLD, Evidence.OK, both, type(int16).min);
+        vm.expectEmit(false, false, false, true);
+        emit I.TierChanged(FR.TIER_EARNED, FR.TIER_CLOSED, FR.R_INTEGRITY, type(uint64).max, cov, type(int64).min);
+        h.evaluate(b, T);
+        // In range: 9 nats (eMinQ10 = 9,216) is exact, 9 * 1e18.
+        h.setWindow(0, 3000 | (uint256(2000) << 56) | (uint256(461) << 224) | (uint256(512) << 240) | (uint256(1) << 255));
+        vm.expectEmit(false, false, false, true);
+        emit I.TierChanged(
+            FR.TIER_CALIBRATED,
+            FR.TIER_EARNED,
+            FR.R_EVIDENCE,
+            uint64(((uint256(3000) << 24) / 2000) * 1e18 >> 24),
+            cov,
+            9e18
+        );
+        h.evaluate(_ready(FR.TIER_CALIBRATED, both, 9216), T);
+    }
+
     function test_evidenceFloors_atH8() public {
         // 8 blocks and 100 H = 800 labels are enough; 7 blocks or 799 labels are not.
         uint8 both = FR.B_COV_OPEN | FR.B_COV_STAY;
