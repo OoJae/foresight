@@ -123,6 +123,33 @@ class PreregNumbers(unittest.TestCase):
         self.assertTrue(t["matches"])
         self.assertEqual(t["text"], "5%")
 
+    def test_step5_entries_carry_their_venue(self):
+        """Step 5's numbers (Foundry replay, TAPE-TEST runs 1 and 2; the Mini and the demo, DEMO) carry the venue in
+        their label; KelpDAO-only ratios carry spec 11's qualifier; the verdict is reproduce.json's."""
+        e = {x["id"]: x for x in PN.build()["numbers"]}
+        step5 = [x for x in e.values() if x["id"].split(".")[0] in
+                 ("reproduce", "rgate", "tapetest", "rtape", "mini", "scan", "demo")]
+        self.assertGreater(len(step5), 100)
+        for x in step5:
+            self.assertIn("Foundry", x["study"], x["id"])
+            if x["id"].split(".")[0] in ("mini", "scan", "demo"):
+                self.assertIn("DEMO, no claims", x["study"], x["id"])
+            else:
+                self.assertIn("TAPE-TEST", x["study"], x["id"])
+                self.assertIn("seen data, descriptive", x["study"], x["id"])
+            self.assertTrue(x["matches"], x["id"])
+        for i in ("reproduce.frLab.ens_cp1", "reproduce.frLab.ens_cp1_3dp", "tapetest.d10.esn_cp1", "tapetest.d10.cp3_cp1",
+                  "tapetest.ens_cp1.j256.lo", "tapetest.ens_cp1.j256.hi"):
+            self.assertIn("one day, a shock where the fast rule CP3 also wins", e[i]["note"], i)
+        r1 = PN._json("reports/reproduce.json")
+        self.assertEqual(e["reproduce.run1.verdict_b_wins"]["text"], str(r1["verdictBWins"]).lower())
+        self.assertEqual(e["reproduce.run1.B.stuck_s"]["value"], 72)
+        self.assertEqual(e["reproduce.frLab.ens_cp1"]["text"], f"{r1['frs']['frLab']['lossRatioEnsOverCp1X1e4'] / 1e4:.4f}")
+        self.assertIn("NOT ENS/ENS-FRZ", e["reproduce.frLab.ens_frz_lane"]["note"])
+        self.assertIn("POST HOC", e["tapetest.frLab.earned_recomputed_from"]["study"])
+        self.assertIn("conditionally better", e["tapetest.frLab.earned.from_tick"]["note"])
+        self.assertIn("estimate", e["mini.lreact.frLab"]["note"])
+
     def test_format_check_catches_drift(self):
         PN.JSON_ENTRIES.append(("_probe", PN.RES, ["bank_protocols", "old", "episodes"], PN.INT, "703", PN.S01C, ""))
         try:

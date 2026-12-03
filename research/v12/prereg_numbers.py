@@ -370,8 +370,205 @@ add("sabotage.esn_hedge_below_5pct_ticks.range", SAB, ["hedgeWeightBelow5pctAfte
 add("sabotage.esn_committed_zero", SAB, ["esnCommittedZero"], "{}", "564 of 564", SAB_STUDY,
     f"ESN commitments checked after initState that were 0 (the broken head clamps to 0 at every commit); {SAB_NOTE}")
 
+# ---- Step 5 (after F1): the first full-day v1.2 KelpDAO run in Foundry (TAPE-TEST; PREREG 1.3, 1.4), REPLAY on the
+# real Reactive system contract, not live. reports/reproduce.json (run 1: A, C2, B, D) and reports/reproduce-run2.json
+# (run 2: E in slot 1; no verdict by design) as Reproduce.t.sol wrote them; the rest scored from their events by
+# tape_test.py (DECLARE-7, declared before it read the events; DECLARE-8 POST HOC for one field). Seen data: a check of
+# the implementation, never claim evidence (PREREG 0 item 3, S9). docs/research/RESULTS-v1.2.md scores every row.
+R1, R2, TT = "reports/reproduce.json", "reports/reproduce-run2.json", "research/v12/results/tape_test.json"
+FR1 = "Foundry replay, TAPE-TEST, run 1 (make reproduce; seen data, descriptive)"
+FR2 = "Foundry replay, TAPE-TEST, run 2 (make reproduce; seen data, descriptive)"
+FR1T = "Foundry replay, TAPE-TEST, run 1 (make reproduce; scored from its events by tape_test.py, DECLARE-7; seen data, descriptive)"
+FR1TP = ("Foundry replay, TAPE-TEST, run 1 (make reproduce; scored from its events by tape_test.py, DECLARE-8; seen data, "
+         "descriptive; POST HOC)")
+KELP_Q = ("KelpDAO only: one day, a shock where the fast rule CP3 also wins; parity numbers, not a skill comparison "
+          "(spec 11 item 1, PREREG D-10; research section only)")
+ARM = lambda run, a: ["arms", {"A": "A (Equalize)", "C2": "C2 (STATIC)", "B": "B (FR-LAB)", "D": "D (FR-BASE)",  # noqa: E731
+                                "E": "E (FR-E trigger)"}[a]]
+for a, (stuck_s, stuck_min, exit_s, idle, wd) in {"A": ("936", "15", "432", "603", "914"),
+                                                  "C2": ("432", "7", "432", "937", "1,238"),
+                                                  "B": ("72", "1", "36", "685", "968"),
+                                                  "D": ("72", "1", "36", "672", "954")}.items():
+    p = ARM(1, a)
+    add(f"reproduce.run1.{a}.stuck_s", R1, p + ["stuckSeconds"], INT, stuck_s, FR1, "stuck seconds over the tape (arm " + a + ")")
+    add(f"reproduce.run1.{a}.stuck_min", R1, p + ["stuckMinutes"], INT, stuck_min, FR1,
+        "stuckMinutes as Reproduce.t.sol prints it (floor of stuck seconds / 60)")
+    add(f"reproduce.run1.{a}.exit_max_s", R1, p + ["exitTimeMaxSeconds"], INT, exit_s, FR1, "longest wait of one request")
+    add(f"reproduce.run1.{a}.idle_bps", R1, p + ["idleBps"], INT, idle, FR1, "time-weighted idle, bps of assets")
+    add(f"reproduce.run1.{a}.withdrawable_bps", R1, p + ["withdrawableBps"], INT, wd, FR1, "time-weighted withdrawable, bps")
+for a, (ff, runs) in {"A": ("3", "19"), "C2": ("1", "45"), "B": ("2", "19"), "D": ("2", "18")}.items():
+    add(f"reproduce.run1.{a}.first_try_failures", R1, ARM(1, a) + ["firstTryFailures"], INT, ff, FR1, "of 100 requests")
+    add(f"reproduce.run1.{a}.runs_executed", R1, ARM(1, a) + ["runsExecuted"], INT, runs, FR1)
+add("reproduce.run1.requests", R1, ARM(1, "A") + ["requests"], INT, "100", FR1, "depositor requests per vault (the probe)")
+for a, (stuck_s, exit_s, idle, wd) in {"E": ("0", "0", "710", "1,014"), "A": ("936", "432", "603", "914")}.items():
+    p = ARM(2, a)
+    add(f"reproduce.run2.{a}.stuck_s", R2, p + ["stuckSeconds"], INT, stuck_s, FR2, "run 2: E is compared only with run 2's A")
+    add(f"reproduce.run2.{a}.exit_max_s", R2, p + ["exitTimeMaxSeconds"], INT, exit_s, FR2)
+    add(f"reproduce.run2.{a}.idle_bps", R2, p + ["idleBps"], INT, idle, FR2)
+    add(f"reproduce.run2.{a}.withdrawable_bps", R2, p + ["withdrawableBps"], INT, wd, FR2)
+add("reproduce.run2.E.runs_executed", R2, ARM(2, "E") + ["runsExecuted"], INT, "22", FR2)
+add("reproduce.run1.verdict_b_wins", R1, ["verdictBWins"], lambda v: str(v).lower(), "false", FR1,
+    "spec 8 winner rule against the better of C2 and D (docs/lab.md 6): B ties D on stuck time (72 s each), so B does "
+    "not win; descriptive (D-6), not a C8 result (C8 is BANK-FORWARD only)")
+add("reproduce.run1.verdict_rival_arm", R1, ["verdictRivalArm"], lambda v: {1: "C2", 3: "D"}[v], "D", FR1,
+    "the rival arm: D (72 s) has less stuck time than C2 (432 s)")
+add("reproduce.run1.b_minus_d.idle_pp", R1, ["arms"],
+    lambda d: f"{(d['B (FR-LAB)']['idleBps'] - d['D (FR-BASE)']['idleBps']) / 100:+.2f}", "+0.13", FR1,
+    "pp idle, B against D (685 against 672 bps): within the 0.5 pp allowance; the stuck condition fails (a tie)")
+add("reproduce.run2.e_minus_a.idle_pp", R2, ["arms"],
+    lambda d: f"{(d['E (FR-E trigger)']['idleBps'] - d['A (Equalize)']['idleBps']) / 100:+.2f}", "+1.07", FR2,
+    "pp idle, E against A (710 against 603 bps): above the 0.5 pp allowance, so E does not win by the rule although it "
+    "had no stuck time; descriptive, not a C8 result")
+for i, t in enumerate(("347", "358", "367")):
+    add(f"rgate.tick.{i}", R1, ["rGateTicks", i], INT, t, FR1, "R-GATE tick (spec 5.4)")
+    add(f"rgate.frLab.tier.{i}", R1, ["frs", "frLab", "tierAtRGateTicks", i], lambda v: TIER_NAME[v], "CALIBRATED", FR1,
+        "FR-LAB's tier after this tick: R-GATE met (a replay check, not a claim)")
+add("reproduce.frLab.coverage", R1, ["frs", "frLab", "coverageBps"], lambda v: f"{v / 1e4:.4f}", "0.9007", FR1,
+    "coverage of the published q90 (floor of 2,905 / 3,225 in bps); 0.901 at three decimals (chain expectation 0.901, "
+    "float twin 0.903)")
+add("reproduce.frLab.coverage_3dp", TT, ["scores", "run1", "frLab", "pub", "coverage"], F3, "0.901", FR1T,
+    "2,905 of 3,225 labels")
+add("reproduce.frBase.coverage", R1, ["frs", "frBase", "coverageBps"], lambda v: f"{v / 1e4:.4f}", "0.8778", FR1,
+    "FR-BASE (the tuned rule CP1) coverage")
+add("reproduce.frLab.ens_cp1", R1, ["frs", "frLab", "lossRatioEnsOverCp1X1e4"], lambda v: f"{v / 1e4:.4f}", "0.8486", FR1,
+    KELP_Q + "; L90 of the published ensemble over CP1, store values (D44); R-TAPE's chain expectation 0.8501, float 0.8468")
+add("reproduce.frLab.ens_cp1_3dp", R1, ["frs", "frLab", "lossRatioEnsOverCp1X1e4"], lambda v: f"{v / 1e4:.3f}", "0.849",
+    FR1, KELP_Q)
+add("reproduce.frLab.ens_lin", R1, ["frs", "frLab", "lossRatioEnsOverLinX1e4"], lambda v: f"{v / 1e4:.4f}", "0.9361", FR1,
+    "ENS over LIN, KelpDAO only")
+add("reproduce.frLab.ens_frz_lane", R1, ["frs", "frLab", "lossRatioEnsOverFrzX1e4"], lambda v: f"{v / 1e4:.4f}", "0.8960",
+    FR1, "ENS over FRZ, the FROZEN NETWORK lane (ESN-FRZ); NOT ENS/ENS-FRZ (C1's ratio, not computed); KelpDAO only")
+add("reproduce.frLab.tier_changes", R1, ["frs", "frLab", "tierChanges"], INT, "9", FR1)
+add("reproduce.frBase.tier_changes", R1, ["frs", "frBase", "tierChanges"], INT, "8", FR1)
+for fr, (pub, pk, sk) in {"frLab": ("141", "3", "19"), "frBase": ("110", "4", "10")}.items():
+    add(f"reproduce.{fr}.publishes", R1, ["frs", fr, "publishes"], INT, pub, FR1)
+    add(f"reproduce.{fr}.pokes", R1, ["frs", fr, "pokes"], INT, pk, FR1)
+    add(f"reproduce.{fr}.skipped_pokes", R1, ["frs", fr, "skippedPokes"], INT, sk, FR1, "all for the RR's min gap")
+    add(f"reproduce.{fr}.timeouts", R1, ["frs", fr, "timeouts"], INT, "0", FR1)
+add("reproduce.run2.frE.publishes", R2, ["frs", "frE", "publishes"], INT, "75", FR2)
+add("reproduce.run2.frE.pokes", R2, ["frs", "frE", "pokes"], INT, "7", FR2, "TRIGGER mode pokes regardless of the tier")
+add("reproduce.scored_labels", R1, ["frs", "frLab", "scoredLabels"], INT, "3,225", FR1, "1,075 scored ticks x 3 markets")
+TL = ["tiers", "frLab", "intervals"]
+hhmm = lambda v: v[:5]  # noqa: E731
+for i, (o, c, ou, cu) in enumerate((("78", "227", "13:46", "17:05"), ("334", "376", "19:27", "20:23"),
+                                    ("526", "632", "23:43", "02:05"), ("910", "1,038", "08:15", "11:06"))):
+    add(f"tapetest.frLab.open.{i}.tick", TT, TL + [i, "open_fr"], INT, o, FR1T, "FR tick at which the gate opened")
+    add(f"tapetest.frLab.open.{i}.close_tick", TT, TL + [i, "close_fr"], INT, c, FR1T, "FR tick at which it closed")
+    add(f"tapetest.frLab.open.{i}.utc", TT, TL + [i, "open_utc"], hhmm, ou, FR1T, "UTC (tape row time of that tick)")
+    add(f"tapetest.frLab.open.{i}.close_utc", TT, TL + [i, "close_utc"], hhmm, cu, FR1T,
+        "UTC; spec 11 'Gate on the replay' quotes interval 1 (the crunch) with the bank onset rate"
+        if i == 1 else "UTC")
+add("tapetest.frLab.earned.from_tick", TT, ["tiers", "frLab", "earned_intervals_fr", 0, "from_fr"], INT, "944", FR1T,
+    "CALIBRATED -> EARNED (reason EVIDENCE); EARNED is only ever 'conditionally better than the tuned rule at some times "
+    "(anytime-valid)' (spec 4.3, 11 item 4); never an achievement or a skill result")
+add("tapetest.frLab.earned.to_tick", TT, ["tiers", "frLab", "earned_intervals_fr", 0, "to_fr"], INT, "1,038", FR1T,
+    "EARNED -> CLOSED (MISCALIBRATED)")
+add("tapetest.frLab.preposition_publishes", TT, ["operations", "run1", "frLab", "flag_preposition"], INT, "28", FR1T,
+    "FR-LAB publishes carrying FLAG_PREPOSITION while EARNED (ticks 944-1037): vault B had PREPOSITION authority then")
+add("tapetest.frLab.earned_recomputed_from", TT, ["eprocess", "recomputed_earned_ticks_fr", 0, 0], INT, "944", FR1TP,
+    "off-chain cross-check of the EARNED interval (DECLARE-8's corrected emulation); the declared field read 910")
+add("tapetest.frLab.open_share", TT, ["tiers", "frLab", "open_share"], F3, "0.392", FR1T,
+    "share of the 1,083 ticks with the gate open (float twin board (b): 0.37)")
+add("tapetest.frLab.switches_per_day", TT, ["tiers", "frLab", "switches_per_day"], F1, "8.0", FR1T)
+add("tapetest.frBase.open_share", TT, ["tiers", "frBase", "open_share"], F3, "0.274", FR1T)
+add("tapetest.tier_ticks_equal_chain_expectation_twin_numbering", TT,
+    ["tiers", "frLab", "vs_expected", "d43_hcap", "equal_in_twin_numbering"], lambda v: str(v).lower(), "true", FR1T,
+    "every FR-LAB gate change is one tick after the chain expectation's (FR numbers ticks from 1, S0.1c 10); in the "
+    "twin's numbering all 8 equal parity_d43.json d43_hcap B|b, including 909 (float twin 930)")
+# R-TAPE against its chain expectation (parity_d43.json d43_hcap) and the float twin, D-9 tolerances
+PP = ["r_tape", "per_predictor_frLab"]
+rel2 = lambda v: f"{100 * v:+.2f}%"  # noqa: E731
+add("rtape.ens_l90_vs_chain", TT, PP + ["pub", "chain_expectation", "l90_rel"], rel2, "-0.16%", FR1T,
+    "ENS L90 against R-TAPE's chain expectation: outside D-9's 0.1% (missed)")
+add("rtape.ens_l90_vs_float_twin", TT, PP + ["pub", "float_twin", "l90_rel"], rel2, "-0.06%", FR1T,
+    "ENS L90 against the float twin: within 0.1%")
+add("rtape.cp1_l90_vs_chain", TT, PP + ["cp1", "chain_expectation", "l90_rel"], rel2, "+0.01%", FR1T, "within 0.1%")
+add("rtape.ens_coverage_vs_chain_pp", TT, PP + ["pub", "chain_expectation", "coverage_diff_pp"], "{:+.2f}", "-0.06",
+    FR1T, "pp, ENS coverage against the chain expectation 0.9014: within 0.2 pp")
+add("rtape.ens_coverage_vs_float_pp", TT, PP + ["pub", "float_twin", "coverage_diff_pp"], "{:+.2f}", "-0.19", FR1T,
+    "pp, against the float twin's 0.9026: within 0.2 pp")
+add("rtape.ens_cp1_vs_chain_rel", TT, ["r_tape", "ens_over_cp1", "chain_expectation", "rel"], rel2, "-0.17%", FR1T,
+    "0.8486 against 0.8501")
+add("rtape.esn_esn_frz", TT, ["r_tape", "esn_over_esn_frz", "foundry"], "{:.4f}", "0.8444", FR1T,
+    "ESN/ESN-FRZ L90, KelpDAO only; chain expectation 0.8508, float 0.8543")
+add("rtape.esn_esn_frz_vs_chain_rel", TT, ["r_tape", "esn_over_esn_frz", "chain_expectation", "rel"], rel2, "-0.75%", FR1T,
+    "outside D-9's 0.1% (missed)")
+EPT = ["eprocess"]
+add("rtape.eproc.log10E_max", TT, EPT + ["log10E_max"], "{:.2f}", "1.75", FR1T,
+    "peak log10 E of the scaled-Delta e-process, ENS against CP1, recomputed off chain on the Foundry run's store values "
+    "(chain expectation 1.77, float 1.86); descriptive (D-5), never a headline")
+add("rtape.eproc.E_peak", TT, EPT + ["log10E_max"], lambda v: f"{10 ** v:.0f}", "56", FR1T,
+    "E at that peak (chain expectation about 59, float about 73)")
+add("rtape.eproc.peak_tick_twin", TT, EPT + ["peak_tick_twin"], INT, "1,063", FR1T, "the same tick as both expectations")
+add("rtape.eproc.max_diff_stored_points", TT, EPT + ["vs", "d43_hcap", "max_abs_diff_at_stored_points"], "{:.2f}",
+    "0.07", FR1T, "largest |delta log10 E| at the points parity_d43.json stores (twin tick 367): outside 0.05 (missed)")
+add("rtape.eproc.bets", TT, EPT + ["bets"], INT, "635", FR1T, "steps with a bet, of 1,075 (chain expectation 635)")
+add("rtape.eproc.onchain_eMin_earned", TT, EPT + ["onchain_eMin_at_tier_changes", 7, "eMin_log10E"], "{:.3f}", "1.015",
+    FR1T, "the chain's own min_j log10 E_j in TierChanged at 944 (E about 10.4 >= 10)")
+# D-1, D-2, D-10 on the Foundry run
+add("tapetest.d1.esn_mean", TT, ["d1_hedge_weights", "esn", "mean"], F3, "0.201", FR1T, "ESN's Hedge weight (equal share 0.20)")
+add("tapetest.d1.lin_mean", TT, ["d1_hedge_weights", "lin", "mean"], F3, "0.200", FR1T)
+add("tapetest.d1.esn_lin_max", TT, ["d1_hedge_weights", "esn_plus_lin", "max"], F3, "0.403", FR1T, "equal 0.40")
+D2T = ["d2_network_effect"]
+add("tapetest.d2.abs.median", TT, D2T + ["abs_bp", "median"], F1, "1.0", FR1T,
+    "bp; the network with the linear head, on the published q90; about half the market-ticks are bound at 100%")
+add("tapetest.d2.abs.p95", TT, D2T + ["abs_bp", "p95"], F0, "79", FR1T, "bp")
+add("tapetest.d2.abs.max", TT, D2T + ["abs_bp", "max"], F0, "215", FR1T, "bp")
+add("tapetest.d2.not_both_bound.median", TT, D2T + ["POSTHOC_not_both_bound_abs_bp", "median"], F0, "17", FR1T,
+    "bp, DECLARE-2's post-hoc not-both-bound definition (post hoc)")
+add("tapetest.d2.pull.m1.median", TT, D2T + ["pull_twin_331_355", "M1", "median"], F0, "-16", FR1T, "bp, twin ticks 331-355")
+add("tapetest.d2.pull.m2.median", TT, D2T + ["pull_twin_331_355", "M2", "median"], F0, "-10", FR1T, "bp, twin ticks 331-355")
+add("tapetest.d10.esn_cp1", TT, ["scores", "run1", "frLab"], lambda d: f"{d['esn']['L90'] / d['cp1']['L90']:.3f}", "0.800",
+    FR1T, KELP_Q)
+add("tapetest.d10.cp3_cp1", TT, ["scores", "run1", "frLab"], lambda d: f"{d['cp3']['L90'] / d['cp1']['L90']:.3f}", "0.818",
+    FR1T, KELP_Q)
+JB = ["ratios_joint_block", "pub/cp1", "fixed256"]
+add("tapetest.ens_cp1.j256.lo", TT, JB + ["lo"], F3, "0.789", FR1T, KELP_Q + "; joint-market 256-tick blocks (PREREG 5)")
+add("tapetest.ens_cp1.j256.hi", TT, JB + ["hi"], F3, "0.960", FR1T, KELP_Q)
+add("tapetest.frLab.pokes_while_closed", TT, ["operations", "run1", "frLab", "pokes_while_closed"], INT, "0", FR1T,
+    "D-8: no RRPoked or RRPokeSkipped of FR-LAB while CLOSED (FR-BASE also 0)")
+
+# ---- Step 5: the Mini's Foundry rehearsal (make mini) and make demo. DEMO (kind 2): no claims (spec 5.5, 11).
+MJ, SJ, DJ = "reports/mini/mini.json", "reports/mini/scan.json", "reports/demo/demo.json"
+MINI = "Foundry replay of the Mini (make mini; KelpDAO ticks 250-370; DEMO, no claims)"
+DEMO = "Foundry replay (make demo; KelpDAO ticks 250-370; DEMO, no claims)"
+LR = ["lREACT"]
+add("mini.lreact.frLab", MJ, LR + ["frLab", "lREACT"], "{:.3f}", "13.522", MINI,
+    "lREACT for FR-LAB's 487 reactions over the window: an estimate at spec 9.3's fees, not a measurement")
+add("mini.lreact.rrA", MJ, LR + ["rrA", "lREACT"], "{:.3f}", "0.312", MINI, "RR-A, 27 reactions; estimate")
+add("mini.lreact.rrB", MJ, LR + ["rrB", "lREACT"], "{:.3f}", "0.325", MINI, "RR-B, 28 reactions; estimate")
+add("mini.lreact.total", MJ, LR + ["totalLREACT"], "{:.3f}", "14.159", MINI, "estimate")
+add("mini.lreact.frLab_reactions", MJ, LR + ["frLab", "reactions"], INT, "487", MINI)
+add("mini.tier_change_tick", MJ, ["tierChanges", 0, "sourceTick"], INT, "342", MINI, "FR-LAB CLOSED -> CALIBRATED")
+add("mini.publishes", MJ, ["events", "PublishRequested"], INT, "12", MINI)
+add("mini.pokes", MJ, ["events", "RRPoked"], INT, "1", MINI, "one loop: the run it caused was a NoOp")
+add("mini.armA.stuck_s", MJ, ["armA", "stuckSeconds"], INT, "1,617", MINI, "vaults A and B identical in this window")
+add("mini.armA.served", MJ, ["armA"], lambda d: f"{d['served']} of {d['requests']}", "15 of 18", MINI)
+add("scan.count", SJ, ["count"], INT, "0", MINI, "J6 scan: runs of vault B whose plan differs from the bot's (honest row)")
+add("scan.runsB", SJ, ["runsB"], INT, "4", MINI, "runs of vault B in the window")
+add("demo.counts.runsB", DJ, ["counts", "runsB"], INT, "4", DEMO, "the video's honest row: runs of the Foresight vault")
+add("demo.counts.diffs", DJ, ["counts", "diffs"], INT, "0", DEMO, "runs whose plans differ")
+add("demo.counts.publishes", DJ, ["counts", "publishes"], INT, "12", DEMO)
+add("demo.counts.heroTicks", DJ, ["counts", "heroTicks"], INT, "121", DEMO, "ticks in the hero series")
+HT = ["demo"]
+add("demo.hero.netBp.median", TT, HT + ["netBp", "median"], "{:.1f}", "28.7", DEMO,
+    "bp, the network with the linear head on market L's published q90 (hero series, 121 ticks)")
+add("demo.hero.netBp.max", TT, HT + ["netBp", "max"], "{:.1f}", "48.2", DEMO, "bp")
+add("demo.hero.netBp.min", TT, HT + ["netBp", "min"], "{:.1f}", "-18.9", DEMO, "bp")
+add("demo.hero.ensMinusRuleBp.median", TT, HT + ["ensMinusRuleBp", "median"], "{:.1f}", "17.4", DEMO,
+    "bp, published q90 minus the tuned rule's (CP1), market L")
+add("demo.hero.ensMinusRuleBp.max", TT, HT + ["ensMinusRuleBp", "max"], "{:.1f}", "44.6", DEMO, "bp")
+add("demo.hero.ensMinusRuleBp.min", TT, HT + ["ensMinusRuleBp", "min"], "{:.1f}", "-2.1", DEMO, "bp")
+add("demo.hero.runs.team", TT, HT + ["runs", "team"], INT, "3", DEMO, "runs of the vault by the team's schedule")
+add("demo.hero.runs.foresight", TT, HT + ["runs", "foresight"], INT, "1", DEMO, "runs after a Foresight poke")
+for i, t in enumerate(("8.2", "0.7", "94.0", "39.9")):
+    add(f"demo.hero.withdrawal.{i}", DJ, ["hero", "withdrawals", i, "eth"], F1, t, DEMO,
+        "ETH, other lenders' withdrawals on market L in the window: the tape's mainnet Morpho Withdraw logs summed per "
+        "frame (the hero chart's rug)")
+
 # ---- quoted from documents, each checked against its source (DECLARE-3 section 5)
-TEAM_EX = "lib/morpho-vault-v2-reallocation/deploy/example.json"  # the team repo, pinned submodule bf6f162
+TIER_NAME = {0: "CLOSED", 1: "CALIBRATED", 2: "EARNED", 255: "not reached"}
+TEAM_EX ="lib/morpho-vault-v2-reallocation/deploy/example.json"  # the team repo, pinned submodule bf6f162
 REACTIVE_BLOCK_S = 0.8  # the team's own comment in example.json: "Reactive blocks (~0.8 s)"
 LASNA_BLOCK_S = 1.083  # docs/architecture.md (unit conversions), deploy/lab.json _comment
 SPEC = "docs/spec-v1.2.md"

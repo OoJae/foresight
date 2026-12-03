@@ -41,6 +41,18 @@
    "sha256": "9333701bb7b5ce7ed0b68e142ba7f0ad4fdca8f3aa22f992ad8fbc0b427c2c1c",
    "created_utc": "2026-12-03T06:32:16+00:00",
    "note": "POST HOC, no new computation: spec D44 (the chain scores the store value) and its numbers, DECLARE-5's d43_hcap rows of results/parity_d43.json under the declared metric; D44 was chosen after those numbers were seen; tests/test_d44_numbers.py checks every quoted number"
+  },
+  {
+   "file": "research/v12/DECLARE-7.md",
+   "sha256": "fc31d30a8aee7e475e89642022782f4cb8b038f47f1dc37f1f8054d83452f43d",
+   "created_utc": "2026-12-03T15:52:33+00:00",
+   "note": "declared before tape_test.py read reports/reproduce/events*.jsonl (structure opened only; developed on the synthetic fixture); written after step 5's Foundry summaries (reproduce*.json, mini.json, scan.json, demo.json, logs) were seen; re-derives their printed numbers under stop rules"
+  },
+  {
+   "file": "research/v12/DECLARE-8.md",
+   "sha256": "965e0b95eac19920de5e5a5a30e23a69cdc58a575e7f03f261979259e60ac81c",
+   "created_utc": "2026-12-03T15:54:18+00:00",
+   "note": "POST HOC: written after tape_test.py's declared output (DECLARE-7) was seen; changes only the EARNED emulation field (hysteresis only while the gate is open, spec 4.3); the declared output is kept as results/tape_test.declared-run1.json; hashed before the changed script ran"
   }
  ]
 }
