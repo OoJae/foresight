@@ -1,5 +1,7 @@
 # Foresight. Run from the repository root (its directory name may contain spaces: every path below is relative).
 #
+#   make demo-loop        one whole Foresight loop on the synthetic fixture with a relaxed gate (a harness check, not
+#                         the Mini's configuration): its event hash chain and one explainVault diff. No key, no RPC.
 #   make warmstart        july-train replayed in Foundry through FR-LAB, FR-BASE and FR-E (spec-v1.2 5.2, D10); writes
 #                         reports/warmstart/{fr-lab,fr-base,fr-e}.initstate.json, hashes.json, summary.json, tape.json
 #   make warmstart-check  runs it again into reports/tmp/warmstart-rerun/ and compares every file byte for byte
@@ -61,11 +63,11 @@ WARMSTART_GAS    ?= 100000000000000
 WARMSTART_FILES  := fr-lab.initstate.json fr-base.initstate.json fr-e.initstate.json hashes.json summary.json tape.json
 
 .PHONY: help build test test-sol test-e2e test-ts test-research warmstart warmstart-check twin-check reproduce \
-        reproduce-fixture mini-state mini demo mini-state-fixture mini-fixture demo-fixture sizes gas \
+        reproduce-fixture mini-state mini demo mini-state-fixture mini-fixture demo-fixture demo-loop sizes gas \
         verify-team-bytecode phase1 clean-reports
 
 help:
-	@sed -n '2,15p' Makefile
+	@sed -n '2,17p' Makefile
 
 build:
 	forge build
@@ -92,7 +94,10 @@ test-research:
 # setKind(3, true) -> initState -> lockConfig, whose ConfigLocked hashes go into hashes.json
 # (test/integration/WarmStart.t.sol, WarmStartJulyTrain). A second test installs the written files on a fresh lab
 # stack and checks every StateInitialized and ConfigLocked hash against hashes.json (WarmStartConfigLocked).
-# Allowed before F1 (build plan P4): july-train is the tuning set, not the KelpDAO tape.
+# Allowed before F1 (build plan P4): july-train is the tuning set, not the KelpDAO tape. With WARMSTART_GATE_OUT=<a path
+# under reports/> in the environment the first test also writes its closed-gate trace (every downgrade to CLOSED, its
+# windDown publish, ack and poke outcome); script/reproduce/closed_gate_pokes.ts compares two traces into
+# reports/warmstart/closed-gate-pokes.json, which is not in WARMSTART_FILES (its old-code side is not rerun here).
 warmstart: build
 	npx tsx script/reproduce/prepare_tape.ts "$(WARMSTART_RAW)" --out "$(WARMSTART_TAPE)" --no-schedule \
 		--summary "$(WARMSTART_OUT)tape.json" > /dev/null
@@ -177,6 +182,19 @@ demo-fixture: mini-state-fixture
 		--match-contract '^DemoTest$$' --gas-limit $(MINI_GAS) -vv
 	npm --prefix app run hero-svg -- --demo "$(CURDIR)/$(FIXTURE_OUT)demo/demo.json" \
 		--out "$(CURDIR)/$(FIXTURE_OUT)demo/hero.svg"
+
+# One loop before F1 (red-team J6-2; the README's first command): test/integration/Demo.t.sol, DemoOpenGateFixtureTest.
+# The whole synthetic fixture (tape/fixtures/synthetic, ticks 1-90; never the KelpDAO tape) from the warm start's FR-LAB
+# file under kind DEMO, on the Mini's topology (deploy/mini.json: arms A and B), with the tier gate relaxed (LabStack's
+# test-only permissiveLabTiers) so that publishes reach the poke. It prints, under the line "synthetic fixture, relaxed
+# gate: a harness check, not the Mini's configuration", one whole loop TierChanged -> setForecast (the system contract's
+# callback request) -> ForecastAck -> RRPoked -> RebalanceProcessed, each log by keccak256(abi.encode(emitter, topics,
+# data)), the chain hash, and one explainVault diff; it writes reports/tmp/fixture/demo-open-gate/demo.json (each link's
+# preimage, for cast keccak). MINI_TAPE is cleared: with it set, the test would skip. The build skips forge's lint pass,
+# whose warnings would bury the loop.
+demo-loop:
+	forge build --no-lint
+	MINI_TAPE= forge test --match-path test/integration/Demo.t.sol --match-contract '^DemoOpenGateFixtureTest$$' -vv
 
 # The experiment, v1.2 (build plan P4): runs 1 and 2 (REPRODUCE_RUN), every FR from the warm start (reports/warmstart/)
 # under kind 3, locked. With the real KelpDAO tape present it is prepared (window, depositor schedule, encoder, chunks)

@@ -8,6 +8,7 @@ import { SubscriptionIndex } from "reactive-test-lib/SubscriptionIndex.sol";
 import { SubscriptionStore } from "reactive-test-lib/ReactiveTypes.sol";
 import { ISystemContract } from "@reactive/src/interfaces/ISystemContract.sol";
 import { VaultSnapshot } from "@team/interfaces/IReallocationStrategy.sol";
+import { ReallocationReactive } from "@team/ReallocationReactive.sol";
 
 import { IForesightReactive as I } from "../../src/reactive/IForesightReactive.sol";
 import { FR } from "../../src/reactive/lib/FRStorage.sol";
@@ -21,8 +22,9 @@ import { FRConfig } from "../../script/lib/FRConfig.sol";
 import { LabStack } from "../e2e/helpers/LabStack.sol";
 
 /// @notice The tape side shared by `make mini-state`, `make mini` and `make demo` (spec-v1.2 5.5, D21, D34, D35; build
-/// plan P4): the lab stack of `make reproduce` (`LabStack`, real Omni system contract, the team's unmodified RRs,
-/// allocators and Equalize, real Morpho Blue and Vault V2), a tape, and its playback in Foundry.
+/// plan P4): `LabStack` (real Omni system contract, the team's unmodified RRs, allocators and Equalize, real Morpho Blue
+/// and Vault V2; the lab's four arms for mini-state, as `make reproduce` run 1; the Mini's two, `StackConfig.miniArms`,
+/// for the window), a tape, and its playback in Foundry.
 ///
 /// The tape is `MINI_TAPE`, a directory written by script/reproduce/prepare_tape.ts with `--ticks A-B` (its
 /// reproduce.json names the source tape and the opening row), or, without it, the whole synthetic lab fixture
@@ -121,7 +123,10 @@ abstract contract MiniTape is LabStack {
         probe.seal();
         vm.stopPrank();
 
+        uint256 bn0 = vm.getBlockNumber();
         _now(open_.fromTime);
+        uint256 bn1 = vm.getBlockNumber();
+        if (bn1 / 1000 > bn0 / 1000) _onCron(bn1 - bn1 % 1000);
         OpenParams memory op = open_;
         op.flags = F.FLAGS_DEFAULT;
         vm.prank(operator);
@@ -329,7 +334,9 @@ abstract contract MiniTape is LabStack {
 /// KelpDAO ticks 0-249 (`prepare_tape --ticks 0-249`) under kind 3, and FR-LAB's `exportState()` at the end of tick 249,
 /// written as an InitState file (`FRConfig.writeInit`) with the warm start's two normalisations for the mirrors (`tsa`,
 /// `tba` and the Aave u are 0: the first tick after `initState` re-reads them from the TapeTick truth, spec-v1.2 7.7).
-/// The Mini (O4) and `make mini`/`make demo` install it under kind DEMO.
+/// The Mini (O4) and `make mini`/`make demo` install it under kind DEMO. The stack here is the lab's (four arms, the RRs
+/// watch their clones), as `make reproduce` run 1: only FR-LAB's exported state carries into the window, which `MiniWindow`
+/// replays on the Mini's topology (deploy/mini.json).
 ///
 /// Writes `MINI_OUT` (default reports/mini-state/): initstate.json (with its stateHash and modelHash) and summary.json
 /// (the window, the hashes, FR-LAB's tier and tier changes); the Makefile writes the window's tape summary beside them
@@ -459,10 +466,12 @@ contract MiniStateTest is MiniTape {
 /// FR-LAB's state at the end of the previous window (`MINI_STATE`, default reports/mini-state/initstate.json; the
 /// whole fixture defaults to the warm start's FR-LAB file) is installed under kind DEMO in the Mini's order
 /// setKind(2, true) -> initState (hash-checked) -> lockConfig, and the window is replayed. The RRs run the team's
-/// shipped `watchMarkets: []` (spec D34: DEMO only; every claim venue keeps D26's watch-on comparator). The Mini's arms
-/// are A (the team's Equalize under RR-A) and B (ForesightStrategy under RR-B, owned by FR-LAB); the lab stack also
-/// runs C2 and D (FR-BASE) beside them on their own triplets, which neither A nor B reads, and nothing reports them.
-/// RR-AC runs A and C2; the reaction counts below take only its reactions for vault A (and its cron), as RR-A's.
+/// shipped `watchMarkets: []` (spec D34: DEMO only; every claim venue keeps D26's watch-on comparator). The stack is the
+/// Mini's topology (`LabStack`'s `StackConfig.miniArms`; deploy/mini.json `arms` = 5): arms A (the team's Equalize under
+/// RR-A, which is RR-AC on vault A alone, handed to the RevivableLock) and B (ForesightStrategy under RR-B, owned by
+/// FR-LAB), the store with FR-LAB as its only source, deploy/mini.json's funding; no C2, no D, no RR-D, no FR-BASE. One
+/// difference from the Mini stays: FR-LAB runs `F_SPLIT | F_SYNTH_INDEX` (the test library delivers log index 0), the
+/// Mini `F_SPLIT` only.
 ///
 /// What it records, from the captured logs of every reactive cycle:
 /// - the loops (`TierChanged` -> `setForecast` -> `ForecastAck` -> `RRPoked` -> `RebalanceProcessed`), each event by
@@ -477,7 +486,8 @@ contract MiniStateTest is MiniTape {
 ///   and theta_ENS of hop B(T - 1); recomputed only where the full mix reproduces the committed lane 192 exactly), and
 ///   the tier after the tick;
 /// - reactions per reactive contract (the subscription index applied to each log, and the cron firings), priced at
-///   spec-v1.2 9.3's fee, 100 gwei x (gas + 100k) per reaction.
+///   spec-v1.2 9.3's fee, 100 gwei x (gas + 100k) per reaction: FR-LAB's at spec-v1.2 9.1's gas; each team RR reaction
+///   classed by what it did and priced at test/e2e/RRGas.t.sol's measured gas for that class (`_rrGas`).
 abstract contract MiniWindow is MiniTape {
     using SubscriptionIndex for SubscriptionStore;
 
@@ -485,6 +495,12 @@ abstract contract MiniWindow is MiniTape {
     bytes32 internal constant TOPIC_COMMITTED = keccak256("Committed(uint64,uint256[])");
     bytes32 internal constant TOPIC_RR_REQUESTED = keccak256("RebalanceRequested(uint256,address,uint64)");
     bytes32 internal constant TOPIC_ACK_RECEIVED = keccak256("AckReceived(uint64,uint8,uint64,uint64)");
+    /// @dev The team RR's own events and the vault flows it reacts to (ReallocationReactive's constants).
+    bytes32 internal constant TOPIC_RR_ACK_RECEIVED = keccak256("AckReceived(uint256,address,uint64,uint8)");
+    bytes32 internal constant TOPIC_RR_TIMED_OUT = keccak256("RequestTimedOut(uint256,address,uint64)");
+    bytes32 internal constant TOPIC_RR_EXHAUSTED = keccak256("RetriesExhausted(uint256,address,uint8)");
+    bytes32 internal constant TOPIC_VAULT_DEPOSIT = keccak256("Deposit(address,address,uint256,uint256)");
+    bytes32 internal constant TOPIC_VAULT_WITHDRAW = keccak256("Withdraw(address,address,address,uint256,uint256)");
 
     /* ---- spec-v1.2 9.3 fees: 100 gwei x (gas + 100k) per reaction; gas from 9.1 (phase E measurements) ---- */
     uint256 internal constant FEE_WEI_PER_GAS = 100 gwei;
@@ -499,10 +515,43 @@ abstract contract MiniWindow is MiniTape {
     uint256 internal constant GAS_ACCRUE = 42_834;
     uint256 internal constant GAS_AAVE = 27_894;
     uint256 internal constant GAS_ACK = 27_379;
-    /// @dev ForecastAck + RR poke (92,759) over a plain ack.
+    /// @dev ForecastAck + RR poke (92,759) over a plain ack. FR-LAB's poke of RR-B runs inside this reaction (RR-B's
+    /// part, 47,917 when it sends, is in the figure): it is no RR reaction.
     uint256 internal constant GAS_POKE_EXTRA = 65_380;
-    /// @dev Not measured: an assumed figure for any other FR reaction and for every team RR reaction.
+    /// @dev Not measured: an assumed figure for any other FR-LAB reaction, and for an RR reaction of a class the Mini
+    /// never causes (`RR_OTHER`, e.g. a watched Morpho event; the Mini watches none).
     uint256 internal constant GAS_OTHER = 50_000;
+
+    /* ---- team RR reactions, classed by what each did (test/e2e/RRGas.t.sol, phase F: the method of spec-v1.2 9.1;
+       RR-A and RR-B measure the same) ---- */
+    /// @dev A vault Deposit/Withdraw >= minFlowAssets that sends (46,048: a vault's first send; later ones 43,778).
+    uint8 internal constant RR_FLOW_SEND = 0;
+    /// @dev ... that only marks the vault dirty (a request in flight, or within minGapBlocks): 13,288.
+    uint8 internal constant RR_FLOW_MARK = 1;
+    /// @dev ... below minFlowAssets: 5,522.
+    uint8 internal constant RR_FLOW_DUST = 2;
+    /// @dev RebalanceProcessed for the request in flight: 20,928.
+    uint8 internal constant RR_ACK = 3;
+    /// @dev ... for a request resent after a timeout: 26,228.
+    uint8 internal constant RR_ACK_AFTER_TIMEOUT = 4;
+    /// @dev ... a late ack for the request that timed out (AckReceived for a request no longer in flight): not
+    /// measured, priced as the ack after a timeout (26,228).
+    uint8 internal constant RR_ACK_LATE = 5;
+    /// @dev ... an ack that resends: not measured, priced at the largest measured RR reaction (78,901).
+    uint8 internal constant RR_ACK_SEND = 6;
+    /// @dev ... a repeated ack, ignored: 10,002.
+    uint8 internal constant RR_ACK_IGNORED = 7;
+    /// @dev Cron1000, nothing sent: idle 17,268; dirty within minGapBlocks 17,769; a request in flight 19,996.
+    uint8 internal constant RR_CRON_IDLE = 8;
+    uint8 internal constant RR_CRON_DIRTY = 9;
+    uint8 internal constant RR_CRON_IN_FLIGHT = 10;
+    /// @dev Cron1000 that sends (a dirty vault, or the heartbeat): 51,334 (51,062 for a dirty vault).
+    uint8 internal constant RR_CRON_SEND = 11;
+    /// @dev Cron1000 on which the request in flight timed out (RequestTimedOut), then the resend: 78,901.
+    uint8 internal constant RR_CRON_TIMEOUT = 12;
+    /// @dev Anything else reaching an RR: GAS_OTHER (assumed; the Mini causes none).
+    uint8 internal constant RR_OTHER = 13;
+    uint8 internal constant RR_N = 14;
 
     /* ---- reaction classes ---- */
     uint8 internal constant RX_HOP_A = 0;
@@ -524,10 +573,39 @@ abstract contract MiniWindow is MiniTape {
     bytes32 internal fileModel;
     bytes internal paramsB;
 
-    /* ---- reactions: [0] FR-LAB, [1] RR-A (RR-AC for vault A, and its cron), [2] RR-B ---- */
-    uint256[RX_N][3] internal rx;
+    /* ---- reactions: FR-LAB by class (RX_*); [0] RR-A (RR-AC, vault A alone), [1] RR-B by class (RR_*) ---- */
+    uint256[RX_N] internal rx;
+    uint256[RR_N][2] internal rrx;
     mapping(bytes32 => bool) internal subsKnown;
     mapping(bytes32 => address[]) internal subsOf;
+
+    /* ---- RR classing (`_rrStream`, `_rrCloseCycle`): what each RR reaction did, from the RR's own logs ---- */
+    uint8 internal constant PEND_NONE = 0;
+    /// @dev The RR's AckReceived: the ack's class, unless the RR's next log is the resend (RR_ACK_SEND).
+    uint8 internal constant PEND_ACK = 1;
+    /// @dev RequestTimedOut or RetriesExhausted: the RR's next RebalanceRequested is that cron's resend.
+    uint8 internal constant PEND_TIMEOUT = 2;
+    /// @dev RR-B's RebalanceRequested with no ack or timeout before it: FR-LAB's poke if RRPoked follows, else a flow's
+    /// or the cron's send.
+    uint8 internal constant PEND_BARE = 3;
+    uint8[2] internal rrPend;
+    uint8[2] internal rrAckClass;
+    uint64[2] internal rrLastSent;
+    bool[2] internal rrSentByTimeout;
+    /// @dev Per reactive cycle: the cron's predicted send (`_rrCronClass`), sends no ack, timeout or poke explains, flows
+    /// >= minFlowAssets, RebalanceProcessed logs reaching the RR, and the RR's AckReceived.
+    bool[2] internal cyCronSend;
+    uint256[2] internal cyBare;
+    uint256[2] internal cyFlows;
+    uint256[2] internal cyAcksIn;
+    uint256[2] internal cyAckRecv;
+    /// @dev Cycles where the logs contradict the classing (a predicted cron send not seen, more sends than flows, more
+    /// AckReceived than acks): 0 on every fixture run (asserted there); written to mini.json.
+    uint256 internal rrMismatch;
+
+    /* ---- demo-loop (`keepPreimages`): each hashed log's preimage abi.encode(emitter, topics, data), by its hash ---- */
+    bool internal keepPreimages;
+    mapping(bytes32 => bytes) internal preimageOf;
 
     /* ---- FR-LAB events ---- */
     mapping(bytes32 => uint256) internal labEvents;
@@ -632,6 +710,7 @@ abstract contract MiniWindow is MiniTape {
         c.marketIds = open_.marketIds;
         c.startTime = open_.fromTime - 10 minutes;
         c.watchClones = false; // spec-v1.2 D34: the Mini's RRs run the team's shipped watchMarkets: []
+        c.miniArms = true; // deploy/mini.json's topology: arms A and B only (no C2, no D, no RR-D, no FR-BASE)
         c.kind = T.KIND_DEMO;
         c.initLab = stateFile;
         c.lock = true;
@@ -708,11 +787,44 @@ abstract contract MiniWindow is MiniTape {
             address[] memory subs =
                 _env.subscriptions.findSubscribers(_env.reactiveChainId, OmniConstants.LEGACY_PROXY_ADDR, t, 2);
             for (uint256 j; j < subs.length; ++j) {
-                if (subs[j] == address(frLab)) ++rx[0][RX_CRON];
-                else if (subs[j] == address(rrAC)) ++rx[1][RX_CRON];
-                else if (subs[j] == address(rrB)) ++rx[2][RX_CRON];
+                if (subs[j] == address(frLab)) ++rx[RX_CRON];
+                else if (subs[j] == address(rrAC)) _rrCron(0);
+                else if (subs[j] == address(rrB)) _rrCron(1);
             }
         }
+    }
+
+    /// @dev An RR's Cron1000, classed before the engine runs it. It is the first log of the cycle that reaches the RR
+    /// (`_now` emits the cron marker before the driver call), so its outcome is a function of the RR's state now: the
+    /// team's `_visit` applied to it (each Mini RR has one vault, visited on every cron).
+    function _rrCron(uint8 x) internal {
+        uint8 c = _rrCronClass(_rrOf(x), x == 0 ? ARM_A : ARM_B);
+        ++rrx[x][c];
+        if (c == RR_CRON_SEND) cyCronSend[x] = true;
+    }
+
+    /// @dev ReallocationReactive._visit then _maybeSend, without writing: timeout, heartbeat, attempts cap, then the send
+    /// rule (dirty, nothing in flight, attempts below the cap, the gap passed, an allocator set).
+    function _rrCronClass(ReallocationReactive rr, uint8 arm) internal view returns (uint8) {
+        (ReallocationReactive.VaultParams memory p, ReallocationReactive.VaultState memory s,) =
+            rr.vaultInfo(BASE_SEPOLIA, address(vaults[arm]));
+        uint256 now_ = vm.getBlockNumber();
+        if (s.inFlight != 0 && now_ >= uint256(s.sentAt) + p.ackTimeoutBlocks) return RR_CRON_TIMEOUT;
+        bool dirty = s.dirty;
+        uint256 attempts = s.attempts;
+        if (p.heartbeatBlocks != 0 && now_ >= uint256(s.lastHeartbeat) + (uint256(p.heartbeatBlocks) << s.failures)) {
+            attempts = 0;
+            dirty = true;
+        }
+        if (attempts >= p.maxAttempts) dirty = false;
+        bool gap = s.sentAt == 0 || now_ >= uint256(s.sentAt) + (uint256(p.minGapBlocks) << s.failures);
+        if (dirty && s.inFlight == 0 && gap && rr.allocatorOf(BASE_SEPOLIA) != address(0)) return RR_CRON_SEND;
+        if (s.inFlight != 0) return RR_CRON_IN_FLIGHT;
+        return dirty ? RR_CRON_DIRTY : RR_CRON_IDLE;
+    }
+
+    function _rrOf(uint8 x) internal view returns (ReallocationReactive) {
+        return x == 0 ? rrAC : rrB;
     }
 
     /// @dev After the tape moved, before any reaction: each market's utilization (the tick's running peak), other
@@ -835,6 +947,7 @@ abstract contract MiniWindow is MiniTape {
     function _onLog(Vm.Log storage l) internal override {
         super._onLog(l);
         _countReactions(l);
+        _rrStream(l);
         address e = l.emitter;
         bytes32 t0 = l.topics[0];
         if (e == address(frLab)) {
@@ -975,6 +1088,7 @@ abstract contract MiniWindow is MiniTape {
     /// @dev `explain` for the cycle's vault-B run, on the snapshot taken after the tape moved and the store as that run
     /// read it.
     function _cycleEnd(bytes memory ctx) internal override {
+        _rrCloseCycle();
         if (cyRun == 0 || ctx.length == 0) return;
         (VaultSnapshot memory s, bytes32[] memory ids, IForecastStore.SourceState memory h, uint64[] memory q) =
             abi.decode(ctx, (VaultSnapshot, bytes32[], IForecastStore.SourceState, uint64[]));
@@ -1010,9 +1124,105 @@ abstract contract MiniWindow is MiniTape {
         address[] storage subs = subsOf[key];
         for (uint256 j; j < subs.length; ++j) {
             address s = subs[j];
-            if (s == address(frLab)) ++rx[0][_labClass(l)];
-            else if (s == address(rrB)) ++rx[2][_rrClass(l)];
-            else if (s == address(rrAC) && _forVaultA(l)) ++rx[1][_rrClass(l)];
+            if (s == address(frLab)) ++rx[_labClass(l)];
+            else if (s == address(rrAC)) _rrInput(0, l);
+            else if (s == address(rrB)) _rrInput(1, l);
+        }
+    }
+
+    /// @dev A log reaching RR `x` (RR-AC runs vault A alone in the Mini's topology, so all of its reactions are RR-A's):
+    /// a dust flow is classed here; a flow >= minFlowAssets and an ack are classed at the cycle's end (`_rrCloseCycle`),
+    /// from what the RR emitted.
+    function _rrInput(uint8 x, Vm.Log storage l) internal {
+        bytes32 t0 = l.topics[0];
+        if (t0 == TOPIC_VAULT_DEPOSIT || t0 == TOPIC_VAULT_WITHDRAW) {
+            if (uint256(bytes32(l.data)) < MIN_FLOW) ++rrx[x][RR_FLOW_DUST];
+            else ++cyFlows[x];
+        } else if (t0 == TOPIC_REBALANCE_PROCESSED) {
+            ++cyAcksIn[x];
+        } else {
+            ++rrx[x][RR_OTHER];
+        }
+    }
+
+    /// @dev The RRs' own logs, in stream order (each reaction's logs are contiguous in the captured stream; the system
+    /// contract's are skipped). An AckReceived followed by the RR's RebalanceRequested is an ack that resends; a
+    /// RequestTimedOut (or RetriesExhausted) followed by it is the cron's resend; RR-B's RebalanceRequested followed by
+    /// FR-LAB's RRPoked is FR-LAB's poke (inside FR-LAB's ack reaction, no RR reaction); any other RebalanceRequested is
+    /// a flow's or the cron's send (`_rrCloseCycle` splits them with the cron's prediction).
+    function _rrStream(Vm.Log storage l) internal {
+        address e = l.emitter;
+        if (e == OmniConstants.SYSTEM_ADDR) return;
+        bytes32 t0 = l.topics[0];
+        for (uint8 x; x < 2; ++x) {
+            uint8 p = rrPend[x];
+            if (p == PEND_NONE) continue;
+            bool consumed = p == PEND_BARE
+                ? e == address(frLab) && t0 == I.RRPoked.selector
+                : e == address(_rrOf(x)) && t0 == TOPIC_RR_REQUESTED;
+            if (!consumed) _rrFinalize(x);
+        }
+        if (e == address(rrAC)) {
+            _onRRLog(0, l, t0);
+        } else if (e == address(rrB)) {
+            _onRRLog(1, l, t0);
+        } else if (e == address(frLab) && t0 == I.RRPoked.selector && rrPend[1] == PEND_BARE) {
+            rrPend[1] = PEND_NONE;
+        }
+    }
+
+    function _onRRLog(uint8 x, Vm.Log storage l, bytes32 t0) internal {
+        if (t0 == TOPIC_RR_ACK_RECEIVED) {
+            ++cyAckRecv[x];
+            uint64 req = uint64(uint256(l.topics[3]));
+            rrAckClass[x] = req != rrLastSent[x] ? RR_ACK_LATE : rrSentByTimeout[x] ? RR_ACK_AFTER_TIMEOUT : RR_ACK;
+            rrPend[x] = PEND_ACK;
+        } else if (t0 == TOPIC_RR_TIMED_OUT || t0 == TOPIC_RR_EXHAUSTED) {
+            rrPend[x] = PEND_TIMEOUT;
+        } else if (t0 == TOPIC_RR_REQUESTED) {
+            uint8 p = rrPend[x];
+            rrPend[x] = PEND_NONE;
+            rrLastSent[x] = uint64(uint256(l.topics[3]));
+            rrSentByTimeout[x] = p == PEND_TIMEOUT;
+            if (p == PEND_ACK) ++rrx[x][RR_ACK_SEND];
+            else if (p != PEND_TIMEOUT && x == 1) rrPend[x] = PEND_BARE;
+            else if (p != PEND_TIMEOUT) ++cyBare[x];
+        }
+    }
+
+    function _rrFinalize(uint8 x) internal {
+        uint8 p = rrPend[x];
+        rrPend[x] = PEND_NONE;
+        if (p == PEND_ACK) ++rrx[x][rrAckClass[x]];
+        else if (p == PEND_BARE) ++cyBare[x];
+    }
+
+    /// @dev End of a reactive cycle: each RR's sends that no ack, timeout or poke explains are the cron's (predicted)
+    /// and at most one flow's; the other flows >= minFlowAssets only marked the vault dirty; acks without an
+    /// AckReceived were ignored.
+    function _rrCloseCycle() internal {
+        for (uint8 x; x < 2; ++x) {
+            _rrFinalize(x);
+            uint256 cron = cyCronSend[x] ? 1 : 0;
+            uint256 bare = cyBare[x];
+            if (bare < cron) {
+                ++rrMismatch;
+                cron = bare;
+            }
+            uint256 sent = bare - cron;
+            if (sent > cyFlows[x]) {
+                ++rrMismatch;
+                sent = cyFlows[x];
+            }
+            rrx[x][RR_FLOW_SEND] += sent;
+            rrx[x][RR_FLOW_MARK] += cyFlows[x] - sent;
+            if (cyAckRecv[x] > cyAcksIn[x]) ++rrMismatch;
+            else rrx[x][RR_ACK_IGNORED] += cyAcksIn[x] - cyAckRecv[x];
+            cyCronSend[x] = false;
+            cyBare[x] = 0;
+            cyFlows[x] = 0;
+            cyAcksIn[x] = 0;
+            cyAckRecv[x] = 0;
         }
     }
 
@@ -1036,23 +1246,15 @@ abstract contract MiniWindow is MiniTape {
         return RX_OTHER;
     }
 
-    function _rrClass(Vm.Log storage l) internal view returns (uint8) {
-        return l.topics[0] == TOPIC_REBALANCE_PROCESSED ? RX_ACK : RX_OTHER;
-    }
-
-    /// @dev RR-AC's reaction belongs to RR-A (the Mini's) if it concerns vault A: its flows or its allocator acks.
-    function _forVaultA(Vm.Log storage l) internal view returns (bool) {
-        if (l.emitter == address(vaults[ARM_A])) return true;
-        return l.emitter == address(allocAC) && l.topics.length > 1
-            && address(uint160(uint256(l.topics[1]))) == address(vaults[ARM_A]);
-    }
-
     function _status(Vm.Log storage l) internal view returns (uint8) {
         return uint8(uint256(bytes32(l.data)));
     }
 
-    function _logHash(Vm.Log storage l) internal view returns (bytes32) {
-        return keccak256(abi.encode(l.emitter, l.topics, l.data));
+    /// @dev keccak256(abi.encode(emitter, topics, data)); with `keepPreimages` the preimage is kept by its hash.
+    function _logHash(Vm.Log storage l) internal returns (bytes32 h) {
+        bytes memory pre = abi.encode(l.emitter, l.topics, l.data);
+        h = keccak256(pre);
+        if (keepPreimages) preimageOf[h] = pre;
     }
 
     /* ---------------------------------------------------------------------------------------------------------- */
@@ -1064,25 +1266,46 @@ abstract contract MiniWindow is MiniTape {
         return (gas + FEE_BASE_GAS) * FEE_WEI_PER_GAS;
     }
 
+    /// @dev The measured gas of an RR reaction class (test/e2e/RRGas.t.sol; the larger figure where it gives two).
+    function _rrGas(uint8 c) internal pure returns (uint256) {
+        if (c == RR_FLOW_SEND) return 46_048;
+        if (c == RR_FLOW_MARK) return 13_288;
+        if (c == RR_FLOW_DUST) return 5522;
+        if (c == RR_ACK) return 20_928;
+        if (c == RR_ACK_AFTER_TIMEOUT || c == RR_ACK_LATE) return 26_228;
+        if (c == RR_ACK_SEND || c == RR_CRON_TIMEOUT) return 78_901;
+        if (c == RR_ACK_IGNORED) return 10_002;
+        if (c == RR_CRON_IDLE) return 17_268;
+        if (c == RR_CRON_DIRTY) return 17_769;
+        if (c == RR_CRON_IN_FLIGHT) return 19_996;
+        if (c == RR_CRON_SEND) return 51_334;
+        return GAS_OTHER;
+    }
+
+    /// @dev k: 0 FR-LAB, 1 RR-A, 2 RR-B.
     function _feeOf(uint256 k) internal view returns (uint256 f) {
-        uint256[RX_N] memory c = rx[k];
         if (k == 0) {
+            uint256[RX_N] memory c = rx;
             f = c[RX_HOP_A] * _fee(GAS_HOP_A) + c[RX_HOP_B] * _fee(GAS_HOP_B) + c[RX_HOP_C] * _fee(GAS_HOP_C)
                 + c[RX_MORPHO] * _fee(GAS_MORPHO) + c[RX_ACCRUE] * _fee(GAS_ACCRUE) + c[RX_AAVE] * _fee(GAS_AAVE)
                 + c[RX_ACK] * _fee(GAS_ACK) + (c[RX_CRON] + c[RX_OTHER]) * _fee(GAS_OTHER);
             f += labPublishes * GAS_PUBLISH_EXTRA * FEE_WEI_PER_GAS + labPokes * GAS_POKE_EXTRA * FEE_WEI_PER_GAS;
         } else {
-            uint256 n;
-            for (uint256 i; i < RX_N; ++i) {
-                n += c[i];
+            for (uint8 i; i < RR_N; ++i) {
+                f += rrx[k - 1][i] * _fee(_rrGas(i));
             }
-            f = n * _fee(GAS_OTHER);
         }
     }
 
     function _reactions(uint256 k) internal view returns (uint256 n) {
-        for (uint256 i; i < RX_N; ++i) {
-            n += rx[k][i];
+        if (k == 0) {
+            for (uint256 i; i < RX_N; ++i) {
+                n += rx[i];
+            }
+        } else {
+            for (uint256 i; i < RR_N; ++i) {
+                n += rrx[k - 1][i];
+            }
         }
     }
 
@@ -1533,15 +1756,22 @@ abstract contract MiniWindow is MiniTape {
             s,
             ',"totalLREACT":',
             _dec(total, 1e18, 4),
+            ',"rrClassMismatch":',
+            vm.toString(rrMismatch),
             ',"feeRule":"spec-v1.2 9.3: 100 gwei x (gas + 100k) per reaction; FR gas from spec-v1.2 9.1 (phase E): hop A ',
             "277,369, hop B 207,454 (+34,376 with a publish), hop C 175,777, Morpho event 71,503 (AccrueInterest 42,834), ",
-            "Aave 27,894, ack 27,379 (+65,380 with a poke); every RR reaction and any other FR reaction at an assumed ",
-            '50,000 (not measured)"}'
+            "Aave 27,894, ack 27,379 (+65,380 with a poke, RR-B's part of the poke included); any other FR reaction at an ",
+            "assumed 50,000 (not measured). Each team RR reaction classed by what it did, at test/e2e/RRGas.t.sol's ",
+            "measured gas (phase F): flow that sends 46,048, marks dirty 13,288, dust 5,522; ack 20,928, after a timeout ",
+            "26,228 (a late ack, not measured, as 26,228), repeated 10,002, an ack that resends (not measured) 78,901; ",
+            "Cron1000 idle 17,268, dirty within the gap 17,769, request in flight 19,996, sends 51,334, timeout and resend ",
+            '78,901. An estimate, not a measurement of this window."}'
         );
     }
 
     function _classesJson(uint256 k) internal view returns (string memory) {
-        uint256[RX_N] memory c = rx[k];
+        if (k != 0) return _rrClassesJson(k - 1);
+        uint256[RX_N] memory c = rx;
         string memory a = string.concat(
             '{"hopA":',
             vm.toString(c[RX_HOP_A]),
@@ -1566,6 +1796,44 @@ abstract contract MiniWindow is MiniTape {
             vm.toString(c[RX_OTHER]),
             "}"
         );
+    }
+
+    function _rrClassesJson(uint256 x) internal view returns (string memory) {
+        uint256[RR_N] memory c = rrx[x];
+        string memory a = string.concat(
+            '{"flowSend":',
+            vm.toString(c[RR_FLOW_SEND]),
+            ',"flowMark":',
+            vm.toString(c[RR_FLOW_MARK]),
+            ',"flowDust":',
+            vm.toString(c[RR_FLOW_DUST]),
+            ',"ack":',
+            vm.toString(c[RR_ACK]),
+            ',"ackAfterTimeout":',
+            vm.toString(c[RR_ACK_AFTER_TIMEOUT]),
+            ',"ackLate":',
+            vm.toString(c[RR_ACK_LATE]),
+            ',"ackSend":',
+            vm.toString(c[RR_ACK_SEND])
+        );
+        string memory b = string.concat(
+            ',"ackIgnored":',
+            vm.toString(c[RR_ACK_IGNORED]),
+            ',"cronIdle":',
+            vm.toString(c[RR_CRON_IDLE]),
+            ',"cronDirty":',
+            vm.toString(c[RR_CRON_DIRTY]),
+            ',"cronInFlight":',
+            vm.toString(c[RR_CRON_IN_FLIGHT]),
+            ',"cronSend":',
+            vm.toString(c[RR_CRON_SEND]),
+            ',"cronTimeout":',
+            vm.toString(c[RR_CRON_TIMEOUT]),
+            ',"other":',
+            vm.toString(c[RR_OTHER]),
+            "}"
+        );
+        return string.concat(a, b);
     }
 
     function _gateJsonTicks() internal view returns (string memory) {
@@ -1704,7 +1972,8 @@ abstract contract MiniWindow is MiniTape {
             vm.toString(fileModel),
             '","kind":',
             vm.toString(frLab.core().kind),
-            ',"watchClones":false,"frLabTraceHash":"',
+            ',"watchClones":false,"topology":"deploy/mini.json (arms = 5): vaults A and B, RR-A (RR-AC on vault A alone) ',
+            'and RR-B; no C2, no D, no RR-D, no FR-BASE","frLabTraceHash":"',
             vm.toString(traceHash),
             '","frLabWeightsHash":"',
             vm.toString(frLab.weightsHash()),
@@ -1753,6 +2022,7 @@ contract MiniRehearsalTest is MiniWindow {
         _play();
         _assertReplayed();
         assertEq(mixMismatch, 0, "the recomputed mix equals every committed lane 192");
+        if (!real) assertEq(rrMismatch, 0, "every RR reaction classed consistently with the RRs' own logs");
         _writeMini();
         _writeScan();
     }

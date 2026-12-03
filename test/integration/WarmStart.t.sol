@@ -46,6 +46,13 @@ import { LabStack } from "../e2e/helpers/LabStack.sol";
 ///
 /// The tape comes from `WARMSTART_TAPE`, a directory written by `script/reproduce/prepare_tape.ts` (`make warmstart`:
 /// tape/raw/july-train, `--no-schedule`). Without it the test is skipped: a plain `forge test` never replays july-train.
+///
+/// `WARMSTART_GATE_OUT` (optional, a path under reports/; `make warmstart` never sets it) also writes the closed-gate
+/// trace: per instance, every downgrade to CLOSED (the tick whose hop B made it), each windDown publish it caused (a
+/// PublishRequested whose trigger has P_WIND, sent while that downgrade was the instance's last tier change: its epoch,
+/// flags and trigger), that epoch's ack (FR's AckReceived status, or a PublishTimedOut) and what the ack did about RR:
+/// RRPoked, RRPokeSkipped with its reason, or no attempt. It changes none of the other outputs.
+/// script/reproduce/closed_gate_pokes.ts compares two such traces (spec-v1.2 4.1's "Effect on the warm start").
 /// One run, no chunks of state: `initState` is not a continuation (spec-v1.2 7.7), so `make warmstart` replays the whole
 /// tape in one test with a raised gas limit, as `make reproduce` does.
 contract WarmStartJulyTrain is LabStack {
@@ -59,6 +66,9 @@ contract WarmStartJulyTrain is LabStack {
     bytes32 internal constant TOPIC_REACT_FAILED = keccak256("ReactFailed(uint8,bytes4)");
     bytes32 internal constant TOPIC_PUBLISH = keccak256("PublishRequested(uint64,uint8,uint32,uint8)");
     bytes32 internal constant TOPIC_POKED = keccak256("RRPoked(uint64)");
+    bytes32 internal constant TOPIC_POKE_SKIPPED = keccak256("RRPokeSkipped(uint64,uint8)");
+    bytes32 internal constant TOPIC_FR_ACK = keccak256("AckReceived(uint64,uint8,uint64,uint64)");
+    bytes32 internal constant TOPIC_PUB_TIMED_OUT = keccak256("PublishTimedOut(uint64,uint8)");
     bytes32 internal constant TOPIC_STATE_INITIALIZED = keccak256("StateInitialized(bytes32,bytes32,bytes32)");
     bytes32 internal constant TOPIC_CONFIG_LOCKED = keccak256("ConfigLocked(bytes32,bytes32,bytes32)");
 
@@ -90,9 +100,39 @@ contract WarmStartJulyTrain is LabStack {
     uint256[][N_FR] internal tcTo;
     uint256[][N_FR] internal tcReason;
 
+    /* ---- the closed-gate trace (`WARMSTART_GATE_OUT`) ---- */
+    string internal gateOut;
+
+    /// @dev A downgrade to CLOSED: the tick whose hop B made it, the tier it left, the reason.
+    struct Down {
+        uint64 tick;
+        uint8 from;
+        uint8 reason;
+    }
+
+    /// @dev A windDown publish of a downgrade (`down` = its index), its ack and what the ack did about RR.
+    struct Wind {
+        uint256 down;
+        uint64 epoch;
+        uint8 flags;
+        uint8 trigger;
+        bool acked;
+        uint8 ackStatus;
+        bool timedOut;
+        uint8 poke; // 0 no attempt, 1 RRPoked, 2 RRPokeSkipped
+        uint8 skipReason;
+    }
+    Down[][N_FR] internal downs;
+    Wind[][N_FR] internal winds;
+    /// @dev Index + 1 in winds[k] by epoch.
+    mapping(uint256 => mapping(uint64 => uint256)) internal windOf;
+    /// @dev The instance's last tier change was a downgrade to CLOSED (its windDown publishes belong to it).
+    bool[N_FR] internal closedLast;
+
     function setUp() public {
         tapeDir = vm.envOr("WARMSTART_TAPE", string(""));
         outDir = vm.envOr("WARMSTART_OUT", string("reports/warmstart/"));
+        gateOut = vm.envOr("WARMSTART_GATE_OUT", string(""));
         if (bytes(tapeDir).length == 0) return;
         open_ =
             abi.decode(vm.parseBytes(vm.trim(vm.readFile(string.concat(tapeDir, "/chunks/open.hex")))), (OpenParams));
@@ -150,6 +190,7 @@ contract WarmStartJulyTrain is LabStack {
         frLab.freezeTwin();
 
         _writeOutputs(nTicks);
+        if (bytes(gateOut).length != 0) _writeGate(nTicks);
     }
 
     /* ---------------------------------------------------------------------------------------------------------- */
@@ -217,6 +258,8 @@ contract WarmStartJulyTrain is LabStack {
                 tcFrom[k].push(from);
                 tcTo[k].push(to);
                 tcReason[k].push(reason);
+                closedLast[k] = to == FR.TIER_CLOSED;
+                if (closedLast[k]) downs[k].push(Down(_core(_frs()[k]).lastTick, from, reason));
             } else if (t0 == TOPIC_TRAIN_STEP) {
                 ++nTrainSteps[k];
             } else if (t0 == TOPIC_LABEL_DROPPED) {
@@ -229,10 +272,35 @@ contract WarmStartJulyTrain is LabStack {
                 ++nReactFailed[k];
             } else if (t0 == TOPIC_PUBLISH) {
                 ++nPublishes[k];
+                if (bytes(gateOut).length != 0) _gatePublish(k, l);
             } else if (t0 == TOPIC_POKED) {
                 ++nPokes[k];
+                uint256 w = windOf[k][uint64(uint256(l.topics[1]))];
+                if (w != 0) winds[k][w - 1].poke = 1;
+            } else if (t0 == TOPIC_POKE_SKIPPED) {
+                uint256 w = windOf[k][uint64(uint256(l.topics[1]))];
+                if (w != 0) (winds[k][w - 1].poke, winds[k][w - 1].skipReason) = (2, uint8(uint256(bytes32(l.data))));
+            } else if (t0 == TOPIC_FR_ACK) {
+                uint256 w = windOf[k][uint64(uint256(l.topics[1]))];
+                if (w != 0) {
+                    (winds[k][w - 1].acked, winds[k][w - 1].ackStatus) = (true, uint8(uint256(bytes32(l.data))));
+                }
+            } else if (t0 == TOPIC_PUB_TIMED_OUT) {
+                uint256 w = windOf[k][uint64(uint256(l.topics[1]))];
+                if (w != 0) winds[k][w - 1].timedOut = true;
             }
         }
+    }
+
+    /// @dev A publish of instance k carrying a windDown (trigger P_WIND) while its last tier change is a downgrade to
+    /// CLOSED: that downgrade's windDown (its first send, or a resend after a timeout).
+    function _gatePublish(uint256 k, Vm.Log storage l) internal {
+        (uint8 flags,, uint8 trig) = abi.decode(l.data, (uint8, uint32, uint8));
+        if (!closedLast[k] || trig & FR.P_WIND == 0) return;
+        uint64 epoch = uint64(uint256(l.topics[1]));
+        Wind storage w = winds[k].push();
+        (w.down, w.epoch, w.flags, w.trigger) = (downs[k].length - 1, epoch, flags, trig);
+        windOf[k][epoch] = winds[k].length;
     }
 
     /* ---------------------------------------------------------------------------------------------------------- */
@@ -502,6 +570,93 @@ contract WarmStartJulyTrain is LabStack {
             if (tcTo[k][i] >= FR.TIER_CALIBRATED && !reached) (reached, first) = (true, tcTick[k][i]);
             if (tcTo[k][i] == FR.TIER_EARNED) earned = true;
         }
+    }
+
+    /// @dev The closed-gate trace (`WARMSTART_GATE_OUT`): per instance, each downgrade to CLOSED and its windDown
+    /// publishes, with each one's ack and poke outcome. Written by hand (arrays of objects); a function of the tape and
+    /// the bytecode only.
+    function _writeGate(uint256 nTicks) internal {
+        string memory s = string.concat(
+            '{"note":"WarmStart.t.sol closed-gate trace (WARMSTART_GATE_OUT): july-train replayed in Foundry (REPLAY, not ',
+            "live), kind 1 (TAPE). Per instance, every downgrade to CLOSED (tick = the tick whose hop B made it) and each ",
+            "windDown publish of it (a PublishRequested whose trigger has P_WIND, sent while that downgrade was the ",
+            "instance's last tier change), with that epoch's ack (FR AckReceived status: 0 Stored, 3 Clamped; or a ",
+            "PublishTimedOut) and what the ack did about RR: RRPoked, RRPokeSkipped with its reason (1 NOT_SET, 2 ",
+            "READ_FAILED, 3 RR_PAUSED, 4 IN_FLIGHT, 5 FAILURES, 6 ATTEMPTS, 7 MIN_GAP, 8 POKE_FAILED), or none (no ",
+            'attempt: neither event).","tape":"',
+            open_.label,
+            '","ticks":',
+            vm.toString(nTicks)
+        );
+        string[N_FR] memory keys = _keys();
+        for (uint256 k; k < N_FR; ++k) {
+            s = string.concat(s, ',"', keys[k], '":', _gateInstanceJson(k));
+        }
+        s = string.concat(s, "}");
+        bytes memory p = bytes(gateOut);
+        uint256 cut;
+        for (uint256 i; i < p.length; ++i) {
+            if (p[i] == "/") cut = i;
+        }
+        bytes memory dir = new bytes(cut);
+        for (uint256 i; i < cut; ++i) {
+            dir[i] = p[i];
+        }
+        if (cut != 0) vm.createDir(string(dir), true);
+        vm.writeFile(gateOut, s);
+        console2.log("wrote", gateOut);
+    }
+
+    function _gateInstanceJson(uint256 k) internal view returns (string memory s) {
+        s = "[";
+        for (uint256 d; d < downs[k].length; ++d) {
+            Down storage x = downs[k][d];
+            s = string.concat(
+                s,
+                d == 0 ? "" : ",",
+                '{"tick":',
+                vm.toString(x.tick),
+                ',"from":',
+                vm.toString(x.from),
+                ',"reason":',
+                vm.toString(x.reason),
+                ',"windDowns":',
+                _gateWindsJson(k, d),
+                "}"
+            );
+        }
+        s = string.concat(s, "]");
+    }
+
+    function _gateWindsJson(uint256 k, uint256 d) internal view returns (string memory s) {
+        s = "[";
+        bool first = true;
+        for (uint256 i; i < winds[k].length; ++i) {
+            Wind storage w = winds[k][i];
+            if (w.down != d) continue;
+            string memory poke = w.poke == 1
+                ? '"RRPoked"'
+                : w.poke == 2 ? string.concat('"RRPokeSkipped(', vm.toString(w.skipReason), ')"') : '"none"';
+            s = string.concat(
+                s,
+                first ? "" : ",",
+                '{"epoch":',
+                vm.toString(w.epoch),
+                ',"flags":',
+                vm.toString(w.flags),
+                ',"trigger":',
+                vm.toString(w.trigger),
+                ',"ackStatus":',
+                w.acked ? vm.toString(w.ackStatus) : "null",
+                ',"timedOut":',
+                w.timedOut ? "true" : "false",
+                ',"poke":',
+                poke,
+                "}"
+            );
+            first = false;
+        }
+        s = string.concat(s, "]");
     }
 
     /* ---------------------------------------------------------------------------------------------------------- */

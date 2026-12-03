@@ -42,7 +42,9 @@
 // A Foundry dump is test/twin/FRTraceWarmStart.t.sol's (TWIN_TRACE=1): the same storage words, one JSON line per tick
 // and instance. Foundry's event chains are test/twin/FRTraceEvents.t.sol's (TWIN_EVENTS=1). Exit code 1 when a hash
 // or summary field differs from the mode's reference (none for the one-switch diagnostics --only-score-cap and
-// --only-frz-wide) or when --diff or --events-diff finds a divergence.
+// --only-frz-wide) or when --diff or --events-diff finds a divergence. --check exits 2, before any replay, when a
+// fixture a mode declares (MODES: the storage-dump fixture; d44 also the event fixture) is missing: a check that cannot
+// compare a declared chain does not pass.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1092,21 +1094,43 @@ function compareEvents(x: InstanceResult, fx: EventFixture): EventsCheck {
   };
 }
 
-/** Replays one mode with the dump chain on and checks it against the mode's reference and Foundry fixture. */
+/** The fixtures `mode` declares (MODES: its Foundry storage-dump fixture and, d44, its event fixture) that are absent. */
+export function missingFixtures(mode: ModeName): string[] {
+  const m = MODES[mode];
+  return [m.fixture, m.events].filter((p): p is string => p != null && !existsSync(join(REPO_ROOT, p)));
+}
+
+/** Why --check refuses a mode whose declared fixtures are absent, and how to get them back. */
+export function missingFixturesMessage(mode: ModeName, missing: string[]): string {
+  return (
+    `twin/warmStart.ts --check (${mode}): the declared Foundry fixture${missing.length > 1 ? "s" : ""} ` +
+    `${missing.join(", ")} ${missing.length > 1 ? "are" : "is"} missing, so the chain${missing.length > 1 ? "s" : ""} ` +
+    "the mode declares cannot be compared and the check fails. The fixtures are committed in reports/twin/; " +
+    "restore them, or regenerate them as the usage at the top of twin/warmStart.ts says (--fixture from " +
+    "test/twin/FRTraceWarmStart.t.sol's dump, --events-fixture from test/twin/FRTraceEvents.t.sol's)."
+  );
+}
+
+/**
+ * Replays one mode with the dump chain on and checks it against the mode's reference and Foundry fixture. Throws when
+ * a fixture the mode declares is absent (`missingFixtures`): the check never passes without a declared chain.
+ */
 export function checkMode(e: EncodedTape, mode: ModeName, opts: Pick<ReplayOptions, "onEvents"> = {}): ModeCheck {
   const m = MODES[mode];
+  const missing = missingFixtures(mode);
+  if (missing.length > 0) throw new Error(missingFixturesMessage(mode, missing));
   const fixturePath = join(REPO_ROOT, m.fixture);
-  const fixture = existsSync(fixturePath) ? (JSON.parse(readFileSync(fixturePath, "utf8")) as DumpFixture) : null;
+  const fixture = JSON.parse(readFileSync(fixturePath, "utf8")) as DumpFixture;
   const evPath = m.events ? join(REPO_ROOT, m.events) : "";
-  const evFixture = evPath && existsSync(evPath) ? (JSON.parse(readFileSync(evPath, "utf8")) as EventFixture) : null;
+  const evFixture = evPath ? (JSON.parse(readFileSync(evPath, "utf8")) as EventFixture) : null;
   const chain = new LineChain();
-  const r = replayWarmStart(e, { d44: m.d44, dump: fixture ? (l) => chain.add(l) : undefined, ...opts });
+  const r = replayWarmStart(e, { d44: m.d44, dump: (l) => chain.add(l), ...opts });
   return checkRun(
     r,
     e,
     mode,
     join(REPO_ROOT, m.expect),
-    fixture ? { chain, fixture, path: m.fixture } : undefined,
+    { chain, fixture, path: m.fixture },
     evFixture ? { fixture: evFixture, path: m.events! } : undefined,
   );
 }
@@ -1425,6 +1449,19 @@ function main(argv: string[]): number {
     const per = Object.entries(fx.instances).map(([k, x]) => `${k} ${x.events} logs ${x.hash}`);
     console.log(`events fixture: ${per.join("; ")}; ${fx.checkpoints.length} checkpoints -> ${fixtureOut}`);
     return 0;
+  }
+
+  // --check, before the tape is even read: every fixture each mode declares must be there (a missing one fails the
+  // check; it is never skipped).
+  if (check) {
+    let absent = false;
+    for (const m of ["d44", "d43"] as const) {
+      const missing = missingFixtures(m);
+      if (missing.length === 0) continue;
+      console.error(missingFixturesMessage(m, missing));
+      absent = true;
+    }
+    if (absent) return 2;
   }
 
   const e = loadPreparedTape(tapeDir);
