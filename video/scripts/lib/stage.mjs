@@ -33,16 +33,22 @@ const PALETTE = {
   flag: "#b42318",
 };
 
-/** Fragments and JSON values the scenes ask for. */
-function fragments(film) {
-  const { screen, demo, s02, team, bars, kelp } = film;
+/** Fragments and JSON values the scenes ask for. Every key a fragment reads is recorded in usedKeys. */
+function fragments(film, usedKeys) {
+  const { screen, demo, s02, o2, team, bars, kelp } = film;
   const S = (k) => {
     const v = screen[k];
     if (v === undefined) throw new Error(`on-screen key ${k} missing from script.md`);
+    usedKeys.add(k);
     return v;
   };
+  const opt = (k) => (screen[k] === undefined ? "" : S(k));
   const cols = (k) => S(k).split(", ");
   const tag = demo.fixture ? `<div class="fixture-tag">${esc(S("all.fixture"))}</div>` : "";
+  // the opening title, a lower third: its words before the first colon in bold
+  const title = S("r1.title");
+  const colon = title.indexOf(": ");
+  const lowerThird = colon > 0 ? `<b>${esc(title.slice(0, colon + 1))}</b> ${esc(title.slice(colon + 2))}` : esc(title);
   const mark = demo.fixture ? `<div class="fixture-mark" data-layout-ignore>${esc(S("all.fixture"))}</div>` : "";
   const venue = esc(demo.fixture ? S("all.fixtureVenue") : S("all.replay"));
   const r1 = chartUtilization(demo.hero, {
@@ -85,6 +91,24 @@ function fragments(film) {
     .map(([label, h]) => `<div class="r8-hash"><span>${esc(label)}</span>${esc(h)}</div>`)
     .join("");
   const chainFull = demo.chainHash ? `<div class="r8-hash">${esc(demo.chainHash)}</div>` : "";
+  // O2: one column per cron tick, one square per delivery (filled: arrived with the data word intact)
+  const ticks = Number(o2.values.ticks);
+  const intact = Number(o2.values.received) - Number(o2.values.bad);
+  const perTick = Number(o2.values.expected) / ticks;
+  let k = 0;
+  const o2dots = Array.from({ length: ticks }, (_, t) => {
+    const sq = Array.from({ length: perTick }, () => `<div class="r3-o2-d${k++ < intact ? "" : " hollow"}" id="r3-o2-d-${k}"></div>`).join("");
+    return `<div class="r3-o2-tick" id="r3-o2-tick-${t}">${sq}</div>`;
+  }).join("");
+  const o2Head = cols("r3.o2Cols");
+  const o2rows = [
+    [o2Head[0], o2.probe],
+    [o2Head[1], o2.deploy.tx],
+    [o2Head[2], o2.stop.tx],
+  ];
+  const o2table = o2rows.map(([label, h], i) => `<div class="r3-o2-row" id="r3-o2-row-${i}"><span>${esc(label)}</span>${esc(short(h))}</div>`).join("");
+  const o2full = o2rows.map(([label, h]) => `<div class="r8-hash"><span>${esc(label)}</span>${esc(h)}</div>`).join("");
+  const demoNote = opt("r8.demoNote") ? `<div id="r8-demo-note">${esc(S("r8.demoNote"))}</div>` : "";
   let diffTable = "";
   if (demo.diff) {
     diffTable =
@@ -101,6 +125,12 @@ function fragments(film) {
   return {
     html: {
       "fixtureTag.r1": tag,
+      "fixtureTag.r3": tag,
+      lowerThird,
+      o2dots,
+      o2table,
+      o2full,
+      demoNote,
       "fixtureTag.r4": tag,
       "fixtureTag.r5": tag,
       "fixtureMark.r1": mark,
@@ -282,8 +312,8 @@ export function stageProject({ srcDir, dir, film, voiceFiles }) {
   mkdirSync(join(dir, "compositions"), { recursive: true });
   mkdirSync(join(dir, "assets/voice"), { recursive: true });
   copyFileSync(join(srcDir, "hyperframes.json"), join(dir, "hyperframes.json"));
-  const fr = fragments(film);
   const usedKeys = new Set();
+  const fr = fragments(film, usedKeys);
   for (const r of film.rows) {
     const file = join(srcDir, "compositions", `${r.id}.html`);
     writeFileSync(join(dir, "compositions", `${r.id}.html`), fillTokens(readFileSync(file, "utf8"), `compositions/${r.id}.html`, film, fr, usedKeys));

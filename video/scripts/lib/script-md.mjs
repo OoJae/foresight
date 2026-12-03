@@ -56,6 +56,18 @@ export function clock(s) {
   return Number(m[1]) * 60 + Number(m[2]);
 }
 
+/**
+ * A Variant cell: empty (always used) or tags that must all hold for the entry to be used. `diff` and `honest` pick
+ * r4's row (the demo file lists a differing run, or none); `fixture` and `real` say whether the demo file is the
+ * synthetic fixture (until F1) or make demo's own output (after F1).
+ */
+export const VARIANT_TAGS = new Set(["diff", "honest", "fixture", "real"]);
+function variants(cell, where) {
+  const v = (cell ?? "").split(/[\s,]+/).filter(Boolean);
+  for (const tag of v) if (!VARIANT_TAGS.has(tag)) throw new Error(`script.md: ${where}: unknown variant "${tag}" (want ${[...VARIANT_TAGS].join(", ")})`);
+  return v;
+}
+
 export function readScript(path) {
   const text = readFileSync(path, "utf8");
   const t = tablesBySection(text);
@@ -66,13 +78,19 @@ export function readScript(path) {
   const rowIds = new Set(rows.map((r) => r.id));
   const lines = t["Voice"].map((r) => {
     if (!rowIds.has(r.Row)) throw new Error(`script.md: voice line ${r.Line} names unknown row ${r.Row}`);
-    return { id: r.Line, row: r.Row, variant: r.Variant || null, text: r.Voice, source: r.Source };
+    return { id: r.Line, row: r.Row, variants: variants(r.Variant, `voice line ${r.Line}`), text: r.Voice, source: r.Source };
   });
   const spoken = t["Spoken forms"].map((r) => ({ written: r.Written, spoken: r.Spoken }));
+  // a key may appear once per variant set; the build keeps the one whose tags all hold (two at once stop the build)
   const screen = {};
   for (const r of t["On screen"]) {
-    if (screen[r.Key] !== undefined) throw new Error(`script.md: on-screen key ${r.Key} appears twice`);
-    screen[r.Key] = { text: r.Text, source: r.Source };
+    const v = variants(r.Variant, `on-screen key ${r.Key}`);
+    const list = (screen[r.Key] ??= []);
+    if (list.some((e) => e.variants.join(" ") === v.join(" "))) throw new Error(`script.md: on-screen key ${r.Key} appears twice for variant "${v.join(" ")}"`);
+    list.push({ text: r.Text, source: r.Source, variants: v });
   }
   return { text, rows, lines, spoken, screen };
 }
+
+/** Whether an entry's variant tags all hold. */
+export const variantOn = (tags, active) => tags.every((t) => active.has(t));

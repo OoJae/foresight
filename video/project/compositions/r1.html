@@ -2,7 +2,7 @@
 <html>
   <head>
     <meta charset="UTF-8" />
-    <!-- Beat one, 0:00: the KelpDAO day. Its tokens are filled by video/scripts/build.mjs from video/script.md and the data files. -->
+    <!-- Beat one, 0:00: the one-line title as a lower third (0:00-0:05), then the KelpDAO day. Its tokens are filled by video/scripts/build.mjs from video/script.md and the data files. -->
   </head>
   <body>
     <template>
@@ -20,9 +20,11 @@
         #r1-source { position: absolute; left: 120px; top: 812px; font: 500 28px/1.2 var(--font-text); color: var(--ink-2); }
         #r1-panel { position: absolute; left: 780px; top: 150px; width: 1020px; height: 640px; }
         #r1-chart-title { font: 700 30px/1.25 var(--font-text); color: var(--ink); }
-        #r1-chart { position: absolute; left: 0; top: 64px; }
+        #r1-chart { position: absolute; left: 0; top: 84px; } /* room for a two-line title ("synthetic ..." while the demo file is the fixture's) */
         #r1-fixture { position: absolute; right: 0; top: -54px; }
-        #r1-venue { position: absolute; left: 0; top: 656px; font: 500 28px/1.2 var(--font-text); color: var(--ink-2); }
+        #r1-venue { position: absolute; left: 0; top: 676px; font: 500 28px/1.2 var(--font-text); color: var(--ink-2); }
+        #r1-lower { position: absolute; left: 120px; top: 770px; padding: 16px 28px 16px 24px; border-left: 8px solid var(--q); border-radius: 4px 10px 10px 4px; background: var(--panel); box-shadow: 0 0 0 2px rgba(21, 32, 43, 0.08); font: 600 31px/1.3 var(--font-text); color: var(--ink); white-space: nowrap; }
+        #r1-lower b { font-weight: 800; color: var(--q-text); }
       </style>
       <div id="root" data-composition-id="r1" data-width="1920" data-height="1080">
         <h2 id="r1-beat" class="beat">{{t:r1.beat}}</h2>
@@ -30,7 +32,7 @@
           <div id="r1-date">{{t:r1.date}}</div>
           <div id="r1-eth">{{t:r1.eth}}</div>
           <div id="r1-eth-note">{{t:r1.ethNote}}</div>
-          <div id="r1-lock">
+          <div id="r1-lock" data-hold>
             <div id="r1-lock-title">{{t:r1.lockTitle}}</div>
             <div id="r1-lock-first" class="r1-lock-row">{{t:r1.lockFirst}}</div>
             <div id="r1-lock-last" class="r1-lock-row">{{t:r1.lockLast}}</div>
@@ -39,6 +41,7 @@
           <div id="r1-exit">{{t:r1.exit}}</div>
         </div>
         <div id="r1-source">{{t:r1.source}}</div>
+        <div id="r1-lower">{{html:lowerThird}}</div>
         <div id="r1-panel">
           <div id="r1-chart-title">{{t:r1.chartTitle}}</div>
           {{html:fixtureTag.r1}}
@@ -52,10 +55,16 @@
           const T = {{json:time.r1}};
           const at = (id) => T.lines[id][0];
           const tl = gsap.timeline({ paused: true });
-          tl.fromTo("#r1-u-clip", { attr: { width: 0 } }, { attr: { width: {{json:chartWidth.r1}} }, duration: Math.max(4, at("r1.2") - 0.6), ease: "none" }, 0.6);
-          tl.fromTo("#r1-u-label", { opacity: 0 }, { opacity: 1, duration: 0.4 }, 0.8);
-          tl.fromTo("#r1-rug-label", { opacity: 0 }, { opacity: 1, duration: 0.4 }, 1.2);
-          tl.fromTo("#r1-chart .rug", { scaleY: 0, transformOrigin: "50% 100%" }, { scaleY: 1, duration: 0.35, ease: "back.out(2)", stagger: { each: Math.min(0.12, 3.5 / Math.max(1, document.querySelectorAll("#r1-chart .rug").length)) } }, 1.3);
+          // 0:00-0:05: the one-line title as a lower third (docs/video.md); then the chart
+          const CHART = 5.0;
+          tl.fromTo("#r1-lower", { opacity: 0, x: -36 }, { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, 0.1);
+          tl.fromTo("#r1-lower b", { color: "#15202b" }, { color: "#1d63b3", duration: 0.5 }, 1.2);
+          tl.to("#r1-lower", { opacity: 0, x: 24, duration: 0.35, ease: "power2.in" }, CHART - 0.4);
+          tl.fromTo("#r1-panel", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, CHART);
+          tl.fromTo("#r1-u-clip", { attr: { width: 0 } }, { attr: { width: {{json:chartWidth.r1}} }, duration: Math.max(5, at("r1.3") - CHART - 0.4), ease: "none" }, CHART + 0.3);
+          tl.fromTo("#r1-u-label", { opacity: 0 }, { opacity: 1, duration: 0.4 }, CHART + 0.5);
+          tl.fromTo("#r1-rug-label", { opacity: 0 }, { opacity: 1, duration: 0.4 }, CHART + 0.8);
+          tl.fromTo("#r1-chart .rug", { scaleY: 0, transformOrigin: "50% 100%" }, { scaleY: 1, duration: 0.35, ease: "back.out(2)", stagger: { each: Math.min(0.12, 3.5 / Math.max(1, document.querySelectorAll("#r1-chart .rug").length)) } }, CHART + 0.9);
           // the number lands whole (no count-up: every figure on screen is the source's own)
           tl.fromTo("#r1-eth", { opacity: 0, y: 28, clipPath: "inset(0 0 100% 0)" }, { opacity: 1, y: 0, clipPath: "inset(0 0 0% 0)", duration: 0.6, ease: "power3.out" }, at("r1.1") + 0.9);
           tl.fromTo("#r1-eth-note", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.45, ease: "power2.out" }, at("r1.1") + 2.6);

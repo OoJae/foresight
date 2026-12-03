@@ -15,16 +15,21 @@ npm --prefix video run render -- --demo reports/demo/demo.json
 The first line installs the pinned HyperFrames CLI into `video/node_modules` (no global install; it needs Node and
 FFmpeg, and `render` uses its own headless Chrome). The second builds and renders. Relative paths in its arguments are
 read from the repo root. Without `--demo`, the build takes `reports/demo/demo.json` when it exists and otherwise the
-synthetic fixture's `reports/tmp/fixture/demo-open-gate/demo.json` (written by `make demo-loop`); while the input is the
-fixture, both charts and the diff carry the banner "FIXTURE DRAFT: replaced by make demo after F1". After F1, `make
-demo` writes the real file and the same command, with no code change, renders the film from it.
+synthetic fixture's `reports/tmp/fixture/demo-open-gate/demo.json` (written by `make demo-loop`). While the input is
+the fixture, the film says so wherever its data shows: both charts, the diff and the Foundry loop at 0:45 carry the
+banner "FIXTURE DRAFT: replaced by make demo after F1", the hero market's title reads "synthetic …", the diff's
+withdrawable line gives no amounts, the proof wall's loop line ends "synthetic fixture", and the proof wall shows `make
+demo-loop` captioned "synthetic fixture, relaxed gate: a harness check" while the voice says "Run one loop yourself
+with make demo-loop." After F1, `make demo` writes the real file and the same command, with no code change, renders the
+film from it: the banners and the "synthetic" marks go, the REPLAY caption comes in, and the proof wall and the voice
+say `make demo` (script.md's `real` variant).
 
 Outputs, all under `reports/video/` (git-ignored):
 
 | Path | What |
 |---|---|
 | `foresight-draft.mp4` | the film |
-| `stills/` | six frames at the beat boundaries: each beat just after it opens and just before it closes |
+| `stills/` | frames at the beat boundaries (each beat just after it opens and just before it closes), plus the two on-chain transport checks of beat two (S0.2, then O2) |
 | `report.json` | duration, resolution, size, render time, the demo file used, the r4 variant, the voice and its rates |
 | `voice-script.txt` | every voice line with its id and its slot in the film, for whoever re-records it |
 | `build/project/` | the staged HyperFrames project (preview it with `video/node_modules/.bin/hyperframes preview reports/video/build/project`) |
@@ -47,9 +52,9 @@ back to `say`. Takes that overrun a beat stop the build with the beat and the ov
 
 | File | Role |
 |---|---|
-| `script.md` | the rows (one per shot of `docs/video.md`, with its target time), the voice lines, the spoken forms and every on-screen string, with placeholders for values |
+| `script.md` | the rows (one per shot of `docs/video.md`, with its target time), the voice lines, the spoken forms and every on-screen string, with placeholders for values; a Variant cell says when an entry is used (`diff`/`honest` for r4's row, `fixture`/`real` for the demo file before and after F1) |
 | `scripts/build.mjs` | the one command: reads the sources, fills the placeholders, makes the voice, times the film, stages, lints, checks, renders, takes the stills |
-| `scripts/lib/sources.mjs` | reads each source; a value that is missing or disagrees with its cross-check stops the build |
+| `scripts/lib/sources.mjs` | reads each source; a value that is missing or disagrees with its cross-check stops the build (S0.2's verdict against its tally and pass mark; O2's counters against the probe's tick count and pass rule) |
 | `scripts/lib/schedule.mjs` | the clock: each row starts at its target or just after the row before it, a beat's voice never runs into the next beat, the captions are cut at clauses and timed to the voice |
 | `scripts/lib/charts.mjs` | the two charts, drawn as static SVG from the demo file's `hero` series |
 | `scripts/lib/stage.mjs` | fills the scene files' tokens and writes `index.html` and the captions scene |
@@ -66,22 +71,34 @@ r1 and r5 run longer than their slots in `docs/video.md` because their lines are
 The script table is followed row by row, with the fallback lines `docs/video.md` lists for evidence that does not exist
 yet:
 
-- **0:45, the loop.** The Mini has not run, so the shot is `make demo` footage captioned "in Foundry, on the real
-  Reactive system contract", with the fallback voice line, then the S0.2 transport check with its own transaction
-  hashes, captioned "transport check, no tape". Until F1 the footage is the synthetic fixture's loop (`make
-  demo-loop`), and the screen says so ("synthetic fixture, relaxed gate: a harness check, no claims"); with the real
-  demo file that line becomes the REPLAY caption of "Rules for the shoot".
+- **0:00, the title.** For its first five seconds the film shows the one-line title as a lower third, in spec v1.2
+  §11's "What Foresight adds mechanically" words: "Foresight: watches other lenders' withdrawals and pokes the Reactive
+  team's own scheduler, unmodified". The KelpDAO chart comes in as it leaves.
+- **0:45, the loop.** The Mini has not run, so beat two carries its fallback title, "The loop: in Foundry, and an
+  on-chain transport check", and the shot is `make demo` footage captioned "in Foundry, on the real Reactive system
+  contract", with the fallback voice line. Until F1 the footage is the synthetic fixture's loop (`make demo-loop`),
+  bannered, and the screen says so ("synthetic fixture, relaxed gate: a harness check, no claims"); with the real demo
+  file that line becomes the REPLAY caption of "Rules for the shoot". Then the two on-chain transport checks, each
+  captioned "transport check, no tape" and with its own hashes: the nested poke (S0.2: every loop of
+  `reports/s02-loops.json` with its four short hashes, its verdict and its tally) and the split tick's continuation
+  (O2: one square per delivery, the counts, and the probe, its deploy and its stop as short hashes). Neither is shown as
+  the replay or as protection; the screen says so. No voice line is added: `docs/video.md` gives none for them.
 - **1:15, one run.** The build picks the row from the demo file: when it lists a run whose two plans differ, the
   `explainVault` diff is shown and the voice says the diff line, with the amount read from that run; when it lists
   none, the honest row is used. The diff line says the market "locked", so the build checks that on the data: the
   market must be the hero market and its utilization must reach the threshold of `docs/spec.md` §2 (spec v1.1) in the series; otherwise
   the build stops rather than say it. `docs/video.md` ties this choice to `make mini`'s scan; until that scan exists the
   demo file's own `diffs` decide, and `--row` overrides them.
+- **2:05, the vault table.** The voice names whose arm had the least stuck time, as `docs/video.md` words it: "Our own
+  strategy contract, in its static mode with no forecast and no AI, had the least stuck time …"; the table labels that
+  arm "a static floor: our own strategy contract in its static mode".
 - **2:25, mainnet.** Not live, so the fallback voice line ("will keep a forward record") and no `/live` page.
 - **2:40, proof wall.** The configuration is not locked on chain, so the fallback line ("Pre-declared in git before
-  evaluation; the forward record is the test"). `make demo` exists as a target, so "Run it yourself with make demo"
-  stays. The wall shows the team-bytecode check (Foundry), S0.2 loop 1's four transactions in full, and the Foundry
-  loop's event hash chain in full; the short hashes of 0:45 are the same ones.
+  evaluation; the forward record is the test"). The command is `make demo-loop` until F1, captioned "synthetic
+  fixture, relaxed gate: a harness check", with the voice "Run one loop yourself with make demo-loop."; after F1 it is
+  `make demo` and "Run it yourself with make demo." The wall shows the team-bytecode check (Foundry), S0.2 loop 1's
+  four transactions in full, O2's probe address and its deploy and stop transactions in full, and the Foundry loop's
+  event hash chain in full; the short hashes of 0:45 are the same ones.
 
 "Rules for the shoot" are kept: no heatmap, frozen-copy or linear-head column, four-arm table or three forecaster
 instances; the 1:35 numbers are the bank twin's and say "in our bank simulation"; the run-plan count is only spoken
@@ -99,8 +116,9 @@ one with its value and the lines and keys that use it.
 | `{kelp:date}`, `{kelp:isoDate}`, `{kelp:threshold}`, `{kelp:firstMarket}`, `{kelp:firstTime}`, `{kelp:lastTime}`, `{kelp:span}`, `{kelp:morphoCountWord}`, `{kelp:marketCountWord}` | `docs/spec.md` §2: the KelpDAO day's heading, its "Reached ≥99%" table (first and last row; the span is their difference) and its count of markets | spec v1.1, archive reads |
 | `{spec:materialPp}` | `docs/spec-v1.2.md` §11, "against a ... pp threshold for acting" | spec v1.2 §11, S0.1e |
 | `{team:commit}`, the quoted D9 text | the superproject's pinned commit of `lib/morpho-vault-v2-reallocation`, and design decision D9 in its `docs/architecture.md` | team code (pinned submodule) |
-| `{s02:verdict}`, `{s02:loop1.n}`, the loop table, the full hashes | `reports/s02-loops.json` | S0.2 (On-chain test) |
-| `{demo:hero.market}`, `{demo:counts.runsB}`, `{demo:counts.diffs}`, `{demo:diff.botWeth}`, `{demo:diff.withdrawableBot}`, `{demo:diff.withdrawableForesight}`, `{demo:cmd}`, the diff table, the five event hashes and the chain hash, both charts | the demo file given to the build | Foundry: `make demo` after F1; until then the synthetic fixture (`make demo-loop`), watermarked |
+| `{s02:result}`, `{s02:passed}`, `{s02:poked}`, `{s02:pings}`, `{s02:skipped}`, `{s02:failed}`, `{s02:loop1.n}`, the loop table, the full hashes | `reports/s02-loops.json`: the verdict's word (checked against the tally and the pass mark), the tally, the loops | S0.2 (On-chain test) |
+| `{o2:received}`, `{o2:expected}`, `{o2:ticks}`, `{o2:bad}`, the squares, the probe and the two hashes | the probe from `reports/deployments/spike-o2.json`; its deploy (the CREATE of `TickContinueProbe` at that address, whose second constructor argument is the tick count) and its stop from the broadcast records in `broadcast/00_SpikeTickContinue.s.sol/5318007/` (read only, receipts checked); the probe's `received` and `bad` counters as `docs/operations.md` §0 records them beside the probe's address. The build checks the probe's pass rule (received is twice the ticks, bad is none) and stops otherwise | O2 (On-chain test) |
+| `{demo:hero.market}`, `{demo:counts.runsB}`, `{demo:counts.diffs}`, `{demo:diff.botWeth}`, `{demo:diff.withdrawableBot}`, `{demo:diff.withdrawableForesight}`, `{demo:diff.withdrawableCompare}`, `{demo:cmd}`, the diff table, the five event hashes and the chain hash, both charts | the demo file given to the build (`{demo:cmd}` is `make demo-loop` for the fixture and `make demo` for the real file; `{demo:diff.withdrawableCompare}` compares the run's two withdrawable amounts in words) | Foundry: `make demo` after F1; until then the synthetic fixture (`make demo-loop`), watermarked |
 
 The numbers the film shows or says, by id:
 
@@ -110,7 +128,8 @@ The numbers the film shows or says, by id:
 | the minutes from the first market at 99% to the fourth Morpho market | `{n:kelpdao.minutes_aave99_to_fourth_morpho}` | spec v1.1 |
 | the two clock times and the span between them | `{kelp:firstTime}`, `{kelp:lastTime}`, `{kelp:span}` | spec v1.1 |
 | the next heartbeat | `{n:rr.heartbeat_h}` | team code (pinned submodule) |
-| the S0.2 tally, its loop numbers and outcomes | `{s02:verdict}`, `{s02:loop1.n}` and the loop table | S0.2 |
+| the S0.2 verdict and tally, its loop numbers and outcomes | `{s02:result}`, `{s02:passed}`, `{s02:poked}`, `{s02:pings}`, `{s02:skipped}`, `{s02:failed}`, `{s02:loop1.n}` and the loop table | S0.2 |
+| the O2 deliveries, ticks and bad deliveries | `{o2:received}`, `{o2:expected}`, `{o2:ticks}`, `{o2:bad}` | O2 ("On-chain test, O2" on screen) |
 | the network's effect on the forecast, median, bank twin | `{n:d2.bank_clean.abs.median}` | S0.1e |
 | the threshold for acting | `{spec:materialPp}` | S0.1e |
 | run plans changed, of runs | `{n:w5.bank_clean.runs_flipped}`, `{n:w5.bank_clean.runs_open}` | S0.1e |
@@ -129,14 +148,18 @@ every figure lands whole, so no frame shows a number the sources do not hold.
 - `npx tsx ops/claims_lint.ts video/script.md` (the gate; the build runs it and stops on a finding). The repo-wide lint
   also reads everything under `video/`.
 - `npx tsx video/scripts/lint-resolved.ts reports/video/build/script.resolved.md` lints the filled-in text, numbers
-  included. With the fixture it reports the diff's withdrawable cash: a Foundry value from the fixture that
-  `prereg_numbers.json` does not list. Once the real demo file is in, its diff values (or the honest row's counts) need
-  entries in `prereg_numbers.json` with their venue label before the film is shown, as spec v1.2 §11 rule (iii) says.
+  included. With the real demo file a finding stops the build: its diff values (the voice's amount, the withdrawable
+  line and the diff table, which the filled-in text then lists cell by cell), or the honest row's counts, need entries
+  in `prereg_numbers.json` with their venue label before the film is shown, as spec v1.2 §11 rule (iii) says. With the
+  synthetic fixture a finding only warns, since that draft is not shown; the fixture's withdrawable line is written in
+  words and its diff table is not listed, so the fixture's filled-in text lints clean as well. The O2 counts pass by
+  their study label ("O2", in the same row), not by an entry in `prereg_numbers.json`.
 - `hyperframes check` (with `--check`): lint, runtime, layout, motion, contrast and craft on the staged project.
 
 ## Look
 
-A light ground with the live page's chart roles (`app/src/styles.css`): blue for the forecast and for Foresight,
+A light ground with the live page's chart roles (`app/src/styles.css`): blue for the forecast, for Foresight and for the
+transport checks' passing marks,
 orange for utilization and other lenders' withdrawals, grey for the team's code, teal for the static floor, red only
 for the fixture banner and the threshold for acting. Inter for text, IBM Plex Mono for hashes (both bundled with
 HyperFrames). One chart per beat, large type, short hashes in the scenes and full ones on the proof wall. No music: the

@@ -5,10 +5,15 @@
 //           docs/spec.md section 2                the KelpDAO day's archive reads (spec v1.1)
 //           docs/spec-v1.2.md section 11          the threshold for acting
 //           reports/s02-loops.json                the S0.2 transport check's transactions
+//           reports/deployments/spike-o2.json     the O2 transport check's probe, with its broadcast records
+//                                                 (broadcast/00_SpikeTickContinue.s.sol/5318007/) and the probe's
+//                                                 counters as docs/operations.md section 0 records them
 //           --demo FILE                           make demo's output (default reports/demo/demo.json, else the
 //                                                 synthetic fixture's, reports/tmp/fixture/demo-open-gate/demo.json)
 // and writes reports/video/ (git-ignored): build/ (the HyperFrames project, film data, voice), the MP4, stills/ and
-// report.json. Relative paths in arguments are read from the repo root.
+// report.json. Relative paths in arguments are read from the repo root. The claims lint runs on video/script.md and
+// on the filled-in text; a finding in either stops the build, except that a finding in the filled-in text only warns
+// while the demo file is the synthetic fixture (a draft that is not shown).
 //
 // Usage: node video/scripts/build.mjs [--demo FILE] [--s02 FILE] [--numbers FILE] [--voice NAME] [--voice-dir DIR]
 //                                     [--row diff|honest] [--out FILE] [--quality draft|looks|delivery]
@@ -21,8 +26,8 @@ import { fileURLToPath } from "node:url";
 
 import { makeResolver, spokenForm } from "./lib/resolve.mjs";
 import { BEATS, captions, FILM_SECONDS, place, round } from "./lib/schedule.mjs";
-import { readScript } from "./lib/script-md.mjs";
-import { readDemo, readKelp, readNumbers, readS02, readSpec, readTeam } from "./lib/sources.mjs";
+import { readScript, variantOn } from "./lib/script-md.mjs";
+import { readDemo, readKelp, readNumbers, readO2, readS02, readSpec, readTeam } from "./lib/sources.mjs";
 import { stageProject } from "./lib/stage.mjs";
 import { DEFAULT_VOICE, makeVoice, probeDuration } from "./lib/voice.mjs";
 
@@ -69,6 +74,7 @@ function main() {
   const team = readTeam(REPO);
   const numbers = readNumbers(fromRepo(a.numbers ?? "research/v12/prereg_numbers.json"));
   const s02 = readS02(fromRepo(a.s02 ?? "reports/s02-loops.json"));
+  const o2 = readO2(REPO);
   const demo = readDemo(demoPath, Number(kelp.values.threshold.replace("%", "")) / 100);
   numbers.path = rel(numbers.path);
   s02.path = rel(s02.path);
@@ -81,20 +87,26 @@ function main() {
   if (eth !== kelp.values.supplyRunEth) throw new Error(`prereg kelpdao.supply_run_eth (${eth}) differs from docs/spec.md section 2 (${kelp.values.supplyRunEth})`);
   log(`demo file ${demo.path} (${demo.fixture ? "synthetic fixture: watermarked" : "real"}), row r4 variant: ${variant}`);
 
-  const R = makeResolver({ numbers, kelp, spec, team, s02, demo });
+  // the variants in force: r4's row, and whether the demo file is the synthetic fixture (until F1) or the real one
+  const active = new Set([variant, demo.fixture ? "fixture" : "real"]);
+  const R = makeResolver({ numbers, kelp, spec, team, s02, o2, demo });
   const lines = script.lines
-    .filter((l) => !l.variant || l.variant === variant)
+    .filter((l) => variantOn(l.variants, active))
     .map((l) => {
       const text = R.fill(l.text, `voice ${l.id}`);
       return { ...l, text, spoken: spokenForm(text, script.spoken) };
     });
-  const otherVariant = variant === "diff" ? /^r4\.(honest)/ : /^r4\.(diff|withdrawable)/;
+  const lineIds = lines.map((l) => l.id);
+  const twice = lineIds.find((id, i) => lineIds.indexOf(id) !== i);
+  if (twice) throw new Error(`script.md: voice line ${twice} is used twice for variants ${[...active].join(", ")}`);
   const screen = {};
-  for (const [k, v] of Object.entries(script.screen)) {
-    if (otherVariant.test(k)) continue;
-    if (k === "all.replay" && demo.fixture) continue;
-    if ((k === "all.fixture" || k === "all.fixtureVenue") && !demo.fixture) continue;
-    screen[k] = R.fill(v.text, `screen ${k}`);
+  const screenSource = {};
+  for (const [k, entries] of Object.entries(script.screen)) {
+    const live = entries.filter((e) => variantOn(e.variants, active));
+    if (live.length > 1) throw new Error(`script.md: on-screen key ${k} has ${live.length} entries for variants ${[...active].join(", ")}`);
+    if (!live.length) continue;
+    screen[k] = R.fill(live[0].text, `screen ${k}`);
+    screenSource[k] = live[0].source;
   }
 
   // voice, fitted beat by beat (a generated voice speeds up a beat that runs into the next; a recorded take cannot)
@@ -153,17 +165,18 @@ function main() {
     variant,
     demo,
     s02,
+    o2,
     team,
     kelp,
     spec,
     bars: { bot: Math.round(bot * scale), poked: Math.round(poked * scale), floor: Math.max(6, Math.round(floor * scale)) },
   };
   const staged = stageProject({ srcDir: join(VIDEO, "project"), dir: join(BUILD, "project"), film, voiceFiles: voice });
-  const unused = Object.keys(screen).filter((k) => !staged.usedKeys.has(k) && !k.startsWith("all.") && !/\.(chart|strip|diffCols|s02Cols|stripNet|stripEns|stripThreshold|harness)/.test(k));
+  const unused = Object.keys(screen).filter((k) => !staged.usedKeys.has(k) && !k.startsWith("all."));
   if (unused.length) log(`note: on-screen keys not placed by any scene: ${unused.join(", ")}`);
 
   // the film's text with every value filled in, for the lint and for whoever re-records the voice
-  const resolved = resolvedScript({ script, lines, screen, placed, demo, team, variant });
+  const resolved = resolvedScript({ lines, screen, screenSource, demo, team, variant, active });
   mkdirSync(BUILD, { recursive: true });
   writeFileSync(join(BUILD, "script.resolved.md"), resolved);
   writeFileSync(join(BUILD, "values.json"), `${JSON.stringify(R.manifest(), null, 2)}\n`);
@@ -180,7 +193,15 @@ function main() {
     const lintB = spawnSync("npx", ["tsx", "video/scripts/lint-resolved.ts", rel(join(BUILD, "script.resolved.md"))], { cwd: REPO, encoding: "utf8" });
     process.stdout.write(lintB.stdout);
     if (lintA.status !== 0) throw new Error("claims lint failed on video/script.md");
-    if (lintB.status !== 0) log("the filled-in text has lint findings (listed above); see video/README.md on fixture values");
+    if (lintB.status !== 0) {
+      if (!demo.fixture) {
+        throw new Error(
+          `the filled-in text has lint findings (listed above) and the demo file is the real one (${demo.path}): every number it shows ` +
+            "needs an entry in research/v12/prereg_numbers.json or its study label (spec v1.2 section 11 rule (iii)); see video/README.md",
+        );
+      }
+      log("warning: the filled-in text has lint findings (listed above); the demo file is the synthetic fixture, so the draft renders; see video/README.md");
+    }
   }
 
   if (a.flags.has("check")) {
@@ -206,10 +227,14 @@ function main() {
     const sd = join(OUT_DIR, "stills");
     rmSync(sd, { recursive: true, force: true });
     mkdirSync(sd, { recursive: true });
+    // r3's two transport checks: S0.2 a little past the row's middle, O2 just before the row ends (r3.html's phases)
+    const r3 = placed.rows.find((r) => r.id === "r3");
     const at = [
       ["00-beat1-open", BEATS.one + 2.5],
       ["01-beat1-close", BEATS.two - 0.8],
       ["02-beat2-open", BEATS.two + 2.5],
+      ["02b-beat2-s02", round(r3.start + 0.6 * (r3.end - r3.start))],
+      ["02c-beat2-o2", round(r3.end - 0.8)],
       ["03-beat2-close", BEATS.three - 0.8],
       ["04-beat3-open", BEATS.three + 2.5],
       ["05-close", FILM_SECONDS - 0.5],
@@ -241,31 +266,48 @@ function main() {
   log(`wrote ${report.file}: ${report.duration_s} s, ${report.resolution}, ${(report.size_bytes / 1e6).toFixed(1)} MB, render ${report.render_s} s`);
 }
 
-function resolvedScript({ script, lines, screen, placed, demo, team, variant }) {
+function resolvedScript({ lines, screen, screenSource, demo, team, variant, active }) {
   const cell = (s) => String(s).replace(/\|/g, "/");
-  const src = Object.fromEntries(script.lines.map((l) => [`${l.id}/${l.variant ?? ""}`, l.source]));
   const out = [
     "# Video script, resolved (generated by video/scripts/build.mjs; do not edit)",
     "",
-    `Demo file: ${demo.path}${demo.fixture ? " (the synthetic fixture: a harness check, no claims)" : ""}. Row r4 variant: ${variant}.`,
+    `Demo file: ${demo.path}${demo.fixture ? " (the synthetic fixture: a harness check, no claims)" : ""}. Row r4 variant: ${variant}. Variants in force: ${[...active].join(", ")}.`,
     "",
     "## Voice",
     "",
     "| Line | Row | Voice | Source |",
     "|---|---|---|---|",
-    ...lines.map((l) => `| ${l.id} | ${l.row} | ${cell(l.text)} | ${cell(src[`${l.id}/${l.variant ?? ""}`] ?? "")} |`),
+    ...lines.map((l) => `| ${l.id} | ${l.row} | ${cell(l.text)} | ${cell(l.source ?? "")} |`),
     "",
     "## On screen",
     "",
     "| Key | Text | Source |",
     "|---|---|---|",
-    ...Object.entries(screen).map(([k, v]) => `| ${k} | ${cell(v)} | ${cell(script.screen[k].source)} |`),
-    "",
-    "## Quoted on screen (the team's text)",
-    "",
-    `> ${team.values.d9}`,
+    ...Object.entries(screen).map(([k, v]) => `| ${k} | ${cell(v)} | ${cell(screenSource[k] ?? "")} |`),
     "",
   ];
+  if (demo.diff) {
+    // the diff table's cells come from the demo file; with the real file they are linted here like every other number
+    out.push("## The diff table (r4), from the demo file", "");
+    if (demo.fixture) {
+      out.push(
+        "The synthetic fixture's values, shown under the FIXTURE DRAFT banner; they are no data and are not listed here.",
+        "With the real demo file (make demo, after F1) every cell is listed here and linted, and the build stops on a",
+        "finding.",
+        "",
+      );
+    } else {
+      out.push(
+        "The first differing run of make demo's demo file (Foundry).",
+        "",
+        `| ${screen["r4.diffCols"].split(", ").map(cell).join(" | ")} |`,
+        `|${"---|".repeat(screen["r4.diffCols"].split(", ").length)}`,
+        ...demo.diff.markets.map((m) => `| ${cell(m.market)} | ${cell(m.q90)} | ${cell(m.bot)} | ${cell(m.foresight)} |`),
+        "",
+      );
+    }
+  }
+  out.push("## Quoted on screen (the team's text)", "", `> ${team.values.d9}`, "");
   return out.join("\n");
 }
 

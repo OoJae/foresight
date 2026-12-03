@@ -5,11 +5,14 @@
 //   kelp:KEY docs/spec.md section 2 (spec v1.1): the KelpDAO day's archive reads
 //   spec:KEY docs/spec-v1.2.md section 11 (a value its wording quotes)
 //   team:KEY the team repository at the commit this repo pins
-//   s02:KEY  reports/s02-loops.json (S0.2, the transport check)
+//   s02:KEY  reports/s02-loops.json (S0.2, the nested poke's transport check)
+//   o2:KEY   O2, the split tick's transport check: reports/deployments/spike-o2.json (the probe), its broadcast records
+//            under broadcast/00_SpikeTickContinue.s.sol/5318007/ (the deploy and stop transactions and the tick count)
+//            and the probe's counters as docs/operations.md section 0 records them (read on Lasna)
 //   demo:KEY the demo file given to the build (reports/demo/demo.json, or the synthetic fixture's until F1)
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -126,19 +129,82 @@ export function readS02(path) {
   }));
   const first = loops.find((l) => l.pass && l.ping && l.poke && l.processed && l.ack);
   if (!first) throw new Error(`${path}: no loop with all four transactions`);
+  // the verdict's word ("S0.2: pass (10 passing, 10 needed)." -> "pass"), checked against the tally and the pass mark
+  const result = /^S0\.2: ([a-z][a-z ]*?) \(/.exec(d.verdict)?.[1];
+  if (!result) throw new Error(`${path}: verdict "${d.verdict}" is not "S0.2: WORD (...)"`);
+  if ((result === "pass") !== (d.tally.passed >= d.passMark && d.tally.failed === 0)) {
+    throw new Error(`${path}: verdict "${result}" disagrees with the tally (${d.tally.passed} passed, ${d.tally.failed} failed, pass mark ${d.passMark})`);
+  }
+  if (loops.length !== d.tally.pings) throw new Error(`${path}: ${loops.length} loops listed, tally says ${d.tally.pings} pings`);
   return {
     path,
     values: {
       verdict: d.verdict.replace(/\.$/, ""),
+      result,
       pings: String(d.tally.pings),
       passed: String(d.tally.passed),
       poked: String(d.tally.poked),
       skipped: String(d.tally.skipped),
+      failed: String(d.tally.failed),
       passMark: String(d.passMark),
       "loop1.n": first.n,
     },
     loops,
     first,
+  };
+}
+
+/**
+ * O2, the split tick's transport check on Lasna. The probe comes from reports/deployments/spike-o2.json; its deploy
+ * (CREATE TickContinueProbe at that address, with the tick count as its second constructor argument) and its stop
+ * (stop(...) on it) from the broadcast records, both with a successful receipt; the probe's `received` and `bad`
+ * counters as docs/operations.md section 0 records them, read on Lasna, with the probe's address beside them. The pass
+ * rule of script/00_SpikeTickContinue.s.sol is checked here: received == 2 x ticks and bad == 0.
+ */
+export function readO2(repo) {
+  const depPath = "reports/deployments/spike-o2.json";
+  const probe = JSON.parse(readFileSync(join(repo, depPath), "utf8")).probe;
+  if (!/^0x[0-9a-fA-F]{40}$/.test(probe ?? "")) throw new Error(`${depPath}: no probe address`);
+  const dir = "broadcast/00_SpikeTickContinue.s.sol/5318007";
+  const runs = readdirSync(join(repo, dir)).filter((f) => /^run-\d+\.json$/.test(f)).sort();
+  if (!runs.length) throw new Error(`${dir}: no run-*.json broadcast records`);
+  const same = (a) => (a ?? "").toLowerCase() === probe.toLowerCase();
+  let deploy = null;
+  let stop = null;
+  for (const f of runs) {
+    const d = JSON.parse(readFileSync(join(repo, dir, f), "utf8"));
+    for (const t of d.transactions ?? []) {
+      const rc = (d.receipts ?? []).find((r) => r.transactionHash === t.hash);
+      if (!rc || rc.status !== "0x1") continue;
+      const at = { tx: t.hash, block: parseInt(rc.blockNumber, 16), file: `${dir}/${f}` };
+      if (t.transactionType === "CREATE" && t.contractName === "TickContinueProbe" && same(t.contractAddress)) {
+        deploy = { ...at, ticks: Number(t.arguments?.[1]) };
+      }
+      if (t.transactionType === "CALL" && same(t.contractAddress) && /^stop\(/.test(t.function ?? "")) stop = at;
+    }
+  }
+  if (!deploy) throw new Error(`${dir}: no successful CREATE of TickContinueProbe at ${probe}`);
+  if (!stop) throw new Error(`${dir}: no successful stop(...) call on ${probe}`);
+  if (!(Number.isInteger(deploy.ticks) && deploy.ticks > 0)) throw new Error(`${deploy.file}: the deploy's tick count is not a positive integer`);
+  if (!(stop.block > deploy.block)) throw new Error(`${dir}: the stop (block ${stop.block}) is not after the deploy (block ${deploy.block})`);
+  const opsPath = "docs/operations.md";
+  const ops = readFileSync(join(repo, opsPath), "utf8");
+  const sec0 = ops.split(/\n## /).find((s) => s.startsWith("0.")) ?? "";
+  const m = /`received` = (\d+),\s+`bad` = (\d+)/.exec(sec0);
+  if (!m) throw new Error(`${opsPath} section 0: no "\`received\` = N, \`bad\` = N" record of O2's probe`);
+  if (!sec0.includes(probe)) throw new Error(`${opsPath} section 0: the O2 record does not name the probe ${probe}`);
+  const received = Number(m[1]);
+  const bad = Number(m[2]);
+  if (received !== 2 * deploy.ticks || bad !== 0) {
+    throw new Error(`O2: ${opsPath} records received ${received}, bad ${bad}; the probe's pass rule wants ${2 * deploy.ticks} and 0 (${deploy.ticks} ticks)`);
+  }
+  return {
+    path: depPath,
+    files: [depPath, deploy.file, stop.file, `${opsPath} section 0`],
+    values: { received: String(received), expected: String(2 * deploy.ticks), ticks: String(deploy.ticks), bad: String(bad) },
+    probe,
+    deploy,
+    stop,
   };
 }
 
@@ -195,6 +261,10 @@ export function readDemo(path, lockThreshold) {
   let diffView = null;
   if (diff) {
     const r = diff.run;
+    const wb = BigInt(r.withdrawableBotWei);
+    const wf = BigInt(r.withdrawableForesightWei);
+    values["diff.withdrawableCompare"] =
+      wf > wb ? "more under Foresight's plan than under the bot's" : wf === wb ? "the same under both plans" : "less under Foresight's plan than under the bot's";
     values["diff.botWeth"] = fmtWeth(wei(diff.market.botAllocatedWei), 0);
     values["diff.withdrawableBot"] = fmtWeth(wei(r.withdrawableBotWei), 2);
     values["diff.withdrawableForesight"] = fmtWeth(wei(r.withdrawableForesightWei), 2);
