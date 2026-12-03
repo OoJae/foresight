@@ -10,7 +10,9 @@ closed-gate rule, the warm start rerun with every hash unchanged, R-PARITY in S0
 brought up to date), and in phase F (Pass 7: the closed-gate rule on the keeper channel, D-2 and W5 named as the
 network with the linear head, R-PARITY in spec §11's wording, the F1 checklist after phase E's commits), and in phase
 G (phase F committed, `b74985d` … `522a652`: the keeper channel judged at the send in D-8 and §10, the F1 checklist
-after phase F's commits). It supersedes
+after phase F's commits), and in phase H (phase G committed, `95d8baf` … `a333302`, with the on-chain record
+`2f94bf3`: O2 and S0.2 passed on chain, so nothing in this file waits for O2 and the Mini does not use the keeper
+fallback; D-8, §10, §12). It supersedes
 `docs/PREREG.draft.md`, whose DECIDE-1…6 it settles (§3).
 Nothing here is committed. It becomes final in three steps:
 
@@ -127,7 +129,7 @@ seen-data status is recorded next to them, and spec v1.2 §11 governs every quot
 | D-5 | E-process paths: min_j ln E_j over time for the gate's process (ENS vs CP1), and off chain ESN vs CP1, per kind; EARNED status. Worded only as "conditionally better at some times (anytime-valid)", never as doing better than the rule overall. Never computed on BANK or TAPE-TEST for any headline (S1) |
 | D-6 | Vault: every arm's stuck-minutes, the number of episodes with stuck time, the number that differ per comparison and an exact sign test on them (S5), time-weighted idle and withdrawable, stuck-vs-idle frontiers across floors (S6), runs, forecast→run latency and the share of material publishes that led to an executed run (J4), externality (one-sided and net), at 1× (Foundry, chain) and 1×/5× (twin) |
 | D-7 | S3, the lead-time test (recall at ≥ 12 min lead, median lead, false-alarm hours at τ ∈ {0.95, 0.99}), if it is run. The lead-time wording that spec §11 item 8 forbids stays forbidden unless recall is higher **and** false-alarm hours are no higher than the comparator's |
-| D-8 | Operations: lost hops B and C (`LabelDropped(HOP_LOST)`, `LearnLost`), publish timeouts, `PublishStalled`, debt, poke outcomes (`RRPoked`, `RRPokeSkipped` reasons), any `RRPoked` or `RRPokeSkipped` of FR-LAB or FR-BASE while its tier is CLOSED (expected zero: a closed gate never pokes, at the send or at the ack, spec §4.1), any publish of FR-LAB or FR-BASE sent with `FLAG_KEEPER` while its tier is CLOSED and any store `KeeperPoked` that follows one (expected zero when the keeper fallback is on: only a material publish carries the flag, spec §4.1, phase F, `b74985d`), any `KeeperPoked` for a publish sent while the gate was open whose callback executed after the instance closed (possible, at most once per such publish: the keeper channel is judged at the send, spec §4.1), any `rrCall` inside a window (expected zero), and any `FlagsSet` after `lockConfig` (reported with its value; the keeper fallback may need one, spec §7.9) |
+| D-8 | Operations: lost hops B and C (`LabelDropped(HOP_LOST)`, `LearnLost`), publish timeouts, `PublishStalled`, debt, poke outcomes (`RRPoked`, `RRPokeSkipped` reasons), any `RRPoked` or `RRPokeSkipped` of FR-LAB or FR-BASE while its tier is CLOSED (expected zero: a closed gate never pokes, at the send or at the ack, spec §4.1), any publish of FR-LAB or FR-BASE sent with `FLAG_KEEPER` while its tier is CLOSED and any store `KeeperPoked` that follows one (expected zero when the keeper fallback is on: only a material publish carries the flag, spec §4.1, phase F, `b74985d`), any `KeeperPoked` for a publish sent while the gate was open whose callback executed after the instance closed (possible, at most once per such publish: the keeper channel is judged at the send, spec §4.1), any `rrCall` inside a window (expected zero), and any `FlagsSet` after `lockConfig` (reported with its value; the keeper fallback would need one, spec §7.9; expected zero for the Mini, which does not use the fallback since O1 passed, spec §9.4) |
 | D-9 | Fixed-point parity (R-PARITY): L90 ±0.1% per predictor, pooled coverage ±0.2 pp, tier-change ticks on KelpDAO under (a) and (b), the e-process path within 0.05 in log10 E, ESN/ESN-FRZ ±0.1% (spec D24). **Declared run (S0.1e §9, DECLARE-3; spec D24's [0, 1] clamp): missed.** ENS coverage on KelpDAO 0.903 → 0.833, e-process peak log10 E 1.86 → 0.19, ENS L90 +1.29% (july-train) and +0.78% (holdout), B's tier changes after tick 375, experts' coverage up to −0.46 pp and L90 up to +0.58%; the crunch window held. Post hoc (DECLARE-4): grid scoring still misses (A4); clamping at locked labels is the main cause (A5). **Published as declared.** Post hoc, beside it ("S0.1e (chain-semantics recomputation, spec D43+D44, seen data, descriptive; POST HOC)", S0.1e §14, §16): under spec D43+D44 D-9 is still not met: ENS L90 +0.223% / +0.028% / +0.106% (july-train / holdout / KelpDAO), coverage within on every set (KelpDAO 0.901), the e-process path up to 0.273 in log10 E, B's board-(b) change at 909 instead of 930, ESN/ESN-FRZ −0.41%; scoring the raw lanes (D43 as first written) instead puts the e-process up to 0.97 off and betting at all 1,075 KelpDAO steps (float twin 633). The crunch window held in every mode |
 | D-10 | KelpDAO-only ratios (HALLA/CPg 0.847, ESN/CPg 0.801, CP3/CPg 0.814), labelled "one day, a shock in which the fast rule CP3 also wins" |
 | D-11 | Sabotage test (spec D37): ticks until the gate leaves CALIBRATED, and ticks until ESN's Hedge weight is below 5%, with a broken network. Foundry, synthetic fixture (`reports/sabotage.json`, unchanged by D44): the gate leaves CALIBRATED after 30 ticks; ESN's weight is below 5% after 162, 189 and 167 ticks (per market) |
@@ -429,6 +431,14 @@ Spec v1.2 §8 is normative.
 | **The keeper channel's timing stated** (found by review, not by data). The keeper channel is judged at the send: the store pokes when the callback executes, so a material publish sent with the gate open whose callback executes on Base after the instance closed (late delivery, or a timed-out send that lands before its resend) still pokes once; the RR channel re-checks at the ack. No code or flag changes (`b74985d`'s behaviour), and the keeper is used only if O1 fails. D-8 reports any such poke | spec §4.1, §11 "Worst case"; §1.4 D-8 | disclosure and reporting; no rule, number or code changes |
 | Spec §11 "Safety rail" may give D37's second count (the echo-state network's Hedge weight below 5% after 162–189 ticks) after the gate's (30 ticks), with the Foundry label | §1.4 D-11; spec §11 | wording; D-11's numbers unchanged |
 
+**Made in phase H (2026-12-03), after phase G's commits (`95d8baf` … `a333302`) and the on-chain record `2f94bf3`; no
+tape data seen:**
+
+| Decision | Ref | Direction |
+|---|---|---|
+| **O2 passed on Lasna** (On-chain test, O2: TickContinueProbe `0x61C695eCdBa95A291d52dDDB2da8686FEe3B55d3`, deploy tx `0xd939def5145f37124d76132a384405cdd76246018ca3c7f13ae5417768d312cf`, stop tx `0xd7c7f78511d1f34a9b3ee8ab265d9b28459a5f0fcbb91be4687960cab1a96ba0`; 20 of 20 self-subscribed `TickContinue` deliveries with the data word intact, every hop-C-sized and hop-A-sized reaction completed). Spec D42's accepted risk (phase A row above) did not occur: split mode keeps the label word in `TickContinue`'s data and no `yPending` fallback is built. No precondition of this file names O2; F2's commits come after F1 | spec D42, §7.1, §7.11, §9.4 | none on any claim, rule or configuration: a transport check of the implementation |
+| **O1 passed** (S0.2: of 11 pings, 10 of 10 poked loops closed with a passing status, 1 skipped by the test poker's own min gap, none failed; `reports/s02-loops.json`). The keeper fallback stays in the code and is not used for the Mini, so its FR-LAB keeps its installed flags and no `setFlags` is planned; D-8 still reports any `FlagsSet`, any publish with `FLAG_KEEPER` and any `KeeperPoked` | spec §4.1, §7.9, §9.4; §1.4 D-8 | operations; no claim, rule or number changes |
+
 ## 11. Known weaknesses, disclosed in advance
 
 - **No method claim from KelpDAO.** It is one day, three markets, has shaped the design since S0.1, and has been seen
@@ -506,7 +516,13 @@ The exact commands, the order and the field-by-field fill table are in `docs/des
       passed (3 skipped), the app's 99, claims lint 0
 - [x] the phase F commit's hash (`b74985d`) written in place of the placeholder in spec §11 "Worst case", pitch K3b
       and the build plan's §7 (phase G, P0), before the spec's sha256 is taken (build plan §3 step 4b)
-- [ ] phase G committed, the orchestrator's README count restamp last, with the suites and gates green on it; its
+- [x] phase G committed (2026-12-03 14:06 UTC): P1's keeper-channel NatSpec (comments only, bytecode unchanged) and
+      `ClosedGatePoke.t.sol` 17 → 19 tests `95d8baf`, P4's quiet `make demo-loop` and the Mini's FR fees at spec
+      §9.1's phase F column `0604a23`, P7 `c815059`, P0 `57c2ac7`, P8's video draft `a333302`; the on-chain record
+      `2f94bf3` (S0.2 passed 10 of 10; O2 passed, 20 of 20 deliveries; both torn down)
+- [x] no O2 condition left: O2 passed on Lasna (On-chain test, O2; spec D42 resolved, §10 phase H); nothing in this
+      file waits for an on-chain step before F1
+- [ ] phase H committed, the orchestrator's README count restamp last, with the suites and gates green on it; its
       last commit is the code commit at F1 (build plan §3 step 4a)
 - [ ] `make warmstart` and `make warmstart-check` rerun from that commit (expected byte-identical: the warm start runs
       with `F_KEEPER` off; on the phase E tree every hash was unchanged and only `pokes` moved); the hashes
