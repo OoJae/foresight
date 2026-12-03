@@ -19,7 +19,7 @@ The team allocator answered `NoOp` or `Cooldown`, so no funds moved; 10 of 10 po
 > [stop](https://lasna.reactscan.net/tx/0xd7c7f78511d1f34a9b3ee8ab265d9b28459a5f0fcbb91be4687960cab1a96ba0)). Like
 > S0.2, it checks transport only.
 
-**Status at `9246f12` (2026-12-03).** The v1.2 contracts and their Foundry suites are in this repo and pass, the full
+**Status at `f4baa35` (2026-12-03).** The v1.2 contracts and their Foundry suites are in this repo and pass, the full
 loop on v1.2 and the closed-gate tests among them ([Build, test, check](#build-test-check) has the counts). The
 TypeScript twin reproduces the warm start's hashes; its publish path is not covered yet. On chain at `2f94bf3`: our
 vault side and the team's allocator on Base Sepolia, and the two tests above, both passed and since wound down (S0.2's
@@ -80,7 +80,7 @@ every study had seen).
 | On-chain replay | The Mini: KelpDAO, 2026-04-18 17:35–20:16 UTC, vault A (the team's bot) against vault B (Foresight) | Base Sepolia side deployed; run pending | [`reports/deployments/mini-base.json`](reports/deployments/mini-base.json), [Addresses](#addresses) |
 | On-chain test | S0.2: a reactive contract, inside its own `react()`, pokes the team's unmodified scheduler (RR); the RR's callback reaches the team's allocator on Base Sepolia | Of 11 pings, 10 of 10 poked loops closed with a passing status and 1 ping was skipped by our test poker's own min-gap gate (SpikePoker; pass mark: 10 of 10); the allocator answered "nothing to do" or "cooling down" (`NoOp`, `Cooldown`), so no funds moved (S0.2). Then wound down: the test scheduler paused and handed back to our deployer key | [`reports/s02-loops.json`](reports/s02-loops.json), `npx tsx ops/loops.ts`; loop 1 below |
 | On-chain test | O2: v1.2's split tick on Lasna. A probe contract, on each cron tick, emits `TickContinue` with a data word to itself from inside `react()`; on each delivery it checks the word and burns about the gas of a hop C or a hop A reaction | Passed, then stopped: over 10 cron ticks, 20 of 20 deliveries arrived with the data word intact (0 bad), both of a tick's deliveries in one Lasna block, two blocks after the tick's Cron100 log; every reaction burned at least its hop's gas (the least burned: 183,113 against hop C's 180,000 and 293,357 against hop A's 290,000; On-chain test, O2) | [`reports/deployments/spike-o2.json`](reports/deployments/spike-o2.json); probe [`0x61C695eC…E3B55d3`](https://lasna.reactscan.net/address/0x61C695eCdBa95A291d52dDDB2da8686FEe3B55d3), [deploy](https://lasna.reactscan.net/tx/0xd939def5145f37124d76132a384405cdd76246018ca3c7f13ae5417768d312cf), [stop](https://lasna.reactscan.net/tx/0xd7c7f78511d1f34a9b3ee8ab265d9b28459a5f0fcbb91be4687960cab1a96ba0) |
-| Foundry | The full loop: forecast → store → ack → poke of the team's scheduler → team allocator → `RebalanceProcessed` | Passes on v1.2 at `9246f12`: the full loop (`test/e2e/FullLoop.t.sol`) and the closed-gate tests (`test/reactive/ClosedGatePoke.t.sol`: no poke at the send, at the ack or on a resend once the gate is closed), in the default suite; counts under [Build, test, check](#build-test-check) | `make demo-loop`, `forge test --match-path 'test/e2e/*'` |
+| Foundry | The full loop: forecast → store → ack → poke of the team's scheduler → team allocator → `RebalanceProcessed` | Passes on v1.2 at `f4baa35`: the full loop (`test/e2e/FullLoop.t.sol`) and the closed-gate tests (`test/reactive/ClosedGatePoke.t.sol`: no poke at the send, at the ack or on a resend once the gate is closed), in the default suite; counts under [Build, test, check](#build-test-check) | `make demo-loop`, `forge test --match-path 'test/e2e/*'` |
 | Foundry | Per run, the vault is at least as liquid as the team's bot would have left it from the same state | A fuzz property through the team's real `_shape` and `execute`, within the test's rounding allowance (`ROUNDING = 12` wei); it runs at the repo's default fuzz depth in `make test`, and no deeper run is recorded | [`docs/vault.md`](docs/vault.md) §2.3, `test/vault/ForesightDominance.t.sol` |
 | Foundry | The team's contracts run unmodified | Bytecode equals the pinned submodule's own build (immutables masked); on-chain diff pending | `test/integration/TeamBytecode.t.sol` |
 | Twin | The research results below | Done; every number carries its study | [S0.1c](docs/research/S0.1c-ensemble-report.md), [S0.1d](docs/research/S0.1d-floor-report.md), [S0.1e](docs/research/S0.1e-v12-tooling.md) |
@@ -179,10 +179,10 @@ research simulation run over the bank's episodes.
 
 - The network: [`src/brain/ReferenceBrain.sol`](src/brain/ReferenceBrain.sol), the readable reference. The on-chain
   brain's six kernels match it bit for bit in the differential tests (`test/brain/Differential.t.sol`), which pass on
-  the v1.2 build at `9246f12`.
+  the v1.2 build at `f4baa35`.
 - The gate, in plain words: [`docs/gate.md`](docs/gate.md).
 - The Hedge update: [`src/reactive/lib/ForesightScore.sol`](src/reactive/lib/ForesightScore.sol) (v1.2; its Foundry
-  tests, `test/reactive/Hedge.t.sol` and `Score.t.sol`, pass at `9246f12`).
+  tests, `test/reactive/Hedge.t.sol` and `Score.t.sol`, pass at `f4baa35`).
 - What a run holds back: our strategy contract (`ForesightStrategy`) cuts the team bot's allocations outside the
   liquidity market until a forecast-based withdrawable amount reaches a floor; after every run the vault is at least
   as liquid as the team's bot would have left it from the same state ([`docs/vault.md`](docs/vault.md) §2.2, §2.3).
@@ -350,9 +350,9 @@ npx tsx twin/warmStart.ts --check --tape reports/tmp/warmstart-july-train
 script/verify_team_bytecode.sh
 ```
 
-**At `9246f12` (2026-12-03), Foundry and the other suites:** `forge test` (default profile) 539 passed, with 3 skipped
-that need an environment variable; the reactive profile 275 of 275; `npx vitest run` 214 passed, 3 skipped; the app's
-tests (`npm --prefix app test`) 98; the research's v12 Python suite 113; the claims lint 0 findings. Among them: the
+**At `f4baa35` (2026-12-03), Foundry and the other suites:** `forge test` (default profile) 556 passed, with 3 skipped
+that need an environment variable; the reactive profile 286 of 286; `npx vitest run` 252 passed, 3 skipped; the app's
+tests (`npm --prefix app test`) 105; the research's v12 Python suite 115; the claims lint 0 findings. Among them: the
 full loop on v1.2 (`test/e2e/FullLoop.t.sol`), the closed-gate tests (`test/reactive/ClosedGatePoke.t.sol`) and the
 brain's differential tests (`test/brain/Differential.t.sol`).
 

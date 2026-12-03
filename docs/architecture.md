@@ -283,7 +283,7 @@ unit-level coverage is in the package documents.
 **These are v1.1 numbers** (the v1.1 code at H = 16). Hop A, the one-hop tick and the brain were re-measured with the
 D11 seed after M0 (`625f2cc`): the seed's longer immediates add about 630–660 gas to hop A at M = 3, which leaves hop A
 after a missing tick 302 gas under the 300k gate; hop B did not change. The Cron100 rows were measured under the
-development seed. The v1.2 hops are built and measured in the same test file, which passes at `9246f12`; their
+development seed. The v1.2 hops are built and measured in the same test file, which passes at `f4baa35`; their
 gates and the phase E values are in spec v1.2 §9.1.
 
 | Path | Gas | Fee (REACT) |

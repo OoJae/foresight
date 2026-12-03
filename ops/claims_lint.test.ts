@@ -1123,15 +1123,15 @@ describe("README", () => {
     for (const f of ["README.md", "docs/gate.md", "app/src/content/home.md"]) {
       const t = readFileSync(join(ROOT, f), "utf8").replace(/\s+/g, " ");
       expect(/v1\.2 in build|\(in build\)|v1\.2 is in build|before release|being built/.test(t), f).toBe(false);
-      expect(t.includes("`9246f12`"), f).toBe(true);
+      expect(t.includes("`f4baa35`"), f).toBe(true);
       expect(t.includes("The TypeScript twin reproduces the warm start's hashes; its publish path is not covered yet"), f).toBe(true);
     }
     const row = readme.split("\n").find((l) => l.startsWith("| Foundry | The full loop"));
-    expect(row).toContain("Passes on v1.2 at `9246f12`");
+    expect(row).toContain("Passes on v1.2 at `f4baa35`");
     expect(row).toContain("`test/reactive/ClosedGatePoke.t.sol`");
     const below = readme.slice(readme.indexOf(TOP_END)).replace(/\s+/g, " ");
-    expect(below).toContain("`forge test` (default profile) 539 passed, with 3 skipped that need an environment variable");
-    expect(below).toContain("the reactive profile 275 of 275");
+    expect(below).toContain("`forge test` (default profile) 556 passed, with 3 skipped that need an environment variable");
+    expect(below).toContain("the reactive profile 286 of 286");
   });
 
   it("leads with our own static-mode strategy contract, its idle cost and 'not a win' in the same pair of sentences (J6-8)", () => {

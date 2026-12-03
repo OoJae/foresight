@@ -85,7 +85,7 @@ stopped.
 S0.2: no deployment record found.
 
 <!-- @section status-foundry -->
-At commit `9246f12` the v1.2 Foundry suites pass, among them the full loop on v1.2 (forecast, store,
+At commit `f4baa35` the v1.2 Foundry suites pass, among them the full loop on v1.2 (forecast, store,
 acknowledgement, poke of the team's scheduler, the team's allocator; `test/e2e/FullLoop.t.sol`) and the closed-gate
 tests (a closed gate never pokes; `test/reactive/ClosedGatePoke.t.sol`). Per run, the vault is at least as liquid as
 the team's bot would have left it from the same state: a fuzz property through the team's real code. The TypeScript

@@ -7,9 +7,9 @@ the chain's arithmetic (S0.1e §9, and §14 and §16, each with its own label). 
 thresholds are spec §4.4's values, and one coverage sequence is red-team analysis (spec §4.5), marked where it appears.
 This page replaces the pitch's `ReferenceGate`; the normative text is [`docs/spec-v1.2.md`](spec-v1.2.md) §4.1–§4.5, and
 the Solidity is `evaluateV12` and `closeBlockV12` in
-[`src/reactive/lib/ForesightScore.sol`](../src/reactive/lib/ForesightScore.sol). At `9246f12` the v1.2 Foundry suites
-pass (Foundry: `forge test`, default profile, 539 passed with 3 skipped that need an environment variable; the reactive
-profile 275 of 275), among them the gate's tests (`test/reactive/TierRule.t.sol`, `GateTiming.t.sol`), the closed-gate
+[`src/reactive/lib/ForesightScore.sol`](../src/reactive/lib/ForesightScore.sol). At `f4baa35` the v1.2 Foundry suites
+pass (Foundry: `forge test`, default profile, 556 passed with 3 skipped that need an environment variable; the reactive
+profile 286 of 286), among them the gate's tests (`test/reactive/TierRule.t.sol`, `GateTiming.t.sol`), the closed-gate
 tests (`test/reactive/ClosedGatePoke.t.sol`) and the full loop on v1.2 (`test/e2e/FullLoop.t.sol`). The TypeScript twin
 reproduces the warm start's hashes; its publish path is not covered yet (spec §10).
 
