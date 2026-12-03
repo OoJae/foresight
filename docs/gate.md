@@ -1,9 +1,11 @@
 # The gate, in plain words
 
 **Status, 2026-12-03:** the v1.2 design (spec v1.2 §4). The v1.2 reactive contract is not deployed. The research
-results below are from the float research twin on data that earlier studies had already seen, and carry their study
-label (S0.1c, S0.1e); the thresholds are spec §4.4's values, and one coverage sequence is red-team analysis (spec
-§4.5), marked where it appears. This page replaces the pitch's `ReferenceGate`; the normative text is
+results below are from the float research twin on data that earlier studies had already seen (S0.1c, S0.1e; the bank
+crunch speeds are S0.1's and the floor result S0.1d's), except the fixed-point paragraph, which is our Python
+recomputation of the chain's arithmetic (S0.1e §9 and §14, each with its own label). Every result carries its study
+label; the thresholds are spec §4.4's values, and one coverage sequence is red-team analysis (spec §4.5), marked where
+it appears. This page replaces the pitch's `ReferenceGate`; the normative text is
 [`docs/spec-v1.2.md`](spec-v1.2.md) §4.1–§4.5, and the Solidity is `evaluateV12` and `closeBlockV12` in
 [`src/reactive/lib/ForesightScore.sol`](../src/reactive/lib/ForesightScore.sol) (in build).
 
@@ -24,7 +26,7 @@ less often than on ordinary ticks (41.5% against 63%, S0.1e).
 | **Closed** (`CLOSED`) | Keeps training and scoring; publishes nothing material; **never pokes** the team's scheduler | The team bot's plan, exactly, on the team's own schedule |
 | **Open** (`CALIBRATED`) | A material change (the forecast moved by ≥ 2 pp since the last publish, or the tier changed) is published; after a stored acknowledgement it pokes the team's scheduler if that scheduler is idle and past its minimum gap | TRIM: cuts the bot's allocations outside the liquidity market until the forecast withdrawable amount reaches the floor; after every run the vault is at least as liquid as the team's bot would have left it from the same state |
 | **Downgrade** (open → closed) | Publishes a wind-down: the last forecast stays in force, TRIM only, until its TTL | TRIM only until the TTL, then the bot's plan |
-| `EARNED` (a second tier) | Needs `CALIBRATED` plus an anytime-valid e-process of the published forecast against the tuned rule at 10 | May also add capped deallocations (PREPOSITION). It means only "conditionally better than the tuned rule at some times"; it is never evidence that the forecast beats that rule (spec D33) |
+| `EARNED` (a second tier) | Needs `CALIBRATED` plus an anytime-valid e-process of the published forecast against the tuned rule at 10 | May also add capped deallocations (PREPOSITION). Measured against the tuned rule, it means only "conditionally better at some times"; it is never evidence that the forecast beats that rule (spec D33) |
 
 A trigger-only instance (arm E, Foundry only) has no gate: it pokes on every material change. It is the control for
 "reacting alone".
@@ -36,32 +38,41 @@ labels (one per market), scores them, then evaluates the gate on the scoreboard 
 seen tape, the Mini or the mainnet record each keep their own).
 
 ```text
-# Rolled at every completed block of 64 labels (all markets pooled):
-window      = the last 8 completed blocks              # 512 labels
-coverage    = covered(window) / labels(window)         # of the PUBLISHED forecast (FR-BASE: the tuned rule)
-moving      = tunedRuleLoss(window) / labels(window) >= 0.0005    # a loss floor: a flat market proves nothing
+// Rolled at every completed block of 64 labels (all markets pooled):
+window      = the last 8 completed blocks              // 512 labels
+coverage    = covered(window) / labels(window)         // of the PUBLISHED forecast (FR-BASE: the tuned rule)
+moving      = tunedRuleLoss(window) / labels(window) >= 0.0005    // a loss floor: a flat market proves nothing
 inOpenBand  = 0.86 <= coverage <= 0.94
 inStayBand  = 0.83 <= coverage <= 0.97
 
-# At every scored tick T:
-if T < holdUntil or dropped > 10% of (labels + dropped):        # a data-integrity strike holds it 32 ticks
+// At every scored tick T:
+if T < holdUntil or dropped > 10% of (labels + dropped):        // a data-integrity strike holds it 32 ticks
     tier = CLOSED; reason = INTEGRITY
-elif blocksDone < 8 or labels < 100 * H or not moving:            # 800 labels at H = 8
+elif blocksDone < 8 or labels < 100 * H or not moving:            // 800 labels at H = 8
     tier = CLOSED; reason = NO_EVIDENCE
-elif not (inOpenBand if tier == CLOSED else inStayBand):          # hysteresis: open narrow, stay wide
+elif not (inOpenBand if tier == CLOSED else inStayBand):          // hysteresis: open narrow, stay wide
     tier = CLOSED; reason = MISCALIBRATED
 else:
     tier = CALIBRATED (or EARNED, see above); reason = OK
 
-# At every publish decision (ensemble and tuned-rule instances alike):
-material = tier >= CALIBRATED and (|q90 - lastPublished| >= 2 pp or tierChanged or windDown)
-on a Stored or Clamped ack of a material publish:
+// Publish (ensemble and tuned-rule instances alike). q90 is the forecast capped at 100% (spec D43, D44).
+if tierChanged:
+    publish(q90, tier)              // a tier change always publishes; a downgrade's publish is the wind-down:
+                                    // the last q90 stays in force, TRIM only, until its TTL
+elif tier >= CALIBRATED and |q90 - lastPublished| >= 2 pp:
+    publish(q90, tier)              // a forecast move
+// (Heartbeat and status publishes keep the store fresh; they are not material and never poke.)
+
+// Poke: only a material publish (a tier change or a forecast move) made while tier >= CALIBRATED.
+on a Stored or Clamped ack of a material publish made while tier >= CALIBRATED:
     if teamScheduler.idle and teamScheduler.minGapPassed: poke(teamScheduler)
-    else: emit RRPokeSkipped(reason)                              # the team's schedule is never overridden
+    else: emit RRPokeSkipped(reason)                              // the team's schedule is never overridden
+// A downgrade's wind-down is published with the tier already CLOSED, so it never pokes: a closed gate never pokes.
 ```
 
-Every tier change emits `TierChanged(from, to, reason, ratio, coverage, e)`, and a downgrade publishes the wind-down.
-The ratio of the published forecast's loss to the tuned rule's is reported there and plays no part in the gate.
+Every tier change emits `TierChanged(from, to, reason, ratio, coverage, e)` and publishes; a downgrade's publish is the
+wind-down. The ratio of the published forecast's loss to the tuned rule's is reported there and plays no part in the
+gate.
 
 ## What it is, and what it is not (spec §4.5)
 
@@ -100,11 +111,21 @@ Times are UTC on 2026-04-18. Aave's WETH market reached 99% at 19:45:23; two Mor
 
 These intervals describe the replay; they are not a claim. Across 398 bank crunches the same gate was open at the
 onset 41.5% of the time, less than on ordinary ticks (63%). "Fresh board" means the gate starts with no carried
-history. Our Python recomputation of the chain's arithmetic as first specified (S0.1e §9: chain-semantics twin, spec
-D24, seen data, descriptive) kept the crunch window: the ensemble's gate is open at all three moments and the same
-through tick 375, and differs after it. That check missed its other tolerances, and a fix (spec D43, lane headroom)
-is being checked. Once `make reproduce` runs the v1.2 bytecode, R-GATE checks that the fixed-point gate reproduces
-these intervals on the same tape (spec §5.4); if it does not, nothing is tuned and the result is reported.
+history.
+
+**Fixed point.** Our Python recomputation of the chain's arithmetic as first specified (S0.1e (chain-semantics
+recomputation, spec D24, seen data, descriptive), §9) kept the crunch window: the ensemble's gate is open at all three
+moments and the same through tick 375, and differs after it. That check missed its other tolerances: the ensemble's
+coverage on the KelpDAO replay fell from 0.903 to 0.833. After seeing this we changed the design, post hoc and
+disclosed (spec D43 and D44): a forecast may exceed 100% inside the chain, which scores and publishes it capped at
+100%. Rerun post hoc under that design, the check missed its tolerances again (S0.1e (chain-semantics recomputation,
+spec D43+D44, seen data, descriptive; POST HOC), §14): coverage 0.901 against 0.903 in float, within its 0.2 pp
+tolerance, but the ensemble's L90 is +0.22% on july-train and +0.11% on KelpDAO against a 0.1% tolerance, and its
+e-process path is off by up to 0.27 in log10 E against a 0.05 tolerance. In the same post-hoc rerun the crunch window
+held: the ensemble's gate is open at all three moments with either board, and its intervals equal the float twin's
+except one later reopening with July's coverage window carried (tick 909 instead of 930). Nothing was re-tuned. Once
+`make reproduce` runs the v1.2 bytecode, R-GATE checks that the fixed-point gate reproduces these intervals on the
+same tape (spec §5.4); if it does not, nothing is tuned and the result is reported.
 
 ## Thresholds (`TierParams` v1.2, identical for every instance; spec §4.4)
 

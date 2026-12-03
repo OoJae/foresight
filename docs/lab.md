@@ -7,6 +7,26 @@ refer to [`docs/spec.md`](spec.md).
 Everything the lab emits is a **replay of recorded Ethereum mainnet history**. The contracts say so in their names,
 NatSpec, a `LABEL` constant and the `TapeOpened.label` string, and nothing in the lab is presented as live data.
 
+## v1.2 additions (2026-12-03)
+
+Where this revision and spec v1.2 differ, the spec wins. Three changes touch the lab:
+
+- **Arm E's slot** (spec v1.2 D14, §8). Slot 1 of a lab stack holds arm C2 (the static floor, the default) or arm E:
+  FR-E, a trigger-only instance (TRIGGER mode: it pokes on every material forecast move, with no gate), with its own
+  team RR (RR-E), allocator-E and vault E on the team's Equalize. `deploy/lab.json` picks it with `"slot1": "C2"` or
+  `"slot1": "E"`; bit 1 of `arms` is slot 1 either way, so `src/lab` (four clone triplets) is unchanged. Arm E is the
+  control for "reacting alone"; it runs in Foundry, in a second `make reproduce` configuration with slot 1 = E, and
+  never in the Mini.
+- **The Mini's window** (spec v1.2 §5.5, D21; `deploy/mini.json`, arms A and B). FR-LAB starts from its state at the
+  end of KelpDAO tick 249: `make mini-state` replays ticks 0–249 in Foundry (`prepare_tape --ticks 0-249`) and writes
+  it. The Mini, and `make mini` and `make demo` in Foundry, replay ticks 250–370 (17:35–20:16 UTC, 121 ticks) from that
+  state: the window is prepared as `--ticks 249-370`, whose row 249 is the opening snapshot, and an adjacency assertion
+  checks that the two windows meet at tick 249. A windowed tape has its own tape id, which FR-LAB's clock reads from
+  `reports/mini/tape.json`. FR-LAB runs kind DEMO (2): no claim is drawn from the Mini.
+- **The Mini's RRs on `watchMarkets: []`** (spec v1.2 D34). RR-A and RR-B run the team's shipped configuration, with
+  no clone-market watches (`"watchClones": false` in `deploy/mini.json`), so the Mini shows the team's allocator as
+  shipped. Every claim venue keeps the watch-on comparator of spec v1.2 D26 (`deploy/lab.json`).
+
 ## 1. Context
 
 Foresight's experiment (§7.2) asks one question: when a supply run locks the Morpho WETH markets, does a vault
@@ -357,15 +377,18 @@ frames and 1,083 ticks, so roughly 4 billion gas on Base Sepolia, which costs li
 
 ## 10. Operating
 
+Encode a tape (fixtures default to their own folder; a tape under `tape/raw/` needs `--out`). `--null-vault` encodes
+the null-vault mode (§5.8) and `--chunks 250` sets the Foundry chunk size:
+
 ```bash
-# encode (fixtures default to their own dir; tapes under tape/raw/ need --out)
-npx tsx tape/encode_frames.ts tape/raw/kelpdao --out <dir> [--pace 1] [--null-vault] [--chunks 250]
-
-# replay at 1x (TAPE_DRIVER_PK in the environment; never on the command line)
-npx tsx tape/driver.ts --rpc <base-sepolia-rpc> --driver <TapeDriver> --tape <dir>/encoded.hex --speed 1 --open --close --rebase-after 60
-
-# resume after any interruption: run the same command again (it continues from the chain's nextSeq/nextTickNo)
+npx tsx tape/encode_frames.ts tape/raw/kelpdao --out reports/tmp/kelpdao-tape --pace 1
 ```
+
+Replay at 1× with `tape/driver.ts --rpc $BASE_SEPOLIA_RPC --driver <TapeDriver> --tape
+reports/tmp/kelpdao-tape/encoded.hex --speed 1 --open --close --rebase-after 60`, and after any interruption run the
+same command again: it continues from the chain's `nextSeq`/`nextTickNo`. The driver signs only with a key in its
+environment today, which the runbook does not use (keys only through `--account deployer`), so on a live chain this
+step waits for a keystore option in the driver ([`docs/operations.md`](operations.md) section 0.4, O4).
 
 Deployment wiring for one stack, in order:
 

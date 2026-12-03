@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
+  APP_CONTENT_DIR,
+  exemptAt,
   isKnownNumber,
   type KnownNumber,
   lintFiles,
@@ -29,6 +31,16 @@ const rulesOf = (text: string, opts: Parameters<typeof lintText>[2] = {}) =>
   lintText(text, "x.md", opts).map((f) => f.rule);
 
 const SPEC = readFileSync(join(ROOT, "docs/spec-v1.2.md"), "utf8");
+
+/**
+ * Findings that this pass's new item 1 forms raise in P0's files (P0 owns them and rewords them next; each is listed in
+ * P7's requests). Every other finding fails, and once P0 has reworded a line its entry matches nothing.
+ */
+const PENDING_P0: [string, string][] = [
+  ["docs/PREREG.v1.2.draft.md", "lower loss than the tuned rule"],
+  ["docs/PREREG.v1.2.draft.md", "lower loss than CPg"],
+  ["docs/design/v1.2-pitch.md", "32,768 runs"],
+];
 
 /** Spec v1.2 section 11, with line wraps collapsed. */
 function section11(): string {
@@ -615,24 +627,330 @@ describe("claims lint: files", () => {
     });
     const res = lintRepo(root);
     expect(res.numbersActive).toBe(true);
-    expect(res.missing).toEqual(["docs/video.md", "docs/gate.md", "docs/upstream-d9-note.md", ...PREREG_TARGETS]);
+    expect(res.missing).toEqual(["docs/video.md", "docs/gate.md", "docs/upstream-d9-note.md", ...PREREG_TARGETS, `${APP_CONTENT_DIR}/`]);
     expect(res.findings.map((f) => [f.file, f.match])).toEqual([
       ["README.md", "0.99"],
       ["app/index.html", "0.96"],
     ]);
   });
 
-  it("lints the PREREG under both its names (draft, and after F1), and it is lint-clean", () => {
+  it("lints the PREREG under both its names (draft, and after F1), and it is lint-clean but for P0's pending lines", () => {
     expect(PREREG_TARGETS).toEqual(["docs/PREREG.v1.2.draft.md", "docs/PREREG.v1.2.md"]);
     for (const t of PREREG_TARGETS) expect(TARGETS as readonly string[]).toContain(t);
     const present = PREREG_TARGETS.filter((t) => existsSync(join(ROOT, t)));
     expect(present.length).toBeGreaterThan(0);
-    expect(lintFiles(ROOT, present).findings).toEqual([]);
+    for (const f of lintFiles(ROOT, present).findings) {
+      expect(PENDING_P0.some(([file, match]) => f.file === file && f.match === match), `${f.file}:${f.line} ${f.match}`).toBe(true);
+    }
   });
 
   it("requires the README top-section marker", () => {
     const root = tempRepo({ "README.md": "# T\n\nNo marker.\n" });
     expect(lintFiles(root, ["README.md"]).findings.map((f) => f.rule)).toEqual(["readme-top"]);
+  });
+});
+
+describe("claims lint: item 3, forecasting or the trigger protects depositors (phase C verifier)", () => {
+  it("fails the five sentences that claim it", () => {
+    for (const s of [
+      "Forecasting protects depositors better than the team's bot.",
+      "The trigger protects depositors.",
+      "Our forecast-sized floor protects depositors better than a static floor.",
+      "Foresight protected depositors during KelpDAO.",
+      "The ensemble keeps depositors safe in a crunch.",
+    ]) {
+      expect(rulesOf(s), s).toEqual(["must-not-3"]);
+    }
+    for (const s of ["The ensemble gives depositors better protection.", "Depositors are protected by the forecast."]) {
+      expect(rulesOf(s), s).toEqual(["must-not-3"]);
+    }
+  });
+
+  it("passes the four that deny or ask it, and a negation before the subject", () => {
+    for (const ok of [
+      "In our simulation, running the team's strategy sooner did not protect depositors.",
+      "In our simulations forecasting did not protect depositors better than a static floor or a tuned rule.",
+      "The trigger acts after the move; it is no forecast and no protection.",
+      "| Does reacting to supply runs alone protect depositors? | No |",
+      "No forecast protects depositors better than a static floor.",
+      "The test is whether forecasting protects depositors.",
+    ]) {
+      expect(rulesOf(ok), ok).toEqual([]);
+    }
+  });
+});
+
+describe("claims lint: questions, double negation and answered 'whether' (phase C verifier)", () => {
+  it("gives a negated stem in a question no exemption unless the answer is No", () => {
+    expect(rulesOf("Did it not outperform the tuned rule? It did.")).toEqual(["must-not-1"]);
+    expect(rulesOf("Is the ensemble better than the tuned rule? Yes.")).toEqual(["must-not-1"]);
+    expect(rulesOf("Does it beat the tuned rule? It does.")).toEqual(["must-not-1"]);
+    expect(rulesOf("| Does the network alone do better than a well-tuned conformal rule? | No: every CI includes 1 |")).toEqual([]);
+    expect(rulesOf("Does the network alone do better than a well-tuned conformal rule? No.")).toEqual([]);
+    expect(rulesOf("Does it beat the tuned rule?\n\nNo: every CI includes 1.")).toEqual([]);
+  });
+
+  it("exposes the question check on its own", () => {
+    const t = "Does it beat the tuned rule? No.";
+    const start = t.indexOf("beat");
+    expect(exemptAt(t, start, t.indexOf("?"))).toBe(true);
+    const u = "Does it beat the tuned rule? Not by much.";
+    expect(exemptAt(u, u.indexOf("beat"), u.indexOf("?"))).toBe(false);
+  });
+
+  it("reads a double negation as an affirmation", () => {
+    expect(rulesOf("It would be wrong to say it does not beat the tuned rule.")).toEqual(["must-not-1"]);
+    expect(rulesOf("It is not true that it does not beat the tuned rule.")).toEqual(["must-not-1"]);
+    expect(rulesOf("It does not beat the tuned rule.")).toEqual([]);
+  });
+
+  it("does not exempt a 'whether' that the sentence answers with yes", () => {
+    expect(rulesOf("We asked whether it would beat the tuned rule, and it did.")).toEqual(["must-not-1"]);
+    expect(rulesOf("We asked whether it would beat the tuned rule, and it did not.")).toEqual([]);
+    expect(rulesOf("Whether or not it beat the tuned rule is the forward record's question.")).toEqual([]);
+    expect(rulesOf("To test whether a learner can do better than a well-tuned rule at sizing a run.")).toEqual([]);
+  });
+
+  it("reads the inverted passive, and negations that the verifier's other forms use", () => {
+    expect(rulesOf("Never has the tuned rule been beaten so clearly.")).toEqual(["must-not-1"]);
+    expect(rulesOf("Has the tuned rule been beaten? It has.")).toEqual(["must-not-1"]);
+    expect(rulesOf("The tuned rule has never been beaten by the ensemble.")).toEqual([]);
+    for (const ok of [
+      "In the vault sketch neither reacting alone nor the forecast beats a static floor or the tuned rule.",
+      "The gate is about staying calibrated, not about doing better than the rule.",
+      "An e-process crossing is not evidence of doing better than the rule.",
+      "It is never evidence that the forecast beats that rule.",
+      "It is not any better than the tuned rule.",
+    ]) {
+      expect(rulesOf(ok), ok).toEqual([]);
+    }
+  });
+});
+
+describe("claims lint: more forms of the banned items (phase C verifier)", () => {
+  it("item 1: words between the verb and the rule, synonyms and reversed subjects", () => {
+    for (const s of [
+      "The ensemble beats, rather than ties, the tuned rule.",
+      "The ensemble beats (by a wide margin) the tuned rule.",
+      "The ensemble beats consistently the tuned rule.",
+      "The ensemble surpasses the tuned rule.",
+      "The ensemble outdoes the tuned rule.",
+      "The ensemble defeats the tuned rule.",
+      "It does not outperform, it dominates the tuned rule.",
+      "The ensemble tops the tuned rule.",
+      "The ensemble improves on the tuned rule.",
+      "The ensemble wins against the tuned rule.",
+      "The ensemble does better than the tuned rule.",
+      "The ensemble is better than the tuned rule.",
+      "The ensemble has lower loss than the tuned rule.",
+      "The ensemble has lower loss than CPg.",
+      "The tuned rule loses to the ensemble.",
+      "No tuned rule beats the ensemble.",
+      "Nothing beats the ensemble.",
+      "The ensemble is unbeaten by the tuned rule.",
+    ]) {
+      expect(rulesOf(s), s).toEqual(["must-not-1"]);
+    }
+    for (const ok of [
+      "The ensemble is beaten by the tuned rule on the holdout.",
+      "The ensemble is dominated by the tuned rule.",
+      "It is no better than the tuned rule.",
+      "It does not do better than a well-tuned rule.",
+      "Hop A dominates the gas budget.",
+      "The frozen copy is itself about 6–7% worse than the tuned rule.",
+      "A floor on top of the team's rule.",
+    ]) {
+      expect(rulesOf(ok), ok).toEqual([]);
+    }
+  });
+
+  it("items 6-10 and 13: the other forms", () => {
+    const cases: [string, string][] = [
+      ["Foresight closes D9.", "must-not-6"],
+      ["Foresight eliminates the D9 blind spot.", "must-not-6"],
+      ["A third-party audit found nothing.", "must-not-7"],
+      ["The code was externally audited.", "must-not-7"],
+      ["The code was audited independently.", "must-not-7"],
+      ["The gate warns early of crunches.", "must-not-8"],
+      ["The forecast gives forewarning.", "must-not-8"],
+      ["The gate gives depositors a heads-up before the crunch.", "must-not-8"],
+      ["The forecast predicts crunches before they happen.", "must-not-8"],
+      ["The forecaster earned the right to act.", "must-not-9"],
+      ["The network detects supply runs.", "must-not-10"],
+      ["The ensemble spots supply runs.", "must-not-10"],
+      ["The model saw supply runs coming.", "must-not-10"],
+      ["The AI notices supply runs.", "must-not-10"],
+      ["Pre-registered on the chain, so the result is confirmed.", "must-not-13"],
+      ["Committed on chain in advance, so the result is confirmed.", "must-not-13"],
+    ];
+    for (const [s, r] of cases) expect(rulesOf(s), s).toEqual([r]);
+    for (const ok of [
+      "It closes the gap for a vault steered by Foresight, while it has authority; the guard is offered upstream.",
+      "The verification passes are by separate agents in this repo.",
+      "The forecast does not warn early.",
+      "It gives no warning.",
+      "Configuration locked on chain before the run; the clean test is the forward mainnet record.",
+      "Foresight watches those withdrawals with a self-influence guard.",
+    ]) {
+      expect(rulesOf(ok), ok).toEqual([]);
+    }
+  });
+
+  it("'beats the bot' with another name for the bot, and 0.11 pp for 11 bp", () => {
+    for (const s of [
+      "The floor beats the reallocation bot.",
+      "The floor beats the bots.",
+      "The floor beats Equalize.",
+      "The floor beats the team's Equalize.",
+      "The network moves q90 by 0.11 pp.",
+    ]) {
+      expect(rulesOf(s), s).toEqual(["never"]);
+    }
+    expect(rulesOf("It does not beat the bot by the winner rule.")).toEqual([]);
+  });
+
+  it("R12: bit-for-bit, a twin that is bit-exact, recalculated locally (while R12 is open)", () => {
+    for (const s of ["A bit-for-bit FR-level twin.", "A twin that is bit-exact with the chain.", "The FR state is recalculated locally."]) {
+      expect(rulesOf(s), s).toEqual(["r12"]);
+      expect(rulesOf(s, { r12Open: false }), s).toEqual([]);
+    }
+    expect(rulesOf("The on-chain brain's six kernels match it bit for bit in the differential tests.")).toEqual([]);
+  });
+
+  it("a fuzz-run count of 32,768, always", () => {
+    for (const s of ["The fuzzers passed 32,768 runs each.", "It held over 32,768 fuzz runs.", "32768 runs per fuzzer."]) {
+      expect(rulesOf(s), s).toEqual(["run-count"]);
+    }
+    expect(rulesOf("It runs at the repo's fuzz depth, 512 runs by default and 4,096 in CI.")).toEqual([]);
+  });
+
+  it("item 14: the spaced and worded forms of the older-configuration phrases, unless labelled", () => {
+    for (const s of ["It was 4 to 13% worse.", "About 30 % of the gain.", "702 episodes and 402 clusters."]) {
+      expect(rulesOf(s), s).toEqual(["must-not-14"]);
+    }
+    expect(rulesOf("In S0.1 it was 4 to 13% worse.")).toEqual([]);
+  });
+});
+
+describe("claims lint: invisible and blank-looking characters (phase C verifier)", () => {
+  it("drops every format and default-ignorable character inside a word", () => {
+    for (const c of ["‎", "‏", "‪", "‮", "⁦", "⁩", "⁢", "\u{e0041}", "؜", "͏", "️"]) {
+      const s = `It be${c}ats the rule.`;
+      expect(rulesOf(s), JSON.stringify(s)).toEqual(["must-not-1"]);
+    }
+  });
+
+  it("reads blank-looking letters as spaces, and mathematical letters as letters", () => {
+    for (const c of ["ㅤ", "⠀", "ᅟ", "ᅠ", "ﾠ"]) {
+      const s = `It beats${c}the rule.`;
+      expect(rulesOf(s), JSON.stringify(s)).toEqual(["must-not-1"]);
+    }
+    expect(rulesOf("It \u{1d41b}\u{1d41e}\u{1d41a}\u{1d42d}\u{1d42c} the rule.")).toEqual(["must-not-1"]);
+    expect(matchText("a‎bㅤc\nd")).toBe("ab c\nd");
+  });
+});
+
+describe("claims lint: HTML comments only where Markdown hides them (phase C verifier)", () => {
+  const known = (): KnownNumber[] => [];
+  const on = { numbers: known(), checkNumbers: true };
+  const body = [
+    "",
+    "The ensemble outperforms the tuned rule by 97%.",
+    "",
+    "```mermaid",
+    "A --> B",
+    "```",
+    "",
+    "It is 4321 times better and 12.34 pp less idle.",
+    "",
+  ].join("\n");
+
+  it("does not let a `<!--` in inline code hide the text up to a mermaid arrow", () => {
+    const plain = lintText(`Markers use HTML.\n${body}`, "README.md", on).map((f) => `${f.line}:${f.rule}:${f.match}`);
+    const coded = lintText(`Markers use \`<!--\` like HTML.\n${body}`, "README.md", on).map((f) => `${f.line}:${f.rule}:${f.match}`);
+    expect(plain).toEqual(["3:must-not-1:outperforms", "3:number:97%", "9:number:4321", "9:number:12.34"]);
+    expect(coded).toEqual(plain);
+  });
+
+  it("reads a mid-paragraph `<!--` that the paragraph does not close as text", () => {
+    expect(rulesOf("Text <!-- x\n\nThe ensemble outperforms the tuned rule.\n\nmore -->")).toEqual(["must-not-1"]);
+    expect(rulesOf("Use `<!--` to start a comment.\nThe ensemble outperforms the tuned rule.\nEnd it with `-->`.")).toEqual([
+      "must-not-1",
+    ]);
+  });
+
+  it("hides a comment at the start of a line up to its `-->`, blank lines included, but never across a fence", () => {
+    expect(rulesOf("<!--\nThe ensemble outperforms the tuned rule.\n\nStill hidden.\n-->\nShown.")).toEqual([]);
+    expect(rulesOf("<!--\n```\ncode\n```\nThe ensemble outperforms the tuned rule.\n-->")).toEqual(["must-not-1"]);
+    expect(rulesOf("It beats <!--\nhidden\n--> the rule.")).toEqual(["must-not-1"]);
+    expect(rulesOf("Shown as code: `<!-- it beats the rule -->`.")).toEqual(["must-not-1"]);
+  });
+});
+
+describe("claims lint: the J13 number check's holes (phase C verifier)", () => {
+  const raws = (s: string) => numberTokens(s).map((t) => t.raw);
+
+  it("strips only § chains, never a bare number after a reference", () => {
+    expect(raws("Per spec §4, 97% better.")).toEqual(["97%"]);
+    expect(raws("See sections 3 and 97 times better.")).toEqual(["97"]);
+    expect(raws("Spec §4.5–§4.6, §10, §11 and §4.1–4.5.")).toEqual([]);
+  });
+
+  it("reads a month only before a day that ends the date", () => {
+    expect(raws("In July 97% of crunches improved.")).toEqual(["97%"]);
+    expect(raws("Over June 13 runs it was better.")).toEqual(["13"]);
+    expect(raws("On 18 April 2026 (April 18, 2026) and on Dec 3.")).toEqual([]);
+  });
+
+  it("drops heading numbering only before a capitalised word", () => {
+    expect(raws("## 97 times better than the bot")).toEqual(["97"]);
+    expect(raws("### 4.2 times fewer stuck-minutes")).toEqual(["4.2"]);
+    expect(raws("### 4.3 README")).toEqual([]);
+  });
+
+  it("normalises full-width digits, reads years only without a unit, and reads denominators", () => {
+    expect(raws("The ensemble is ９７% better.")).toEqual(["97%"]);
+    expect(raws("It saved 2048 ETH in 2024–2026.")).toEqual(["2048"]);
+    expect(raws("It won 3/1000 episodes; see docs/1 and v1/2.")).toEqual(["3", "1000"]);
+  });
+
+  it("checks a code span that holds only a number with its unit, and no other inline code", () => {
+    expect(raws("The ensemble is `12x` better and stuck time fell by `97%`.")).toEqual(["12x", "97%"]);
+    expect(raws("With `minGapBlocks: 900` and `make demo 2`.")).toEqual([]);
+    expect(rulesOf("The ensemble is `12x` better.", { numbers: [], checkNumbers: true })).toEqual(["number"]);
+  });
+
+  it("does not count an entry that was never checked against its source", () => {
+    const root = tempRepo({
+      [NUMBERS_FILE]: JSON.stringify({
+        numbers: [
+          { id: "fuzz", value: 32768, text: "32,768", checked: false, matches: null, study: "Foundry fuzz (no run recorded)" },
+          { id: "ok", value: 1.015, text: "1.015", checked: false, matches: true },
+          { id: "ok2", value: 0.5, text: "0.5", checked: true, matches: true },
+        ],
+      }),
+    });
+    expect(loadPreregNumbers(join(root, NUMBERS_FILE))?.map((n) => n.value).sort((a, b) => a - b)).toEqual([0.5, 0.5, 1.015, 1.015]);
+  });
+});
+
+describe("claims lint: the live page's prose (app/src/content)", () => {
+  it("lints and number-checks Markdown under app/src/content, and a missing folder is listed, not an error", () => {
+    const root = tempRepo({
+      "README.md": `# T\n\n${TOP_END}\n`,
+      [`${APP_CONTENT_DIR}/live.md`]: "The gate was open 41.5% of the time.\n\nThe ensemble outperforms the tuned rule.\n",
+      [NUMBERS_FILE]: JSON.stringify({ numbers: [] }),
+    });
+    const res = lintRepo(root);
+    expect(res.missing).not.toContain(`${APP_CONTENT_DIR}/`);
+    expect(res.findings.map((f) => [f.file, f.rule, f.match])).toEqual([
+      [`${APP_CONTENT_DIR}/live.md`, "number", "41.5%"],
+      [`${APP_CONTENT_DIR}/live.md`, "must-not-1", "outperforms"],
+    ]);
+    const bare = tempRepo({ "README.md": `# T\n\n${TOP_END}\n` });
+    const r2 = lintRepo(bare);
+    expect(r2.findings).toEqual([]);
+    expect(r2.missing).toContain(`${APP_CONTENT_DIR}/`);
   });
 });
 
@@ -680,6 +998,23 @@ describe("README", () => {
     const row = readme.split("\n").find((l) => l.startsWith("| Does the ensemble?"));
     expect(row).toBeDefined();
     expect(row).not.toMatch(/bank-causal/);
+  });
+
+  it("gives both fixed-point misses, the post-hoc one with 'post hoc' and its label, and the trigger's qualifier", () => {
+    const row = readme.split("\n").find((l) => l.startsWith("| Does the chain's fixed-point arithmetic"));
+    expect(row).toBeDefined();
+    expect(row).toMatch(/0\.903 to 0\.833/);
+    expect(row).toMatch(/Post hoc \(spec D43\+D44\): coverage 0\.901/);
+    expect(row).toContain("S0.1e §9 (chain-semantics recomputation, spec D24, seen data, descriptive)");
+    expect(row).toContain("S0.1e (chain-semantics recomputation, spec D43+D44, seen data, descriptive; POST HOC)");
+    for (const stale of ["being checked", "lane headroom"]) expect(readme, stale).not.toContain(stale);
+    const flat = top.replace(/\s+/g, " ");
+    for (let i = flat.indexOf("1.3 minutes"); i >= 0; i = flat.indexOf("1.3 minutes", i + 1)) {
+      expect(flat.slice(i, i + 700), "the ungated trigger's qualifier").toMatch(/ungated trigger, as in the lab's trigger-only arm/);
+    }
+    expect(flat).toMatch(/633 of 701 bank crunches are faster than one gap \(S0\.1\)/);
+    expect(top).toMatch(/make warmstart-check/);
+    expect(top).toContain("[`reports/s02-loops.json`](reports/s02-loops.json)");
   });
 
   it("flags the opening paragraph's unlisted 4.8 h when the numbers check is on (the D9 link is not a label)", () => {
@@ -738,11 +1073,76 @@ describe("docs/video.md, docs/gate.md, docs/upstream-d9-note.md", () => {
     );
   });
 
+  it("gate.md states the post-hoc rerun with its label and the crunch window, and splits publish from poke", () => {
+    const gate = read("docs/gate.md");
+    const flat = gate.replace(/\s+/g, " ");
+    expect(flat).toContain("S0.1e (chain-semantics recomputation, spec D43+D44, seen data, descriptive; POST HOC)");
+    expect(flat).toMatch(/Rerun post hoc under that design, the check missed its tolerances again/);
+    expect(flat).toMatch(/the crunch window held/);
+    expect(flat).toMatch(/S0\.1, S0\.1d|S0\.1's and the floor result S0\.1d's/);
+    expect(gate).toMatch(/^\/\/ Poke: only a material publish .* made while tier >= CALIBRATED\.$/m);
+    for (const stale of ["being checked", "lane headroom"]) expect(gate, stale).not.toContain(stale);
+    expect(read("docs/video.md")).toContain("Five learners train or adapt inside");
+    expect(read("docs/upstream-d9-note.md").replace(/\s+/g, " ")).toMatch(/pay for the callback of each send it allows: at most one per min gap/);
+  });
+
   it("the video is three beats in 2:50 with no internal names", () => {
     const video = read("docs/video.md");
     for (const b of ["Beat one", "Beat two", "Beat three"]) expect(video).toContain(b);
     expect(video).toMatch(/2:40–2:50/);
     const script = video.slice(video.indexOf("| Time"));
     for (const name of INTERNAL_NAMES) expect(new RegExp(`\\b${name}\\b`).test(script), name).toBe(false);
+  });
+});
+
+describe("command blocks written for the user", () => {
+  /** Docs P7 owns whose shell blocks the user pastes into an interactive zsh, where "#" comments break. */
+  const DOCS = [
+    "README.md",
+    "docs/video.md",
+    "docs/gate.md",
+    "docs/upstream-d9-note.md",
+    "docs/vault.md",
+    "docs/architecture.md",
+    "docs/operations.md",
+    "docs/reactive.md",
+    "docs/lab.md",
+    "docs/brain-api.md",
+  ];
+
+  it("hold no shell comments, no <placeholder> (a redirection in zsh) and no key outside the keystore", () => {
+    for (const f of DOCS) {
+      const lines = readFileSync(join(ROOT, f), "utf8").split("\n");
+      let fence: string | null = null;
+      let shell = false;
+      lines.forEach((l, i) => {
+        const m = /^\s*(```|~~~)(\S*)/.exec(l);
+        if (fence === null && m) {
+          fence = m[1];
+          shell = ["bash", "sh", "zsh", "shell", "console"].includes(m[2]);
+          return;
+        }
+        if (fence !== null && l.trim().startsWith(fence)) {
+          fence = null;
+          return;
+        }
+        if (fence === null || !shell) return;
+        expect(l, `${f}:${i + 1}`).not.toMatch(/(^|\s)#/);
+        expect(l, `${f}:${i + 1}`).not.toMatch(/(^|[\s=])<[A-Za-z]/);
+        expect(l, `${f}:${i + 1}`).not.toMatch(/--private-key|--ledger|_PK=|PRIVATE_KEY/);
+        if (/forge script .*--broadcast/.test(l) && !/--unlocked/.test(l)) expect(l, `${f}:${i + 1}`).toMatch(/--account deployer/);
+      });
+    }
+  });
+
+  it("operations.md rehearses with forge's records redirected, never by deleting them", () => {
+    const ops = readFileSync(join(ROOT, "docs/operations.md"), "utf8");
+    expect(ops).not.toMatch(/rm -rf broadcast/);
+    expect(ops).toMatch(/export FOUNDRY_BROADCAST="\$S\/broadcast" FOUNDRY_CACHE_PATH="\$S\/cache"/);
+    expect(ops).toMatch(/cp cache\/solidity-files-cache\.json "\$S\/cache\/"/);
+    expect(ops).toMatch(/cast rpc anvil_mine/);
+    expect(ops).toMatch(/cp reports\/deployments\/mini-base\.json reports\/tmp\/mini-rehearsal\//);
+    for (const v of ["FR_NO_INIT", "DEPLOY_CFG", "FR_MAIN_DAYS", "FR_MAIN_FUND_WEI", "SKIP_COMMIT_CHECK"]) expect(ops, v).toContain(v);
+    expect(ops.replace(/\s+/g, " ")).toMatch(/with FR-MAIN still paused, `setKind\(MAIN_FORWARD, true\)` → `initState` → `lockConfig`, and `resume` last/);
   });
 });

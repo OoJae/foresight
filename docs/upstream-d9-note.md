@@ -57,7 +57,8 @@ sits in only 2–22 of the 398 tapes, so the intervals are wide.
   trigger ran the vault about a minute after a market's utilization crossed 95% (median 1.3 minutes, against 61 with
   your shipped config, a figure set by the simulated depositors' own withdrawals); in 85% of crunches the first run
   still came after the market reached 99%, and reacting sooner did not reduce stuck time (+152 stuck-minutes, 3 of the
-  8 episodes that differed favoured the poke, p = 0.73).
+  8 episodes that differed favoured the poke, p = 0.73). This is the ungated trigger, as in our lab's trigger-only arm;
+  in our gated vaults a poke also needs an open gate, which was open at 41.5% of bank onsets (S0.1e §5).
 - **A static withdrawable floor had the least stuck time, at an idle cost.** A floor on what the vault can pay out (idle plus the
   liquidity market's withdrawable), with permission to pull liquidity back from other markets, had the least stuck
   time: 47 against the bot's 331 stuck-minutes at 1× (paired difference −284, 95% CI −560 to −53), and 625 against
@@ -111,7 +112,7 @@ function pokeAsPoker(uint256 chainId, address vault) external {
 On Reactive the caller of `pokeAsPoker` is a reactive contract calling from its own `react()`, which we have shown
 works on Lasna. The owner keeps every other power and can revoke a poker at any time; each change is an event. The worst
 a poker can do is make the vault run as soon as your own state machine allows, which is what a flow or a heartbeat
-already does.
+already does, and make the RR pay for the callback of each send it allows: at most one per min gap.
 
 ## 5. What we are not claiming
 

@@ -174,7 +174,13 @@ with identical weights, losses, e-process and θ.
   (RESET), so no FROZEN label committed before the freeze is scored with the frozen head.
   - FROZEN never trains, so its commitment is θ_F(T) in the ring. F·z_T is evaluated when the label matures, from the
     committed z_T. This gives identical numbers and keeps F out of hop A.
-- Every commitment is clamped to [0, 1] and stored as Q15.
+- Every commitment is stored as a Q15 lane. In v1.1 each was clamped to [0, 1]. Since v1.2 (spec v1.2 D43 and D44,
+  decided after the first fixed-point check had missed, and disclosed) every forecast lane, the ensemble's mix and
+  FROZEN's q\* at maturity sit on a wide grid, [0, 65,535/32,768] (about [0, 2); `Q.q15Wide`), and keep that value in
+  the commitments, the ACI offsets, the mix, the `Committed` and `Scored` events and `predictNow`. The chain scores and
+  publishes each lane as min(lane, 1) (`Q.storeWad`): the seven losses, the block sums, the gate's ratio, the Hedge
+  losses and the e-process use the capped value, and so do the `setForecast` payload, `lastQ90` and the 2 pp
+  materiality test. Labels stay in [0, 1], so a miss (y > lane) is the same either way.
 - **BASELINE** (FR-BASE): no brain and no tiers. It uses CP\* and the hand rule max(CP\*, u + b if u_Aave ≥ a); its
   "model" column is the hand rule. It always publishes with GATE_OPEN | PREPOSITION.
 

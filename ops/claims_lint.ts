@@ -1,51 +1,79 @@
 // Claims lint: spec v1.2 section 11 ("Claims policy") applied to the judge-facing text (build plan section 2, P7).
 //
 // Checks, over README.md, docs/video.md, docs/gate.md, docs/upstream-d9-note.md, docs/design/v1.2-pitch.md,
-// docs/PREREG.v1.2.draft.md (docs/PREREG.v1.2.md after F1; spec section 11 binds PREREG prose) and app/**:
+// docs/PREREG.v1.2.draft.md (docs/PREREG.v1.2.md after F1; spec section 11 binds PREREG prose) and app/** (the live
+// page, including its prose under app/src/content/**/*.md; a missing app/ or content folder is not an error; build
+// output and dependencies, i.e. dist/, build/, generated/, node_modules/ and lockfiles, are skipped, since the lint reads
+// the sources they are built from):
 //
 //   1. Phrases. Every quoted phrase of spec section 11 "Must not be said" fails, and so does every phrase the "May be
 //      said" table quotes after "Never" ("beats the bot", "never less liquid than the bot", ...). Matching is
 //      case-insensitive and survives line wraps, blockquotes, emphasis (`*`, `_`), inline code, inline HTML (`<em>`,
-//      `<br>`, a tag inside a word, a line holding only `<br>`), HTML comments (one line or several), Markdown links
-//      and their titles, image alt text, table cell borders, HTML entities (`&nbsp;`, `&#98;`), no-break and other
-//      Unicode spaces, zero-width characters, soft hyphens, dashes, full-width and combining characters (NFKD) and
+//      `<br>`, a tag inside a word, a line holding only `<br>`), HTML comments (one line or several, where Markdown
+//      hides them), Markdown links and their titles, image alt text, table cell borders, HTML entities (`&nbsp;`,
+//      `&#98;`), no-break and other Unicode spaces, every format and default-ignorable character (zero-width
+//      characters, soft hyphens, direction marks and isolates, tag characters), blank-looking letters used as spaces
+//      (U+3164, U+2800, U+115F, U+1160, U+FFA0), dashes, full-width, mathematical and combining characters (NFKD) and
 //      Cyrillic or Greek look-alike letters; a banned phrase written without spaces also fails.
-//      Section 11 bans each item "in any form", so the word-stem forms of items 1, 2, 5-10, 12 and 13 fail too
-//      ("outperformed", "beat the tuned rule", "is beaten by the ensemble", "reweighted", "anticipated", "fixed D9",
-//      "independently audited", "sees the supply runs"), unless a negation governs the verb directly: "not", "never",
-//      "n't", "cannot", "no", "no longer", "neither", "nor" or "without" just before it, with at most one auxiliary or
-//      "to" between ("does not beat the tuned rule", "has never been beaten", "gives no early warning" pass), or the
-//      sentence asks "whether" within three words before it. "Not only", "not just", "no wonder", "without
-//      exception/fail/doubt", "never fails/stops to" and "cannot deny" are not negations. The exact quoted phrases
-//      never get that exemption. Spec-given exceptions:
+//      Section 11 bans each item "in any form", so the word-stem forms of items 1-3, 5-10, 12 and 13 fail too
+//      ("outperformed", "beat the tuned rule", "beats, rather than ties, the tuned rule", "surpasses the tuned rule",
+//      "has lower loss than the tuned rule", "the tuned rule loses to the ensemble", "nothing beats the ensemble",
+//      "the trigger protects depositors", "the ensemble keeps depositors safe", "reweighted", "anticipated", "warns
+//      early", "fixed D9", "closes D9", "independently audited", "a third-party audit", "the network detects supply
+//      runs", "pre-registered on the chain"), unless a negation governs the verb directly: "not", "never", "n't",
+//      "cannot", "no", "no longer", "neither", "nor" or "without" just before it, with at most one auxiliary or "to"
+//      between ("does not beat the tuned rule", "has never been beaten", "gives no early warning", "forecasting did
+//      not protect depositors" pass), or the sentence asks "whether" within three words before it and does not
+//      answer it ("whether it would beat the tuned rule, and it did" fails). "Not only", "not just", "no wonder",
+//      "without exception/fail/doubt", "never fails/stops to" and "cannot deny" are not negations, and a negation
+//      under "it would be wrong to say", "it is false that" and the like is a double negation, which affirms. A stem
+//      in a sentence that ends in "?" passes only when the answer that follows starts with "No" ("Does the network
+//      alone do better than a well-tuned conformal rule? No" passes; "Did it not outperform the tuned rule? It did."
+//      fails). The exact quoted phrases never get these exemptions. Spec-given exceptions:
 //        - a match whose text holds the upper-case tier name CALIBRATED or EARNED is exempt;
 //        - "probation" passes only in a sentence that gives the measured weight (item 2);
 //        - the older-configuration numbers of item 14 pass only with an older-configuration label (S0.1, S0.1b, v1,
 //          v1.1, v2 or [S01]) in their block, their table's header row or (outside tables) a heading above them.
-//   2. R12. "bit-exact twin" (also "bit-identical FR twin" and the like) and "recomputed locally" fail while R12, the
-//      FR-level twin of spec section 10, is open. Pass --r12-closed once P3's traces pass.
+//      Always on as well: a fuzz-run count of 32,768 ("32,768 runs", "32,768 fuzz runs"), which spec section 11
+//      "Liquidity per run" says to quote nowhere until its run is recorded.
+//   2. R12. "bit-exact twin" (also "bit-identical FR twin", "bit-for-bit twin", "a twin that is bit-exact" and the
+//      like), "recomputed locally" and "recalculated locally" fail while R12, the FR-level twin of spec section 10, is
+//      open. Pass --r12-closed once P3's traces pass.
 //   3. Numbers (J13). Once research/v12/prereg_numbers.json exists, every number in the README top section (up to the
-//      line `<!-- claims-lint:top-end -->`), docs/video.md and the text of app/** pages must be listed in that file or
-//      carry a study label (S0.1, S0.1b-e, S0.2, S0.3, v1, v1.1, v2, or a [C …], [FL], [S01] source tag). A table row
-//      is labelled by its own cells or its table's header row, never by a heading; other blocks by themselves or a
-//      heading above them. A label must be visible text: URLs, link targets, inline code, hex strings and product
-//      names such as "morpho-vault-v2" or "Vault V2" are not labels. A number glued to its unit is still a number
-//      ("12x", "50bp", "2.5pp", "10k", "4.8h", "$50"; k, M, bn and B multiply). A shown number matches a listed one
-//      when it is equal (sign kept), or equal to it rounded to the shown decimals if the shown number has at least two
-//      significant digits. A whole number or a percentage matches only a number written in an entry's `text` (as
-//      quoted), not a raw `value`, except that ×100 is tried for a percentage or pp with three or more significant
-//      digits and ×10,000 for bp; a ratio ("12x", "5×") matches only a number listed as a ratio. Dates, clock times,
-//      hashes, addresses, inline code, code blocks and the "95% CI" convention are not numbers. Red-team numbers
-//      ([RT2 …]) are not a label: they count only once P6 has reproduced them into the file (entries marked "not yet
-//      reproduced", or sourced to an [RT2 …] tag, count only with `matches: true`). Limit: matching is by value, not
-//      by unit or meaning, so "12 wei" passes because the 12-minute gap is listed, and "3 times better" passes because
-//      some listed number is 3; the unit and the meaning are the writer's and the reviewer's job.
+//      line `<!-- claims-lint:top-end -->`), docs/video.md and the text of app/** pages (HTML, SVG and the Markdown
+//      under app/src/content/) must be listed in that file or carry a study label (S0.1, S0.1b-e, S0.2, S0.3, v1,
+//      v1.1, v2, or a [C …], [FL], [S01] source tag). A table row is labelled by its own cells or its table's header
+//      row, never by a heading; other blocks by themselves or a heading above them. A label must be visible text: URLs,
+//      link targets, inline code, hex strings and product names such as "morpho-vault-v2" or "Vault V2" are not
+//      labels. The line is NFKC-normalised first (full-width digits are digits). A number glued to its unit is still
+//      a number ("12x", "50bp", "2.5pp", "10k", "4.8h", "$50"; k, M, bn and B multiply), and so is a denominator
+//      ("3/1000"). A shown number matches a listed one when it is equal (sign kept), or equal to it rounded to the
+//      shown decimals if the shown number has at least two significant digits. A whole number or a percentage matches
+//      only a number written in an entry's `text` (as quoted), not a raw `value`, except that ×100 is tried for a
+//      percentage or pp with three or more significant digits and ×10,000 for bp; a ratio ("12x", "5×") matches only
+//      a number listed as a ratio. Not numbers: dates (a month name counts only before a day of 1-31 that ends the
+//      date: "July 97%" and "June 13 runs" are numbers), clock times, hashes, addresses, a 4-digit year 1990-2099
+//      with no unit after it ("2048 ETH" is a number), the numbering of a heading only before a capitalised word
+//      ("## 97 times better" is a number), section references only as a § chain ("§4, §5", "§4.5–§4.6"; "§4, 97%"
+//      keeps 97% and "sections 3 and 97" keeps 97), code blocks, the "95% CI" convention, and inline code, except a
+//      code span that holds only a number with its unit ("`12x`", "`97%`"), which is checked like prose (config
+//      literals such as `minGapBlocks: 900` stay exempt). Red-team numbers ([RT2 …]) are not a label: they count only
+//      once P6 has reproduced them into the file (entries marked "not yet reproduced", or sourced to an [RT2 …] tag,
+//      count only with `matches: true`), and an entry with `checked: false` counts only with `matches: true`. Limit:
+//      matching is by value, not by unit or meaning, so "12 wei" passes because the 12-minute gap is listed, and "3
+//      times better" passes because some listed number is 3; the unit and the meaning are the writer's and the
+//      reviewer's job.
 //
 // Skipping: lines between `<!-- claims-lint:off -->` and `<!-- claims-lint:on -->` are skipped. In Markdown and HTML
 // only that exact form counts, alone on its line, indented by at most three spaces and outside fenced code; in code
 // under app/ `// claims-lint:off` and `/* claims-lint:off */` work too. A malformed marker (`<!-- claims-lint:off` with
 // no `-->`, `// claims-lint:off` in Markdown, a marker indented four spaces, which renders as code), an unterminated or
-// stray marker, and any off block above the README's top-end line are findings.
+// stray marker, and any off block above the README's top-end line are findings. In Markdown, `<!--` hides text only
+// where Markdown hides it: at the start of a line up to the first line holding `-->`, or mid-line when `-->` closes it
+// in the same paragraph; never inside inline code or a fenced block, and never across a fence line.
+//
+// Known limits: a stem with a comma or a parenthesis between its subject and its verb, a synonym not listed below, and
+// a claim spread over two sentences are not caught; the reviewer reads for those.
 //
 // Usage:
 //   npx tsx ops/claims_lint.ts [--root DIR] [--r12-closed] [--numbers FILE] [FILE ...]
@@ -71,6 +99,11 @@ export const TARGETS = [
 /** The PREREG's two names (draft, and after F1). */
 export const PREREG_TARGETS = ["docs/PREREG.v1.2.draft.md", "docs/PREREG.v1.2.md"] as const;
 export const APP_DIR = "app";
+/**
+ * The live page's prose (P7-app writes it): every Markdown file under it is linted and number-checked, like the rest of
+ * app/. A missing folder is not an error.
+ */
+export const APP_CONTENT_DIR = "app/src/content";
 /** Files whose numbers are checked against prereg_numbers.json (README only up to TOP_END). */
 export const NUMBER_SCOPE = new Set(["README.md", "docs/video.md"]);
 export const NUMBERS_FILE = "research/v12/prereg_numbers.json";
@@ -128,8 +161,16 @@ export interface PhraseRule {
   re: RegExp;
   when: When;
   origin: Origin;
-  /** A negation or "whether"/"if" just before the match lets it pass (stems only). */
+  /**
+   * A negation or "whether" just before the match, or a "No" answering its question, lets it pass (stems only). A stem
+   * whose subject comes first marks its verb with the named group `v`: the negation is looked for just before the verb
+   * ("forecasting did not protect depositors"), or just before the subject ("no forecast protects depositors").
+   */
   negatable: boolean;
+  /** A rule name other than the item's (`must-not-<item>` or `never`). */
+  name?: string;
+  /** A message other than the item's. */
+  note?: string;
 }
 
 /**
@@ -168,9 +209,12 @@ export function phraseRe(phrase: string): RegExp {
   return new RegExp(body, "giu");
 }
 
-/** A hand-written pattern: `~` stands for "one or more separators", `~?` for "any". */
+/**
+ * A hand-written pattern: `~` stands for "one or more separators", `~?` for "any". Compiled with indices (`d`), so a
+ * named group `v` (the verb) can be located.
+ */
 function stemRe(src: string): RegExp {
-  return new RegExp(L0 + src.replace(/~\??/g, (m) => (m === "~?" ? Z : S)) + L1, "giu");
+  return new RegExp(L0 + src.replace(/~\??/g, (m) => (m === "~?" ? Z : S)) + L1, "gidu");
 }
 
 function rule(item: number, phrase: string, when: When = "always"): PhraseRule {
@@ -181,21 +225,37 @@ function never(phrase: string): PhraseRule {
   return { item: 0, phrase, re: phraseRe(phrase), when: "always", origin: "never", negatable: false };
 }
 
-function stem(item: number, phrase: string, src: string, when: When = "always", negatable = true): PhraseRule {
-  return { item, phrase, re: stemRe(src), when, origin: "stem", negatable };
+function stem(
+  item: number,
+  phrase: string,
+  src: string,
+  when: When = "always",
+  negatable = true,
+  extra: Pick<PhraseRule, "name" | "note"> = {},
+): PhraseRule {
+  return { item, phrase, re: stemRe(src), when, origin: "stem", negatable, ...extra };
 }
+
+/** Building blocks of the stems below. */
+/**
+ * One word between a verb and its object, possibly opening or closing a parenthesis or ending in a comma; never "by",
+ * so the reversed passive ("beaten by the tuned rule", "outdone by the rule") is not read as the claim.
+ */
+const GAP_WORD = String.raw`(?!by(?![\p{L}\p{N}]))\(?[\p{L}\p{N}'’]+[),]?`;
+/** The qualifiers of "the (well-)tuned rule". */
+const RULE_QUAL = String.raw`(?:(?:well~?tuned|tuned|conformal|simple|best|single|static)~){0,3}`;
+/** The rule as an object: "the tuned rule", "a well-tuned conformal rule", "CPg", "the tuned baseline". */
+const RULE_NOUN = String.raw`(?:(?:the|a|an|any|our|their|every|each|both|all)~)?${RULE_QUAL}(?:rules?|baselines?|benchmarks?|CP(?:[1-3g]|\*)?)`;
+/** What forecasts: the subjects of items 1, 3 and 10. */
+const FORECASTER = String.raw`(?:forecast\w*|predict(?:ion|ions|or|ors)|trigger\w*|pok(?:e|es|ed|ing)|ensemble|network|AI|Foresight|learners?|models?|Hedge|ESN)`;
 
 export const RULES: PhraseRule[] = [
   // 1. The network or the ensemble beats a tuned rule.
   rule(1, "beats the tuned rule"),
   rule(1, "beats the rule"),
   rule(1, "outperforms"),
-  stem(
-    1,
-    "beats the rule",
-    String.raw`beat(?:s|ing|en)?~(?:(?:the|a|any|our|their|every|each|both|all)~)?(?:(?:well~?tuned|tuned|conformal|simple|best|single)~){0,3}(?:rules?|baselines?|benchmarks?)`,
-  ),
-  stem(1, "beats the rule", String.raw`beat(?:s|ing|en)?~(?:(?:the|a|any|our|their)~)?(?:(?:well~?tuned|tuned)~)?CP(?:[1-3g]|\*)?`),
+  // "beats the tuned rule", also with up to four words between ("beats, rather than ties, the tuned rule").
+  stem(1, "beats the rule", String.raw`beat(?:s|ing|en)?,?~(?:${GAP_WORD}~){0,4}?${RULE_NOUN}`),
   stem(
     1,
     "beats the rule",
@@ -206,6 +266,36 @@ export const RULES: PhraseRule[] = [
     "beats the rule",
     String.raw`(?:rules?|baselines?|CP(?:[1-3g]|\*)?)~(?:is|was|are|were|gets?|got|has~been|have~been|can~be|could~be)~beaten`,
   ),
+  // The inverted passive ("Never has the tuned rule been beaten so clearly"): the negation is checked before the verb.
+  stem(
+    1,
+    "beats the rule",
+    String.raw`(?:has|have|had|is|was|were)~(?:(?:the|a|any)~)?${RULE_QUAL}(?:rules?|baselines?|CP(?:[1-3g]|\*)?)~(?:been~)?(?<v>beaten)`,
+  ),
+  // Synonyms (section 11 item 1, "in any form").
+  stem(
+    1,
+    "beats the rule",
+    String.raw`(?:surpass(?:es|ed|ing)?|outd(?:o|oes|id|one|oing)|defeat(?:s|ed|ing)?|dominat(?:e|es|ed|ing)|tops|topped|improv(?:e|es|ed|ing)~(?:up)?on|wins?~against|won~against|winning~against),?~(?:${GAP_WORD}~){0,4}?${RULE_NOUN}`,
+  ),
+  stem(
+    1,
+    "beats the rule",
+    String.raw`(?:better|lower~loss(?:es)?|less~loss|smaller~loss(?:es)?|fewer~misses)~than~${RULE_NOUN}`,
+  ),
+  stem(
+    1,
+    "beats the rule",
+    String.raw`(?:rules?|baselines?|CP(?:[1-3g]|\*)?)~(?:(?:always|often|usually|consistently|clearly)~)?(?<v>los(?:e|es|t|ing))~to~(?:(?:the|our|a|an)~)?(?:ensemble|network|learners?|models?|AI|Foresight|forecasts?|forecasters?)`,
+  ),
+  stem(
+    1,
+    "beats the rule",
+    String.raw`(?:no|nothing)~(?:[\p{L}-]+~){0,2}(?:beats?|outperforms?|surpass(?:es)?)~(?:(?:the|our)~)?(?:ensemble|network)`,
+    "always",
+    false,
+  ),
+  stem(1, "beats the rule", String.raw`unbeaten~(?:by~)?${RULE_NOUN}`, "always", false),
   stem(1, "outperforms", String.raw`out~?perform\w*`),
   // 2. The Hedge reweights, promotes or decides; the network earns weight; a fixed share; probation; a regret bound.
   rule(2, "reweights"),
@@ -231,24 +321,66 @@ export const RULES: PhraseRule[] = [
   stem(2, "decides who", String.raw`decid(?:e|es|ed|ing)~who(?:se)?`),
   stem(2, "earns weight", String.raw`earn(?:s|ed|ing|t)?~(?:(?:its|their|the|a|more|some|back)~)?(?:weights?|votes?)`),
   stem(2, "earn it back", String.raw`earn(?:s|ed|ing|t)?~(?:it|them|weight)~back`),
+  // 3. Forecasting, the trigger or a forecast-sized floor protects depositors (no phrase is quoted; "in any form").
+  // The subject comes first, so the negation is looked for before the verb (`v`) or before the subject.
+  stem(
+    3,
+    "protects depositors",
+    String.raw`(?<s>${FORECASTER})~(?:[\p{L}'’-]+~){0,3}?(?<v>protect(?:s|ed|ing)?)~(?:(?:the|our|its|their|all|vault|lab|every)~){0,2}depositors?`,
+  ),
+  stem(
+    3,
+    "protects depositors",
+    String.raw`(?<s>${FORECASTER})~(?:[\p{L}'’-]+~){0,3}?(?<v>keep(?:s|ing)?|kept)~(?:(?:the|our|its|their|all|vault|lab|every)~){0,2}depositors?~(?:safe|safer|whole|protected)`,
+  ),
+  stem(
+    3,
+    "protects depositors",
+    String.raw`(?<s>${FORECASTER})~(?:[\p{L}'’-]+~){0,3}?(?<v>gives?|gave|giving|offers?|offered|provides?|provided|adds?|added|buys?|bought)~(?:(?:depositors|the|our|its|their|vault|more|better|extra|real|some)~){0,3}protection`,
+  ),
+  stem(
+    3,
+    "protects depositors",
+    String.raw`depositors?~(?:(?:are|were|is|was|get|gets|got|stay|stays|stayed|remain|remains|remained|have~been|has~been|will~be|would~be)~)?(?:(?:better|more|well|fully)~)?(?<v>protected|safer?)~by~(?:(?:the|our|a|an|its)~)?(?:[\p{L}-]+~){0,2}?${FORECASTER}`,
+  ),
   // 5. FR-level twin wording before spec section 10 passes (R12).
-  stem(5, "Bit-exact twin", String.raw`bit~?(?:exact|identical)~(?:[\w.]+~){0,2}twins?`, "r12-open", false),
-  stem(5, "recomputed locally", String.raw`re~?comput\w*~locally`, "r12-open", false),
+  stem(5, "Bit-exact twin", String.raw`bit~?(?:exact|identical|for~?bit)~(?:[\w.]+~){0,2}twins?`, "r12-open", false),
+  stem(
+    5,
+    "Bit-exact twin",
+    String.raw`twins?~(?:(?:that|which)~)?(?:is|are|was|were|being|stays?)~bit~?(?:exact|identical|for~?bit)`,
+    "r12-open",
+    false,
+  ),
+  stem(5, "recomputed locally", String.raw`re~?(?:comput|calculat)\w*~locally`, "r12-open", false),
   // 6-7.
   rule(6, "Solves D9"),
   stem(6, "Solves D9", String.raw`(?:solv(?:e|es|ed|ing)|resolv(?:e|es|ed|ing)|fix(?:es|ed|ing)?)~(?:(?:the|a)~)?D9`),
+  stem(6, "Solves D9", String.raw`(?:clos(?:e|es|ed|ing)|eliminat(?:e|es|ed|ing)|remov(?:e|es|ed|ing))~(?:(?:the|a)~)?D9`),
   stem(
     6,
     "Solves D9",
-    String.raw`D9(?:~(?:gap|problem|blind~spot))?(?:~?[,:])?~(?:(?:is|was|gets|got|has~been|is~now|now)~)?(?:solved|fixed|resolved)`,
+    String.raw`D9(?:~(?:gap|problem|blind~spot))?(?:~?[,:])?~(?:(?:is|was|gets|got|has~been|is~now|now)~)?(?:solved|fixed|resolved|closed|eliminated|removed)`,
   ),
   rule(7, "Independent audit"),
   stem(7, "Independent audit", String.raw`independent(?:ly)?~audit\w*`),
+  stem(7, "Independent audit", String.raw`(?:third~party|external(?:ly)?)~audit\w*`),
+  stem(7, "Independent audit", String.raw`audit(?:ed|s)?~(?:independently|externally)`),
+  stem(7, "Independent audit", String.raw`audit\w*~by~(?:(?:an?|the)~)?(?:third~party|external|independent)`),
   // 8. Earlier warning; anticipation.
   rule(8, "Earlier warning"),
   rule(8, "anticipates"),
   rule(8, "ahead of the crunch"),
   stem(8, "Earlier warning", String.raw`earl(?:y|ier)~warnings?`),
+  stem(8, "Earlier warning", String.raw`warn(?:s|ed|ing)?~(?:(?:depositors|users|curators|us|the~vault)~)?early`),
+  stem(8, "Earlier warning", String.raw`fore~?warn\w*`),
+  stem(8, "Earlier warning", String.raw`(?:an?|early|any|some|the)~heads?~ups?`),
+  stem(8, "Earlier warning", String.raw`heads?~ups?~(?:(?:well|just|minutes|hours?|long)~)?(?:before|ahead)`),
+  stem(
+    8,
+    "Earlier warning",
+    String.raw`predict(?:s|ed|ing)?~(?:(?:the|a|each|every|any|most)~)?(?:crunch(?:es)?|locks?|supply~runs?|runs?|onsets?)~(?:(?:well|just|minutes|hours?|long)~)?(?:before|ahead)`,
+  ),
   stem(8, "anticipates", String.raw`anticipat(?:e|ed|es|ing|ion|ory)`),
   // The verb before "ahead of" is part of the match, so "does not open ahead of crunches" reads as negated.
   stem(
@@ -268,15 +400,25 @@ export const RULES: PhraseRule[] = [
   rule(9, "opened at 13:45"),
   rule(9, "tick 77"),
   stem(9, "earns authority", String.raw`earn(?:s|ed|ing|t)?~(?:(?:its|the|their)~)?authority`),
+  stem(9, "earns authority", String.raw`earn(?:s|ed|ing|t)?~(?:(?:its|the|their|a)~)?(?:right|license|licence|mandate)~to`),
   stem(9, "authority is earned", String.raw`authority~(?:is|was|gets|got|has~been|must~be|can~be)~earned`),
   // 10. The AI sees supply runs.
   rule(10, "learns to see"),
   rule(10, "sees supply runs"),
   rule(10, "AI sees"),
   stem(10, "learns to see", String.raw`learn(?:s|ed|ing|t)?~to~see`),
-  stem(10, "AI sees", String.raw`AI~(?:(?:is|was|can|could|will|does|did)~)?(?:see|sees|saw|seeing|seen|spots?|spotting|detects?|detecting)`),
-  // A subject that sees ("it sees the supply runs"); the gerund "seeing supply runs is engineering" is not a claim.
-  stem(10, "sees supply runs", String.raw`(?:sees|saw|spots|spotted|detects|detected)~(?:the|a|those|these|other~lenders['’]?)~supply~runs?`),
+  stem(
+    10,
+    "AI sees",
+    String.raw`AI~(?:(?:is|was|can|could|will|does|did)~)?(?:see|sees|saw|seeing|seen|spots?|spotting|detects?|detecting|notic(?:e|es|ed|ing))`,
+  ),
+  // A subject that sees ("it sees the supply runs", "the network detects supply runs"); the gerund "seeing supply runs
+  // is engineering" is not a claim.
+  stem(
+    10,
+    "sees supply runs",
+    String.raw`(?:sees|saw|spots|spotted|detects|detected|notices|noticed)~(?:(?:the|a|those|these|other~lenders['’]?)~)?supply~runs?`,
+  ),
   // 12-13.
   rule(12, "Worst case is yield drag"),
   stem(
@@ -287,7 +429,14 @@ export const RULES: PhraseRule[] = [
     false,
   ),
   rule(13, "Pre-registered on chain"),
-  stem(13, "Pre-registered on chain", String.raw`pre~?regist(?:ered|ration|ering)~on~?chain`),
+  stem(13, "Pre-registered on chain", String.raw`pre~?regist(?:ered|ration|ering)~on~?(?:the~)?chain`),
+  stem(
+    13,
+    "Pre-registered on chain",
+    String.raw`(?:pre~?regist\w*|committed|locked|recorded|published)~on~?(?:the~)?chain(?:~[\p{L}-]+){0,4}[,;]?~(?:so|thus|therefore|hence|which~(?:proves|confirms|shows))~(?:that~)?(?:(?:the|our|its|this)~)?(?:results?|claims?|findings?|skill|edge|verdict)~(?:is|are|was|were|has~been|have~been)~(?:confirmed|proven|proved|verified|established)`,
+    "always",
+    false,
+  ),
   // 14. Older-configuration numbers without their study label.
   rule(14, "1.131", "unlabelled"),
   rule(14, "1.254", "unlabelled"),
@@ -297,6 +446,9 @@ export const RULES: PhraseRule[] = [
   rule(14, "0.870", "unlabelled"),
   rule(14, "about 30%", "unlabelled"),
   rule(14, "702 episodes, 402 clusters", "unlabelled"),
+  stem(14, "4–13% worse", String.raw`4~(?:to|and)~13~?(?:%|percent|per~cent)~worse`, "unlabelled", false),
+  stem(14, "about 30%", String.raw`about~30~?(?:%|percent|per~cent)`, "unlabelled", false),
+  stem(14, "702 episodes, 402 clusters", String.raw`702~episodes~?[,;]?~(?:and~)?402~clusters`, "unlabelled", false),
   // "May be said": the phrases quoted after "Never".
   never("the RR ignores Supply/Withdraw"),
   never("the AI sees supply runs"),
@@ -311,7 +463,11 @@ export const RULES: PhraseRule[] = [
     "always",
     false,
   ),
-  stem(0, "beats the bot", String.raw`beat(?:s|ing|en)?~(?:the|a)~(?:team['’]?s~)?bot`),
+  stem(
+    0,
+    "beats the bot",
+    String.raw`beat(?:s|ing|en)?~(?:(?:the|a)~)?(?:(?:team['’]?s|reallocation|Morpho['’]?s|allocator['’]?s)~)?(?:bots?|Equalize)`,
+  ),
   stem(
     0,
     "never less liquid than the bot",
@@ -327,6 +483,19 @@ export const RULES: PhraseRule[] = [
     false,
   ),
   stem(0, "≈ 11 bp", String.raw`(?<![\d.,])11~?(?:bps?|basis~points?)`, "always", false),
+  stem(0, "≈ 11 bp", String.raw`(?<![\d.,])0?\.11~?(?:pp|percentage~points?)`, "always", false),
+  // "Liquidity per run": "Quote no run count: the 32,768 runs per fuzzer ... have no recorded command or log".
+  stem(
+    0,
+    "32,768 runs",
+    String.raw`32[,.   ]?768~(?:(?:fuzz(?:ing|er)?|deterministic|property|random)~){0,2}(?:runs?|cases?|iterations?|seeds?)`,
+    "always",
+    false,
+    {
+      name: "run-count",
+      note: 'spec §11 "Liquidity per run": quote no fuzz-run count until its run is recorded under reports/ with the command (32,768 has none)',
+    },
+  ),
 ];
 
 /**
@@ -347,15 +516,29 @@ const TIER_EXEMPT = /\b(?:CALIBRATED|EARNED)\b/; // case-sensitive on purpose
  * auxiliary or "to", then the stem. Matched against the text just before the stem, with emphasis and wraps as spaces.
  */
 const DIRECT_NEGATION =
-  /(?:\b(?:not|never|cannot|neither|nor|without|no(?:\s+longer)?)|n['’]t)\s+(?:(?:does|do|did|can|could|will|would|shall|should|may|might|must|is|was|are|were|be|been|being|has|have|had|to)\s+)?$/iu;
+  /(?:\b(?:not|never|cannot|neither|nor|without|no(?:\s+longer)?)|n['’]t)\s+(?:(?:does|do|did|can|could|will|would|shall|should|may|might|must|is|was|are|were|be|been|being|has|have|had|to)\s+)?(?:(?:as|about|doing|done|any|even|ever|yet|quite|much)\s+){0,2}$/iu;
 /** "Nor does it beat", "neither did the ensemble beat": an inverted negation with its subject. */
 const INVERTED_NEGATION =
   /\b(?:nor|neither)\s+(?:does|do|did|can|could|will|would|is|was|are|were|has|have|had)\s+(?:it|they|this|that|the\s+[\p{L}-]+)\s+$/iu;
-/** A question: "whether" within three words before the stem ("the test is whether a learner can beat …"). */
-const QUESTION = /\bwhether(?:\s+[\p{L}'’-]+){0,3}\s+$/iu;
+/** "Neither reacting alone nor the forecast beats …": "nor" and a subject of at most three words, after "neither". */
+const NEITHER_NOR = /\bneither\b.*\bnor\s+(?:[\p{L}'’-]+\s+){1,3}$/iu;
+/** A question: "whether" within four words before the stem ("the test is whether a learner can do better …"). */
+const QUESTION = /\bwhether(?:\s+[\p{L}'’-]+){0,4}\s+$/iu;
+/** "Not evidence of", "no evidence that the forecast …": the claim is denied, within three words before the stem. */
+const NOT_EVIDENCE =
+  /\b(?:not|no|never)\s+(?:(?:any|an?|the|enough|real|clear)\s+)?(?:evidence|proof|sign|indication)\s+(?:of|that)\s+(?:[\p{L}'’-]+\s+){0,3}$/iu;
 /** Idioms that look like negations and affirm ("not only does it beat", "never fails to beat", "cannot deny"). */
 const AFFIRMING =
   /\b(?:not\s+(?:only|just|merely|simply|surprisingly)|no\s+(?:wonder|doubt|question)|without\s+(?:exception|fail|doubt|question)|never\s+(?:fail|stop|ceas)\w*|(?:cannot|can['’]?t|can\s+not)\s+deny)\b/iu;
+/**
+ * A negation of the negation earlier in the sentence ("it would be wrong to say it does not beat …", "it is false that
+ * it did not …", "it is not true that it does not …"): the sentence affirms.
+ */
+const DOUBLE_NEGATION =
+  /\b(?:wrong|false|untrue|incorrect|mistaken|misleading|unfair|a\s+mistake|an\s+error|not\s+(?:true|right|correct|accurate|fair|the\s+case))\s+(?:to\s+(?:say|claim|suggest|think|argue|state|write|conclude|believe)|that)\b/iu;
+/** A later clause that answers a "whether" with yes ("whether it would beat the tuned rule, and it did"). */
+const AFFIRMED_AFTER =
+  /(?:,|;|\band\b|\bbut\b|\bwhich\b)\s*(?:it|they|this|that|the\s+[\p{L}-]+|we\s+(?:found|saw|showed)\s+(?:that\s+)?it)\s+(?:did|does|do|has|have|had|was|were|is|are|can|could|would|will)\b(?!\s*(?:not\b|n['’]t|never\b))/iu;
 
 /**
  * A study label: the study or configuration a number comes from. Red-team tags ([RT2 …]) are deliberately absent:
@@ -417,45 +600,76 @@ function htmlText(text: string, dropCode: boolean): string {
   return t.replace(/<[^>\n]*>/g, (m) => tagReplacement(m));
 }
 
+/** Inline code spans of one line (a run of backticks up to the same run), each character replaced by U+0001. */
+export function maskInlineCode(line: string): string {
+  return line.replace(/(?<!`)(`+)(?!`)(.*?[^`])\1(?!`)/g, (m) => "\u0001".repeat(m.length));
+}
+
+/** One line with its closed `<!-- … -->` comments blanked, except inside inline code (which shows them as text). */
+function stripInlineComments(line: string, by: string): string {
+  const masked = maskInlineCode(line);
+  let out = "";
+  let last = 0;
+  for (const m of masked.matchAll(/<!--.*?-->/g)) {
+    out += line.slice(last, m.index) + by;
+    last = (m.index ?? 0) + m[0].length;
+  }
+  return out + line.slice(last);
+}
+
 /**
- * Multi-line HTML comments in Markdown (outside fenced code), which render as nothing: their lines become a single
- * separator character, so a phrase written around the comment still matches and no line moves. A comment that holds a
- * claims-lint marker is left alone, so a malformed marker is still reported.
+ * Multi-line HTML comments in Markdown, which render as nothing, where Markdown hides them: a `<!--` at the start of
+ * a line (indented at most three spaces) up to the first line holding `-->` (an HTML block), or a `<!--` mid-line that
+ * a `-->` closes before the paragraph ends (inline HTML). A `<!--` inside inline code or a fenced block is text, and no
+ * comment may reach a fence line: if one would, the `<!--` is read as text and everything stays linted. The hidden
+ * lines become a single separator character, so a phrase written around the comment still matches and no line moves.
+ * A comment that holds a claims-lint marker is left alone, so a malformed marker is still reported.
  */
 function blankMultilineComments(text: string): string {
   const lines = text.split("\n");
+  const n = lines.length;
+  // Fences on the original lines (a fence line and every line inside a fenced block).
+  const fenced = new Array<boolean>(n).fill(false);
   let fence: string | null = null;
-  let inComment = false;
-  for (let i = 0; i < lines.length; i++) {
-    const raw = lines[i];
-    const f = FENCE.exec(raw);
-    if (!inComment && fence !== null) {
+  for (let i = 0; i < n; i++) {
+    const f = FENCE.exec(lines[i]);
+    if (fence !== null) {
+      fenced[i] = true;
       if (f && f[1] === fence) fence = null;
-      continue;
-    }
-    if (!inComment && f) {
+    } else if (f) {
+      fenced[i] = true;
       fence = f[1];
-      continue;
     }
-    if (inComment) {
-      const end = raw.indexOf("-->");
-      if (end < 0) {
-        lines[i] = "~";
-        continue;
-      }
-      lines[i] = "~" + " ".repeat(end + 2) + raw.slice(end + 3);
-      inComment = false;
-    }
-    // Single-line comments are handled per line (visibleLine); here only one left open at the end of the line.
-    const stripped = lines[i].replace(/<!--.*?-->/g, (m) => " ".repeat(m.length));
-    const open = stripped.indexOf("<!--");
-    if (open >= 0 && !/claims-lint/.test(lines[i].slice(open))) {
-      const rest = lines.slice(i + 1).join("\n");
-      if (rest.includes("-->")) {
-        lines[i] = lines[i].slice(0, open);
-        inComment = true;
+  }
+  for (let i = 0; i < n; i++) {
+    if (fenced[i]) continue;
+    const vis = stripInlineComments(maskInlineCode(lines[i]), "");
+    const openVis = vis.indexOf("<!--");
+    if (openVis < 0) continue;
+    // The same `<!--` in the line as written (closed comments before it were removed from `vis`).
+    const before = vis.slice(0, openVis);
+    let open = -1;
+    for (let k = lines[i].indexOf("<!--"); k >= 0; k = lines[i].indexOf("<!--", k + 1)) {
+      if (stripInlineComments(maskInlineCode(lines[i].slice(0, k)), "") === before) {
+        open = k;
+        break;
       }
     }
+    if (open < 0 || /claims-lint/.test(lines[i].slice(open))) continue;
+    const block = /^ {0,3}$/.test(lines[i].slice(0, open)); // an HTML block: blank lines do not end it
+    let close = -1;
+    let j = i + 1;
+    for (; j < n; j++) {
+      if (fenced[j]) break;
+      if (!block && lines[j].trim() === "") break;
+      close = lines[j].indexOf("-->");
+      if (close >= 0) break;
+    }
+    if (close < 0) continue; // not a comment in Markdown: the `<!--` shows as text
+    lines[i] = lines[i].slice(0, open);
+    for (let k = i + 1; k < j; k++) lines[k] = "~";
+    lines[j] = "~" + " ".repeat(close + 2) + lines[j].slice(close + 3);
+    i = j - 1; // the closing line may open another comment
   }
   return lines.join("\n");
 }
@@ -474,17 +688,27 @@ const HOMOGLYPHS: Record<string, string> = {
 };
 const HOMOGLYPH_RE = new RegExp(`[${Object.keys(HOMOGLYPHS).join("")}]`, "gu");
 
+/** Letters that render blank and can stand in for a space (Hangul fillers, the Braille blank). */
+const BLANK_LETTERS = /[ᅟᅠ⠀ㅤﾠ]/gu;
+/** Characters that render as nothing: every format character and every default-ignorable code point. */
+const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
+
 /**
- * The text phrases are matched against: NFKD (full-width letters, ligatures, compatibility forms), combining marks
- * dropped (so "béats" reads "beats"), look-alike letters mapped to Latin. A scratch copy: numbers, labels and hashes keep the shown text.
+ * The text phrases are matched against: blank-looking letters as spaces, invisible characters (format and
+ * default-ignorable: zero-width characters, soft hyphens, direction marks and isolates, invisible operators, tag
+ * characters) dropped, NFKD (full-width and mathematical letters, ligatures, compatibility forms), combining marks
+ * dropped (so "béats" reads "beats"), look-alike letters mapped to Latin. A scratch copy: numbers, labels and hashes
+ * keep the shown text.
  */
 export function matchText(line: string): string {
   return line
+    .replace(BLANK_LETTERS, " ")
+    .replace(INVISIBLE, "")
     .normalize("NFKD")
     .replace(/\p{M}+/gu, "")
     .normalize("NFC")
     .replace(HOMOGLYPH_RE, (c) => HOMOGLYPHS[c] ?? c)
-    .replace(/[­᠎​-‍⁠﻿]/g, "");
+    .replace(INVISIBLE, "");
 }
 
 const ZERO_WIDTH = /[\u00ad\u180e\u200b-\u200d\u2060\ufeff]/g;
@@ -507,8 +731,8 @@ export function visibleLine(line: string, kind: Kind): string {
         const title = /\s(?:"([^"\n]*)"|'([^'\n]*)')\s*$/.exec(inner);
         return title ? `${text} ; ${title[1] ?? title[2]}` : text;
       })
-      .replace(/!?\[([^\]\n]*)\]\[[^\]\n]*\]/g, "$1") // [text][ref] -> text
-      .replace(/<!--.*?-->/g, " ") // a comment inside a line of prose renders as nothing
+      .replace(/!?\[([^\]\n]*)\]\[[^\]\n]*\]/g, "$1"); // [text][ref] -> text
+    t = stripInlineComments(t, " ") // a comment inside a line of prose renders as nothing (in inline code it shows)
       .replace(/<https?:[^<>\n]*>/g, " ") // autolinks
       .replace(/<\/?[A-Za-z][^<>\n]*>/g, (m) => tagReplacement(m)) // inline tags take no space; alt/title text kept
       .replace(/\\([!-/:-@[-`{-~])/g, "$1"); // backslash escapes
@@ -698,18 +922,68 @@ function givesMeasuredWeight(sentence: string): boolean {
   return /weight/i.test(sentence) && /(?<![\w.])0\.\d+/.test(sentence);
 }
 
+/** The sentence up to `start`: back to the previous ". ", "! ", "? " or blank line, emphasis and wraps as spaces. */
+function sentenceBefore(text: string, start: number): string {
+  const para = text.lastIndexOf("\n\n", start);
+  const before = text.slice(Math.max(para < 0 ? 0 : para, start - 240), start).replace(/[*_>\x60~|\\\s]+/g, " ");
+  return before.split(/[.!?]\s/).pop() ?? before;
+}
+
+/** The sentence from `end` on: up to the next ". ", "! ", "? ", table cell border or blank line, and its last mark. */
+function sentenceAfter(text: string, end: number): { rest: string; mark: string; next: number } {
+  const tail = text.slice(end);
+  const m = /[.!?](?=[\s*_)\]"'”’]|$)|\n[ \t>]*\n|\|/.exec(tail);
+  if (!m) return { rest: tail, mark: "", next: text.length };
+  return { rest: tail.slice(0, m.index), mark: m[0].trim(), next: end + m.index + m[0].length };
+}
+
+/**
+ * A stem inside a sentence that ends in "?": true if the answer that follows starts with "No" (the README's "Does the
+ * network alone do better than a well-tuned conformal rule? No"), false otherwise ("Did it not outperform the tuned
+ * rule? It did."); null if the sentence is not a question.
+ */
+export function questionAnsweredNo(text: string, end: number): boolean | null {
+  const after = sentenceAfter(text, end);
+  if (after.mark !== "?") return null;
+  const answer = text.slice(after.next).replace(/^[\s|*_>#:"'“”‘’()\[\]–—-]+/u, "");
+  return /^no(?![\p{L}\p{N}])/iu.test(answer);
+}
+
 /**
  * Whether the stem at `start` is negated (DIRECT_NEGATION, INVERTED_NEGATION) or asked (QUESTION), in the same
- * paragraph and the same sentence, with no affirming idiom (AFFIRMING) in the words just before it.
+ * paragraph and the same sentence, with no affirming idiom (AFFIRMING) in the words just before it and no double
+ * negation (DOUBLE_NEGATION) earlier in the sentence.
  */
 export function negatedAt(text: string, start: number): boolean {
-  const para = text.lastIndexOf("\n\n", start);
-  let before = text.slice(Math.max(para < 0 ? 0 : para, start - 80), start);
-  before = before.replace(/[*_>\x60~|\\\s]+/g, " ");
-  const sentence = before.split(/[.!?;:,()]\s/).pop() ?? before;
+  const whole = sentenceBefore(text, start);
+  const sentence = whole.split(/[;:,()]\s/).pop() ?? whole;
   if (AFFIRMING.test(sentence.split(/\s+/).slice(-6).join(" "))) return false;
+  if (DOUBLE_NEGATION.test(whole)) return false;
   const tail = sentence.endsWith(" ") ? sentence : `${sentence} `;
-  return DIRECT_NEGATION.test(tail) || INVERTED_NEGATION.test(tail) || QUESTION.test(tail);
+  return (
+    DIRECT_NEGATION.test(tail) ||
+    INVERTED_NEGATION.test(tail) ||
+    NEITHER_NOR.test(tail) ||
+    NOT_EVIDENCE.test(tail) ||
+    QUESTION.test(tail)
+  );
+}
+
+/**
+ * Whether a negatable stem matched at [start, end) passes: a question answered "No" passes and any other question
+ * fails (a negation inside a rhetorical question does not exempt it); otherwise a negation that governs the verb
+ * (`verb`, the start of the named group `v`, else the match start) or, for a stem whose subject comes first, the
+ * subject passes, and so does a "whether" that the rest of the sentence does not answer with yes.
+ */
+export function exemptAt(text: string, start: number, end: number, verb = start, subject?: number): boolean {
+  const q = questionAnsweredNo(text, end);
+  if (q !== null) return q;
+  const ok = negatedAt(text, verb) || (subject !== undefined && negatedAt(text, subject));
+  if (!ok) return false;
+  const at = subject ?? start;
+  const whether = QUESTION.test(`${sentenceBefore(text, verb)} `) || QUESTION.test(`${sentenceBefore(text, at)} `);
+  if (whether && AFFIRMED_AFTER.test(sentenceAfter(text, end).rest)) return false;
+  return true;
 }
 
 function finding(file: string, line0: number, rule: string, match: string, message: string): Finding {
@@ -725,9 +999,35 @@ function finding(file: string, line0: number, rule: string, match: string, messa
  * ("$50" is 50). Ordinals ("2nd") and hex fragments are not numbers.
  */
 const UNIT = String.raw`(?:%|pp|bps?|x|×|k|K|M|bn|B|wei|gwei|ETH|eth|REACT|lREACT|gas|h|hrs?|mins?|ms|s|secs?|d|days?|wk|yrs?|y)`;
-const NUM = new RegExp(String.raw`(?<![\w.§#@/\\])[−+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:${UNIT}(?!\w|\.\d))?(?!\w|\.\d)`, "g");
+// A "/" before a number hides it only when it is not a denominator ("docs/1" and "v1/2" are paths or names; "3/1000"
+// is a number).
+const NUM = new RegExp(
+  String.raw`(?<![\w.§#@\\])(?<![^\d]\/)(?<![A-Za-z_][\d.]*\d\/)[−+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:${UNIT}(?!\w|\.\d))?(?!\w|\.\d)`,
+  "g",
+);
 const MULTIPLIER: Record<string, number> = { k: 1e3, K: 1e3, M: 1e6, bn: 1e9, B: 1e9 };
 const MONTH = String.raw`(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)`;
+const DAY = String.raw`(?:[12]\d|3[01]|0?[1-9])(?!\d)(?:st|nd|rd|th)?`;
+/** "18 April 2026": a day before a month name is always a date. */
+const DAY_MONTH = new RegExp(String.raw`\b${DAY}\s+${MONTH}\b(?:,?\s+\d{4})?`, "g");
+/**
+ * "April 18, 2026", "April 18." : a month name and a day that ends the date (punctuation, the end, a year, a time,
+ * "at", "UTC" or a range). "July 97%" and "June 13 runs" are not dates.
+ */
+const MONTH_DAY = new RegExp(
+  String.raw`\b${MONTH}\s+${DAY}(?:,?\s+\d{4})?(?=\s*(?:[,.;:)\]|]|$|\d{4}\b|\d{1,2}:\d{2}|at\b|UTC\b|[–-]\s*\d|to\b|and\b))`,
+  "g",
+);
+/** A section reference: § and a number, chained only by further § numbers ("§4, §5", "§4.5–§4.6", "§4.1–4.5"). */
+const SECTION_CHAIN =
+  /§\s*\d+(?:\.\d+)*[a-z]?(?:\s*(?:,|and|&|–|-|to)\s*§\s*\d+(?:\.\d+)*[a-z]?)*(?:[–-]\d+(?:\.\d+)+)?/g;
+/** "section 6", "sections 3": only the first number after the word. */
+const SECTION_WORD = /\bsections?\s+\d+(?:\.\d+)*(?![\d.]*\s*(?:%|pp\b|bps?\b|times\b|x\b|×))/gi;
+/** An inline code span that holds only a number with its unit ("`12x`", "`97%`"): checked like prose. */
+const CODE_NUMBER = new RegExp(String.raw`^\s*[−+-]?\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s*(?:${UNIT}|times)?\s*$`);
+/** A unit after a 4-digit number makes it a quantity, not a year ("2048 ETH"). */
+const UNIT_AFTER =
+  /^\s*(?:%|pp\b|bps?\b|x\b|×|times\b|wei\b|gwei\b|ETH\b|eth\b|t?WETH\b|l?REACT\b|USDC?\b|gas\b|ticks?\b|blocks?\b|labels?\b|episodes?\b|markets?\b|stuck\b|minutes?\b|mins?\b|hours?\b|h\b|s\b|seconds?\b|days?\b|runs?\b|lenders?\b|depositors?\b|requests?\b|tapes?\b|crunch(?:es)?\b|onsets?\b|clusters?\b|events?\b|pokes?\b|publishes\b)/;
 
 export interface NumberToken {
   /** As shown, with a glued unit ("12x", "10k"). */
@@ -744,22 +1044,29 @@ export interface NumberToken {
   ratio?: boolean;
 }
 
-/** The numbers a reader sees in one line of prose: no dates, times, hashes, URLs, inline code or list markers. */
+/**
+ * The numbers a reader sees in one line of prose (NFKC first): no dates, times, hashes, URLs, list markers, heading
+ * numbering, § references, years, or inline code other than a bare number with its unit.
+ */
 export function numberTokens(line: string): NumberToken[] {
   const t = line
-    .replace(/`[^`]*`/g, " ")
+    .normalize("NFKC")
+    .replace(/(?<!`)(`+)(?!`)(.*?[^`])\1(?!`)/g, (_m, _ticks: string, inner: string) =>
+      CODE_NUMBER.test(inner) ? ` ${inner.trim()} ` : " ",
+    )
     .replace(/\]\([^)]*\)/g, "]")
     .replace(/<https?:[^>]*>/g, " ")
     .replace(/https?:\/\/\S+/g, " ")
-    .replace(/0x[0-9a-fA-F]+(?:…[0-9a-fA-F]*)?/g, " ")
-    .replace(/\b[0-9a-fA-F]{4,}…[0-9a-fA-F]{2,}\b/g, " ")
+    .replace(/0x[0-9a-fA-F]+(?:(?:…|\.\.\.)[0-9a-fA-F]*)?/g, " ")
+    .replace(/\b[0-9a-fA-F]{4,}(?:…|\.\.\.)[0-9a-fA-F]{2,}\b/g, " ")
     .replace(/\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?Z?)?/g, " ")
-    .replace(new RegExp(String.raw`\b\d{1,2}(?:st|nd|rd|th)?\s+${MONTH}\b(?:,?\s+\d{4})?`, "g"), " ")
-    .replace(new RegExp(String.raw`\b${MONTH}\s+\d{1,2}(?:st|nd|rd|th)?\b(?:,?\s+\d{4})?`, "g"), " ")
+    .replace(DAY_MONTH, " ")
+    .replace(MONTH_DAY, " ")
     .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, " ")
     .replace(/\b95\s?%\s?(?=CI\b|confidence\b)/g, " ")
-    .replace(/(?:\bsections?|§)\s*\d+(?:\.\d+)*(?:\s*(?:,|and|–|-)\s*§?\d+(?:\.\d+)*)*/gi, " ")
-    .replace(/^\s*(?:>\s*)*#{1,6}\s+(?:\d+(?:\.\d+)*\.?\s+)?/, " ")
+    .replace(SECTION_CHAIN, " ")
+    .replace(SECTION_WORD, " ")
+    .replace(/^\s*(?:>\s*)*#{1,6}\s+(?:\d+(?:\.\d+)*\.?\s+(?=[\p{Lu}\x60*_[(]))?/u, " ")
     .replace(/^\s*(?:>\s*)*\d+[.)]\s+/, " ");
   const out: NumberToken[] = [];
   for (const m of t.matchAll(NUM)) {
@@ -768,7 +1075,8 @@ export function numberTokens(line: string): NumberToken[] {
     const unit = raw.slice(num.length);
     const base = Number(num.replace(/,/g, "").replace("−", "-"));
     if (!Number.isFinite(base)) continue;
-    if (!unit && /^\d{4}$/.test(raw) && base >= 1990 && base <= 2099) continue; // a year
+    const yearLike = /^\d{4}$/.test(raw) && base >= 1990 && base <= 2099;
+    if (!unit && yearLike && !UNIT_AFTER.test(t.slice((m.index ?? 0) + raw.length))) continue; // a year
     if (/^(?:s|d)$/.test(unit) && /^\d{4}$/.test(num) && base >= 1990 && base <= 2099) continue; // "1990s"
     const after = unit ? unit : t.slice((m.index ?? 0) + raw.length);
     const tok: NumberToken = { raw, value: base };
@@ -854,6 +1162,8 @@ export function loadPreregNumbers(path: string): KnownNumber[] | null {
   if (Array.isArray(entries) && entries.length > 0 && entries.every((e) => e && typeof e === "object" && !Array.isArray(e))) {
     for (const e of entries as Record<string, unknown>[]) {
       if (e.matches === false) continue;
+      // Never checked against its source (e.g. 32,768 fuzz runs: no recorded run): not a source for any number.
+      if (e.checked === false && e.matches !== true) continue;
       // Red-team numbers count only once reproduced (spec section 11 source tags; this file's own header).
       const said = `${String(e.study ?? "")} ${String(e.note ?? "")}`;
       const unreproduced = /not\s+(?:yet\s+)?reproduced/i.test(said) || /\[RT2\b/.test(String(e.source ?? ""));
@@ -883,11 +1193,13 @@ export function loadPreregNumbers(path: string): KnownNumber[] | null {
 // ---------------------------------------------------------------------------------------------------------------
 
 function ruleName(r: PhraseRule): string {
+  if (r.name) return r.name;
   if (r.when === "r12-open") return "r12";
   return r.item === 0 ? "never" : `must-not-${r.item}`;
 }
 
 function why(r: PhraseRule): string {
+  if (r.note) return r.note;
   switch (r.when) {
     case "r12-open":
       return "FR-level twin wording while R12 is open (spec §10); say: state computed by the identical bytecode in Foundry; brain kernels bit-exact with ReferenceBrain";
@@ -929,7 +1241,9 @@ export function lintText(text: string, file: string, opts: LintOptions = {}): Fi
       const line = lineAt(s, start);
       if (TIER_EXEMPT.test(m[0])) continue;
       if (taken.some(([a, b]) => start < b && a < end)) continue;
-      if (r.negatable && negatedAt(s.visible, start)) continue;
+      const groups = (m as RegExpMatchArray & { indices?: { groups?: Record<string, [number, number] | undefined> } })
+        .indices?.groups;
+      if (r.negatable && exemptAt(s.visible, start, end, groups?.v?.[0] ?? start, groups?.s?.[0])) continue;
       if (r.when === "unlabelled" && labelledAt(s, line, OLD_LABEL)) continue;
       if (r.when === "no-measured-weight" && givesMeasuredWeight(sentenceAt(s.visible, start, end))) continue;
       taken.push([start, end]);
@@ -941,24 +1255,11 @@ export function lintText(text: string, file: string, opts: LintOptions = {}): Fi
     const known = opts.numbers.map(asKnown);
     const ns = kind === "html" ? structure(htmlText(text, true), kind, file, []) : s;
     const until = Math.min(opts.numbersBeforeLine ?? Infinity, ns.lines.length + 1) - 1;
-    let inComment = false;
     for (let i = 0; i < until; i++) {
       if (ns.skipped[i] || ns.inCode[i]) continue;
-      let line = ns.shown[i];
-      // HTML comments in Markdown, including multi-line ones.
-      if (inComment) {
-        const end = line.indexOf("-->");
-        if (end < 0) continue;
-        line = line.slice(end + 3);
-        inComment = false;
-      }
-      line = line.replace(/<!--[\s\S]*?-->/g, " ");
-      const open = line.indexOf("<!--");
-      if (open >= 0) {
-        line = line.slice(0, open);
-        inComment = true;
-      }
-      const unknown = numberTokens(line).filter((t) => !isKnownNumber(t, known));
+      // HTML comments are already out of the shown text, where Markdown hides them (blankMultilineComments,
+      // visibleLine) and in HTML pages (htmlText); a `<!--` left in it shows as text.
+      const unknown = numberTokens(ns.shown[i]).filter((t) => !isKnownNumber(t, known));
       if (unknown.length && !labelledAt(ns, i, STUDY_LABEL)) {
         for (const t of unknown) {
           findings.push(
@@ -979,10 +1280,18 @@ export interface RepoResult {
   numbersActive: boolean;
 }
 
+/**
+ * Build output and dependencies under app/ (git-ignored there, so CI never sees them) and lockfiles: the lint reads the
+ * sources the page is built from, the same locally as in CI.
+ */
+const SKIP_DIRS = new Set(["node_modules", "dist", "build", "generated", "coverage"]);
+const SKIP_FILES = new Set(["package-lock.json", "pnpm-lock.yaml", "yarn.lock"]);
+
 function walkFiles(dir: string): string[] {
   const out: string[] = [];
   for (const name of readdirSync(dir).sort()) {
-    if (name === "node_modules" || name.startsWith(".")) continue;
+    if (name.startsWith(".") || SKIP_FILES.has(name)) continue;
+    if (SKIP_DIRS.has(name) && statSync(join(dir, name)).isDirectory()) continue;
     const p = join(dir, name);
     if (statSync(p).isDirectory()) out.push(...walkFiles(p));
     else out.push(p);
@@ -992,15 +1301,20 @@ function walkFiles(dir: string): string[] {
 
 const TEXT_EXT = new Set([".md", ".markdown", ".html", ".htm", ".svg", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".css", ".json", ".txt"]);
 
-/** The default targets that exist under root, plus every text file under app/. */
+/**
+ * The default targets that exist under root, plus every text file under app/ (the live page's prose under
+ * app/src/content/ included). A missing target, a missing app/ and a missing app/src/content/ are listed, not errors.
+ */
 export function targetFiles(root: string): { files: string[]; missing: string[] } {
   const files: string[] = [];
   const missing: string[] = [];
   for (const t of TARGETS) (existsSync(join(root, t)) ? files : missing).push(t);
   const app = join(root, APP_DIR);
   if (existsSync(app) && statSync(app).isDirectory()) {
-    for (const p of walkFiles(app)) if (TEXT_EXT.has(extname(p).toLowerCase())) files.push(relative(root, p));
+    for (const p of walkFiles(app)) if (TEXT_EXT.has(extname(p).toLowerCase())) files.push(relative(root, p).split("\\").join("/"));
   }
+  const content = join(root, APP_CONTENT_DIR);
+  if (!(existsSync(content) && statSync(content).isDirectory())) missing.push(`${APP_CONTENT_DIR}/`);
   return { files, missing };
 }
 
@@ -1012,6 +1326,7 @@ export function lintFiles(root: string, files: string[], opts: { r12Open?: boole
     const norm = rel.split("\\").join("/");
     const kind = kindOf(norm);
     const inApp = norm.startsWith(`${APP_DIR}/`);
+    // J13 also covers the text of app/ pages: HTML, SVG and the Markdown prose under app/src/content/ (not code).
     const checkNumbers = NUMBER_SCOPE.has(norm) || (inApp && kind !== "code");
     let numbersBeforeLine: number | undefined;
     if (norm === "README.md") {
