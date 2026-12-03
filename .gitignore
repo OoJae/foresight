@@ -20,3 +20,6 @@ research/cache/
 .vitest/
 # private assistant notes (a copy of the session's auto-memory): never part of the public submission
 builfplan.md
+
+# forge simulation records (fork rehearsals); real broadcast records are committed
+broadcast/**/dry-run/
