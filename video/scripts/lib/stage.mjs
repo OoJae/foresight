@@ -3,7 +3,6 @@
 //
 // Tokens in a scene file:  {{t:KEY}} an on-screen string of script.md (HTML-escaped)
 //                          {{html:NAME}} a fragment built here from the data, {{json:NAME}} a JSON value
-//                          <!--{{if:V}}--> ... <!--{{end:V}}--> kept only for r4's variant V (diff or honest)
 
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -35,7 +34,7 @@ const PALETTE = {
 
 /** Fragments and JSON values the scenes ask for. Every key a fragment reads is recorded in usedKeys. */
 function fragments(film, usedKeys) {
-  const { screen, demo, s02, o2, team, bars, kelp } = film;
+  const { screen, demo, mini, team, bars, kelp } = film;
   const S = (k) => {
     const v = screen[k];
     if (v === undefined) throw new Error(`on-screen key ${k} missing from script.md`);
@@ -51,6 +50,8 @@ function fragments(film, usedKeys) {
   const lowerThird = colon > 0 ? `<b>${esc(title.slice(0, colon + 1))}</b> ${esc(title.slice(colon + 2))}` : esc(title);
   const mark = demo.fixture ? `<div class="fixture-mark" data-layout-ignore>${esc(S("all.fixture"))}</div>` : "";
   const venue = esc(demo.fixture ? S("all.fixtureVenue") : S("all.replay"));
+  // make demo's count at 1:15 and the 1:35 strip: make demo's own measurement, labelled with its window (docs/video.md)
+  const windowVenue = esc(demo.fixture ? S("all.fixtureVenue") : S("all.window"));
   const r1 = chartUtilization(demo.hero, {
     width: 1020,
     height: 580,
@@ -63,88 +64,62 @@ function fragments(film, usedKeys) {
     thresholdBp: Number(film.spec.values.materialPp) * 100,
     labels: { net: S("r5.stripNet"), threshold: S("r5.stripThreshold"), ens: S("r5.stripEns"), u: S("r1.chartU") },
   });
-  const chain = demo.chain
-    .map(
-      (e, i) =>
-        (i ? `<div class="r3-ev-arrow">→</div>` : "") +
-        `<div class="r3-ev" id="r3-ev-${i}"><div class="r3-ev-name">${esc(e.event)}</div><div class="r3-ev-hash">${esc(short(e.hash))}</div></div>`,
-    )
-    .join("");
-  const s02Head = cols("r3.s02Cols");
-  const s02table =
-    `<thead><tr>${s02Head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>` +
-    s02.loops
-      .map((l) =>
-        l.skip
-          ? `<tr class="skip" id="r3-s02-${l.n}"><td>${esc(l.n)}</td><td class="outcome">${esc(l.outcome)}</td><td>${esc(short(l.ping))}</td><td>${esc(short(l.skip))}</td><td>—</td><td>—</td></tr>`
-          : `<tr id="r3-s02-${l.n}"><td>${esc(l.n)}</td><td class="outcome">${esc(l.outcome)}</td><td>${esc(short(l.ping))}</td><td>${esc(short(l.poke))}</td><td>${esc(short(l.processed))}</td><td>${esc(short(l.ack))}</td></tr>`,
+  // a leg's chain, as the record names it, shown with the script's own word for it
+  const chainName = (c) => {
+    const k = { "Base Sepolia": "all.base", Lasna: "all.lasna" }[c];
+    if (!k) throw new Error(`reports/mini-onchain.json: unknown chain "${c}"`);
+    const v = S(k);
+    if (v !== c) throw new Error(`script.md ${k} ("${v}") is not the record's chain name "${c}"`);
+    return v;
+  };
+  // one on-chain loop as boxes in order: each with its chain, its role (script.md) and its transaction's short hash
+  const loopBoxes = (id, legs, keys) => {
+    if (legs.length !== keys.length) throw new Error(`${id}: ${legs.length} legs, ${keys.length} labels in script.md`);
+    return legs
+      .map(
+        (l, i) =>
+          (i ? `<div class="r3-ev-arrow">→</div>` : "") +
+          `<div class="r3-ev ${l.chain === "Lasna" ? "lasna" : "base"}" id="${id}-${i}"><div class="r3-ev-chain">${esc(chainName(l.chain))}</div>` +
+          `<div class="r3-ev-name">${esc(S(keys[i]))}</div><div class="r3-ev-hash">${esc(short(l.tx))}</div></div>`,
       )
-      .join("") +
-    `</tbody>`;
-  const f = s02.first;
-  const s02full = [
-    [s02Head[2], f.ping],
-    [s02Head[3], f.poke],
-    [s02Head[4], f.processed],
-    [s02Head[5], f.ack],
-  ]
-    .map(([label, h]) => `<div class="r8-hash"><span>${esc(label)}</span>${esc(h)}</div>`)
-    .join("");
-  const chainFull = demo.chainHash ? `<div class="r8-hash">${esc(demo.chainHash)}</div>` : "";
-  // O2: one column per cron tick, one square per delivery (filled: arrived with the data word intact)
-  const ticks = Number(o2.values.ticks);
-  const intact = Number(o2.values.received) - Number(o2.values.bad);
-  const perTick = Number(o2.values.expected) / ticks;
-  let k = 0;
-  const o2dots = Array.from({ length: ticks }, (_, t) => {
-    const sq = Array.from({ length: perTick }, () => `<div class="r3-o2-d${k++ < intact ? "" : " hollow"}" id="r3-o2-d-${k}"></div>`).join("");
-    return `<div class="r3-o2-tick" id="r3-o2-tick-${t}">${sq}</div>`;
-  }).join("");
-  const o2Head = cols("r3.o2Cols");
-  const o2rows = [
-    [o2Head[0], o2.probe],
-    [o2Head[1], o2.deploy.tx],
-    [o2Head[2], o2.stop.tx],
-  ];
-  const o2table = o2rows.map(([label, h], i) => `<div class="r3-o2-row" id="r3-o2-row-${i}"><span>${esc(label)}</span>${esc(short(h))}</div>`).join("");
-  const o2full = o2rows.map(([label, h]) => `<div class="r8-hash"><span>${esc(label)}</span>${esc(h)}</div>`).join("");
+      .join("");
+  };
+  const gateKeys = ["r3.g1", "r3.g2", "r3.g3", "r3.g4", "r3.g5"];
+  const gateBoxes = loopBoxes("r3-g", mini.gateLoop, gateKeys);
+  const runBoxes = loopBoxes("r3-v", mini.heldRun, ["r3.v1", "r3.v2", "r3.v3", "r3.v4", "r3.v5"]);
+  const full = (label, h) => `<div class="r8-hash"><span>${esc(label)}</span>${esc(h)}</div>`;
+  const pCols = cols("r8.frozenCols");
+  const preregFull = full(pCols[0], film.prereg.values.commitFull) + full(pCols[1], film.prereg.values.sha256);
+  const registryFull = full(S("r8.registryCol"), mini.registry.tx);
+  const lockFull = full(S("r8.lockCol"), mini.lock.tx);
+  const gateFull = mini.gateLoop.map((l, i) => full(`${S(gateKeys[i]).replace(/:.*$/, "")} (${chainName(l.chain)})`, l.tx)).join("");
   const demoNote = opt("r8.demoNote") ? `<div id="r8-demo-note">${esc(S("r8.demoNote"))}</div>` : "";
-  let diffTable = "";
-  if (demo.diff) {
-    diffTable =
-      `<thead><tr>${cols("r4.diffCols").map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>` +
-      demo.diff.markets
-        .map(
-          (m) =>
-            `<tr class="${m.highlight ? "hl" : ""}" id="r4-m-${esc(m.market)}"><td>${esc(m.market)}</td><td>${esc(m.q90)}</td><td>${esc(m.bot)}</td><td class="fs">${esc(m.foresight)}</td></tr>`,
-        )
-        .join("") +
-      `</tbody>`;
-  }
+  // vault B's runs on chain, one line each, in the record's order (the keys name each run by its request id)
+  const runLines = mini.runsB
+    .map((r, i) => `<div class="r4-run-line" id="r4-run-${i}">${esc(S(`r4.run${r.requestId.slice(-3)}`))}</div>`)
+    .join("");
   const d9 = esc(team.values.d9);
   return {
     html: {
       "fixtureTag.r1": tag,
-      "fixtureTag.r3": tag,
-      lowerThird,
-      o2dots,
-      o2table,
-      o2full,
-      demoNote,
       "fixtureTag.r4": tag,
       "fixtureTag.r5": tag,
+      lowerThird,
+      demoNote,
       "fixtureMark.r1": mark,
       "fixtureMark.r5": mark,
       "venue.hero": venue,
-      "venue.diff": venue,
-      "venue.loop": esc(demo.fixture ? S("r3.harness") : S("all.replay")),
+      "venue.window": windowVenue,
+      "venue.strip": windowVenue,
       "chart.r1": r1.svg,
       "chart.r5": r5.svg,
-      chain,
-      s02table,
-      s02full,
-      chainFull,
-      diffTable,
+      gateBoxes,
+      runBoxes,
+      runLines,
+      preregFull,
+      registryFull,
+      lockFull,
+      gateFull,
       d9,
     },
     json: {
@@ -159,7 +134,7 @@ function fragments(film, usedKeys) {
 }
 
 function fillTokens(src, file, film, fr, usedKeys) {
-  let out = src.replace(/<!--\{\{if:(\w+)\}\}-->([\s\S]*?)<!--\{\{end:\1\}\}-->/g, (_, v, body) => (v === film.variant ? body : ""));
+  let out = src;
   out = out.replace(/\{\{(t|html|json):([^}]+)\}\}/g, (_, kind, key) => {
     if (kind === "t") {
       const v = film.screen[key];

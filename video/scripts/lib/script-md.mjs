@@ -57,11 +57,10 @@ export function clock(s) {
 }
 
 /**
- * A Variant cell: empty (always used) or tags that must all hold for the entry to be used. `diff` and `honest` pick
- * r4's row (the demo file lists a differing run, or none); `fixture` and `real` say whether the demo file is the
- * synthetic fixture (until F1) or make demo's own output (after F1).
+ * A Variant cell: empty (always used) or tags that must all hold for the entry to be used. `fixture` and `real` say
+ * whether the demo file is the synthetic fixture (a harness check, never shown) or make demo's own output.
  */
-export const VARIANT_TAGS = new Set(["diff", "honest", "fixture", "real"]);
+export const VARIANT_TAGS = new Set(["fixture", "real"]);
 function variants(cell, where) {
   const v = (cell ?? "").split(/[\s,]+/).filter(Boolean);
   for (const tag of v) if (!VARIANT_TAGS.has(tag)) throw new Error(`script.md: ${where}: unknown variant "${tag}" (want ${[...VARIANT_TAGS].join(", ")})`);

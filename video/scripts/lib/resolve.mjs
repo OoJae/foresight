@@ -1,7 +1,7 @@
 // Fills the {source:key} placeholders of script.md from the sources, and records where every value came from
 // (reports/video/build/values.json; video/README.md lists the same map).
 
-export function makeResolver({ numbers, kelp, spec, team, s02, o2, demo }) {
+export function makeResolver({ numbers, kelp, spec, team, mini, demo, prereg }) {
   const used = new Map();
   const lookup = (src, key) => {
     switch (src) {
@@ -23,17 +23,17 @@ export function makeResolver({ numbers, kelp, spec, team, s02, o2, demo }) {
         if (!(key in team.values)) throw new Error(`{team:${key}}: unknown key`);
         return { value: team.values[key], file: team.path, at: key, label: "team code (pinned submodule)" };
       }
-      case "s02": {
-        if (!(key in s02.values)) throw new Error(`{s02:${key}}: unknown key`);
-        return { value: s02.values[key], file: s02.path, at: key, label: "S0.2 (On-chain test)" };
-      }
-      case "o2": {
-        if (!(key in o2.values)) throw new Error(`{o2:${key}}: unknown key`);
-        return { value: o2.values[key], file: o2.files.join(", "), at: key, label: "O2 (On-chain test)" };
+      case "mini": {
+        if (!(key in mini.values)) throw new Error(`{mini:${key}}: unknown key`);
+        return { value: mini.values[key], file: mini.files.join(", "), at: key, label: "On-chain replay (the Mini, 2026-12-03), no claims" };
       }
       case "demo": {
         if (!(key in demo.values)) throw new Error(`{demo:${key}}: unknown key (the demo file may lack it: ${demo.path})`);
         return { value: demo.values[key], file: demo.path, at: key, label: demo.fixture ? "make demo-loop, Foundry (synthetic fixture)" : "make demo, Foundry" };
+      }
+      case "prereg": {
+        if (!(key in prereg.values)) throw new Error(`{prereg:${key}}: unknown key`);
+        return { value: prereg.values[key], file: `${prereg.path}, ${prereg.file}, git`, at: key, label: "pre-registration freeze (F1), git" };
       }
       default:
         throw new Error(`unknown placeholder source "${src}"`);

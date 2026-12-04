@@ -58,6 +58,10 @@ function weight(s) {
 
 const MAX_WORDS = 10;
 
+// a long clause is cut before one of these words when one sits near the even cut, so a group never ends mid-phrase
+// ("… more idle" / "than the team's bot", not "… point more" / "idle than …")
+const CUT_BEFORE = new Set(["than", "and", "as", "at", "by", "with", "that", "because", "but", "from", "while", "without", "over", "against"]);
+
 /** Cuts a line into caption groups at clause marks, then at about MAX_WORDS words. */
 export function cutCaption(text) {
   // clause marks are a comma, semicolon, colon or full stop followed by a space (never the comma inside 25,133)
@@ -68,8 +72,24 @@ export function cutCaption(text) {
     if (words.length <= MAX_WORDS) groups.push(words);
     else {
       const n = Math.ceil(words.length / MAX_WORDS);
-      const size = Math.ceil(words.length / n);
-      for (let i = 0; i < words.length; i += size) groups.push(words.slice(i, i + size));
+      let from = 0;
+      for (let k = 1; k < n; k++) {
+        const even = Math.round((k * words.length) / n);
+        const near = [0, 1, -1, 2, -2, 3, -3]
+          .map((o) => even + o)
+          .find(
+            (i) =>
+              i - from >= 3 &&
+              words.length - i >= 3 &&
+              i - from <= MAX_WORDS + 2 &&
+              words.length - i <= (n - k) * (MAX_WORDS + 2) &&
+              CUT_BEFORE.has(words[i].toLowerCase()),
+          );
+        const cut = near ?? even;
+        groups.push(words.slice(from, cut));
+        from = cut;
+      }
+      groups.push(words.slice(from));
     }
   }
   // fold a one- or two-word scrap into its neighbour (before, or after when it opens the line)
@@ -89,7 +109,11 @@ export function cutCaption(text) {
   return groups.map((g) => g.join(" "));
 }
 
-/** Caption groups with times: spread over each line by spoken weight; held across short pauses. */
+/**
+ * Caption groups with times: spread over each line by spoken weight. A line's last caption bridges the short pause to
+ * the next line of the same row; the last line of a row clears its caption when its voice ends, so no caption is held
+ * over a scene's fade-out or the next scene's fade-in.
+ */
 export function captions(placedLines) {
   const out = [];
   placedLines.forEach((l, li) => {
@@ -104,8 +128,7 @@ export function captions(placedLines) {
     });
     const next = placedLines[li + 1];
     const last = out[out.length - 1];
-    const hold = next ? Math.min(next.start, l.end + 0.9) : l.end + 1.2;
-    last.end = Math.max(last.end, hold);
+    last.end = next && next.row === l.row ? Math.min(next.start, l.end + 0.9) : l.end;
   });
   for (let i = 0; i + 1 < out.length; i++) out[i].end = Math.min(out[i].end, out[i + 1].start);
   return out.map((c, i) => ({ id: `cap-${i}`, ...c, start: round(c.start), end: round(c.end) }));

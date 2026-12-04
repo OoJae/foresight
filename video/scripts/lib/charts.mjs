@@ -125,7 +125,8 @@ export function chartForecast(hero, { width, height, thresholdBp, labels }) {
     `<defs><clipPath id="r5-q-clip-path"><rect id="r5-q-clip" x="0" y="0" width="${width}" height="${height}"/></clipPath></defs>` +
     `<path d="${uPath}" class="u-line faint"/>` +
     `<path d="${qPath}" class="q-line" clip-path="url(#r5-q-clip-path)"/>` +
-    `<text id="r5-u-label" x="${width - padRLabel}" y="${top + 30}" text-anchor="end" class="series-label u">${esc(labels.u)}</text>` +
+    // top left: the forecast can reach 1 at the window's end (a locked market), where a right-hand label would sit on it
+    `<text id="r5-u-label" x="${padL + 8}" y="${top + 30}" class="series-label u">${esc(labels.u)}</text>` +
     `<line class="axis" x1="${padL}" x2="${width - padR}" y1="${top + mainH}" y2="${top + mainH}"/>` +
     `<g id="r5-s1">${strip(hero.netBp, s1Top, stripH, "bar net", "r5-net", thresholdBp)}</g>` +
     `<text id="r5-s1-label" x="${padL}" y="${s1Top - 46}" class="series-label net">${esc(labels.net)}</text>` +

@@ -2,58 +2,49 @@
 <html>
   <head>
     <meta charset="UTF-8" />
-    <!-- Beat two, 0:45 (fallback): the loop in Foundry, then the two on-chain transport checks, each with its own hashes: S0.2 (the nested poke) and O2 (the split tick's continuation). -->
+    <!-- Beat two, 0:45, on chain (the Mini, 2026-12-03): the trace check's miss first, kept on screen; the three-box diagram with the team's bytecode; then the gate's opening as one publish loop (five transactions, short hashes), its poke held back, and the run of the team's scheduler that held it back (five transactions). Every hash comes from reports/mini-onchain.json's showcase, through the build. -->
   </head>
   <body>
     <template>
       <style>
         #root { position: absolute; inset: 0; }
+        #r3-miss { position: absolute; left: 120px; top: 128px; width: 1680px; padding: 12px 22px 14px; border-left: 8px solid var(--flag); border-radius: 0 10px 10px 0; background: rgba(180, 35, 24, 0.07); }
+        #r3-miss-line { font: 700 32px/1.25 var(--font-text); color: var(--ink); }
+        #r3-miss-tag { display: inline-block; margin-right: 14px; padding: 2px 12px; border-radius: 6px; background: var(--flag); color: #ffffff; font: 800 28px/1.25 var(--font-text); vertical-align: 2px; }
+        #r3-miss-why { margin-top: 6px; font: 500 26px/1.3 var(--font-text); color: var(--ink-2); }
         #r3-a { position: absolute; inset: 0; }
-        #r3-boxes { position: absolute; left: 120px; top: 176px; width: 1680px; display: flex; align-items: center; gap: 0; }
-        .r3-box { flex: 0 0 auto; width: 330px; height: 128px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 18px; border-radius: 12px; border: 3px solid var(--rule-strong); background: var(--panel); font: 700 32px/1.2 var(--font-text); color: var(--ink); }
+        #r3-boxes { position: absolute; left: 120px; top: 282px; width: 1680px; display: flex; align-items: center; }
+        .r3-box { flex: 0 0 auto; width: 330px; height: 120px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 18px; border-radius: 12px; border: 3px solid var(--rule-strong); background: var(--panel); font: 700 32px/1.2 var(--font-text); color: var(--ink); }
         .r3-box.fs { border-color: var(--q); color: var(--q-text); }
         .r3-box.team { border-color: var(--team); background: var(--team-wash); }
         .r3-arrow { flex: 1 1 auto; height: 24px; position: relative; }
         .r3-arrow::before { content: ""; position: absolute; left: 10px; right: 18px; top: 10px; height: 4px; background: var(--ink-2); }
         .r3-arrow::after { content: ""; position: absolute; right: 6px; top: 2px; border-left: 16px solid var(--ink-2); border-top: 10px solid transparent; border-bottom: 10px solid transparent; }
-        #r3-bracket { position: absolute; left: 1020px; top: 322px; width: 780px; height: 22px; border: 4px solid var(--team); border-top: none; border-radius: 0 0 10px 10px; }
-        #r3-unchanged { position: absolute; left: 1020px; top: 360px; width: 780px; text-align: center; font: 800 34px/1.2 var(--font-text); color: var(--ink); }
-        #r3-venue { position: absolute; left: 120px; top: 366px; width: 900px; font: 800 34px/1.25 var(--font-text); color: var(--ink); }
-        #r3-harness { position: absolute; left: 120px; top: 452px; width: 880px; font: 500 28px/1.25 var(--font-text); color: var(--ink-2); }
-        #r3-fixture { position: absolute; right: 120px; top: 446px; white-space: nowrap; }
-        #r3-chain { position: absolute; left: 120px; top: 560px; width: 1680px; }
-        #r3-chain-title { font: 700 30px/1.2 var(--font-text); color: var(--ink); }
-        #r3-events { margin-top: 18px; display: flex; align-items: stretch; gap: 14px; }
-        .r3-ev { flex: 1 1 0; padding: 14px 16px; border-radius: 10px; background: var(--panel); border: 2px solid var(--rule-strong); }
-        .r3-ev-name { font: 700 28px/1.2 var(--font-text); color: var(--ink); white-space: nowrap; }
-        .r3-ev-hash { margin-top: 8px; font: 500 28px/1.2 var(--font-mono); color: var(--q-text); white-space: nowrap; }
-        .r3-ev-arrow { flex: 0 0 22px; align-self: center; font: 700 30px/1 var(--font-text); color: var(--ink-2); }
-        #r3-chain-note { margin-top: 16px; font: 500 28px/1.2 var(--font-text); color: var(--ink-2); }
-        .r3-check { position: absolute; inset: 0; }
-        .r3-title { position: absolute; left: 120px; top: 150px; font: 900 56px/1.1 var(--font-text); color: var(--ink); }
-        .r3-label { position: absolute; left: 120px; top: 224px; font: 600 30px/1.2 var(--font-text); color: var(--ink-2); }
-        #r3-s02-table { position: absolute; left: 120px; top: 276px; width: 1680px; border-collapse: collapse; }
-        #r3-s02-table th { text-align: left; font: 700 28px/1.2 var(--font-text); color: var(--ink-2); padding: 5px 14px 7px 0; border-bottom: 3px solid var(--rule-strong); }
-        #r3-s02-table td { font: 500 28px/1.1 var(--font-mono); color: var(--ink); padding: 3px 14px 3px 0; border-bottom: 2px solid var(--rule); white-space: nowrap; }
-        #r3-s02-table td.outcome { font-family: var(--font-text); font-weight: 600; }
-        #r3-s02-table tr.skip td { color: var(--ink-2); }
-        #r3-s02-tally { position: absolute; left: 120px; top: 784px; width: 1680px; font: 800 32px/1.25 var(--font-text); color: var(--ink); }
-        #r3-s02-note { position: absolute; left: 120px; top: 834px; width: 1680px; font: 500 28px/1.3 var(--font-text); color: var(--ink-2); }
-        #r3-o2-what { position: absolute; left: 120px; top: 284px; width: 1560px; font: 500 30px/1.35 var(--font-text); color: var(--ink); }
-        #r3-o2-pict { position: absolute; left: 120px; top: 400px; display: flex; gap: 26px; align-items: flex-end; }
-        .r3-o2-tick { display: flex; flex-direction: column; gap: 8px; }
-        .r3-o2-d { width: 50px; height: 50px; border-radius: 8px; background: var(--q); }
-        .r3-o2-d.hollow { background: transparent; border: 3px solid var(--rule-strong); }
-        #r3-o2-pict-label { position: absolute; left: 120px; top: 528px; font: 500 28px/1.2 var(--font-text); color: var(--ink-2); }
-        #r3-o2-tally { position: absolute; left: 120px; top: 586px; width: 1680px; font: 800 36px/1.25 var(--font-text); color: var(--ink); }
-        #r3-o2-rows { position: absolute; left: 120px; top: 654px; }
-        .r3-o2-row { font: 500 28px/1.4 var(--font-mono); color: var(--q-text); white-space: nowrap; }
-        .r3-o2-row span { display: inline-block; width: 260px; font-family: var(--font-text); font-weight: 600; color: var(--ink-2); }
-        #r3-o2-note { position: absolute; left: 120px; top: 806px; width: 1680px; font: 600 28px/1.3 var(--font-text); color: var(--ink-2); }
+        #r3-chains { position: absolute; left: 120px; top: 414px; width: 1680px; display: flex; justify-content: space-between; }
+        .r3-chain { width: 330px; text-align: center; font: 700 24px/1.2 var(--font-text); letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-2); }
+        #r3-bracket { position: absolute; left: 1020px; top: 456px; width: 780px; height: 22px; border: 4px solid var(--team); border-top: none; border-radius: 0 0 10px 10px; }
+        #r3-unchanged { position: absolute; left: 1020px; top: 494px; width: 780px; text-align: center; font: 800 30px/1.25 var(--font-text); color: var(--ink); }
+        #r3-venue-a { position: absolute; left: 120px; top: 640px; width: 1200px; font: 800 32px/1.3 var(--font-text); color: var(--ink); }
+        #r3-b { position: absolute; left: 120px; top: 250px; width: 1680px; display: flex; flex-direction: column; }
+        #r3-venue-b { font: 600 26px/1.3 var(--font-text); color: var(--ink-2); }
+        .r3-loop-title { margin-top: 14px; font: 700 28px/1.2 var(--font-text); color: var(--ink); }
+        .r3-events { margin-top: 8px; display: flex; align-items: stretch; gap: 6px; }
+        .r3-ev { flex: 1 1 0; min-width: 0; padding: 8px 12px 10px; border-radius: 10px; background: var(--panel); border: 2px solid var(--rule-strong); }
+        .r3-ev-chain { font: 700 24px/1.2 var(--font-text); letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-2); }
+        .r3-ev-name { margin-top: 2px; min-height: 62px; font: 700 26px/1.2 var(--font-text); color: var(--ink); }
+        .r3-ev-hash { margin-top: 4px; font: 500 28px/1.2 var(--font-mono); color: var(--q-text); white-space: nowrap; }
+        .r3-ev-arrow { flex: 0 0 16px; align-self: center; font: 700 26px/1 var(--font-text); color: var(--ink-2); }
+        #r3-held { margin-top: 10px; font: 700 28px/1.25 var(--font-text); color: var(--q-text); }
+        #r3-onset { margin-top: 4px; font: 500 26px/1.3 var(--font-text); color: var(--ink-2); }
+        #r3-rule { margin-top: 12px; font: 800 30px/1.25 var(--font-text); color: var(--ink); }
       </style>
       <div id="root" data-composition-id="r3" data-width="1920" data-height="1080">
         <div id="r3-stage" class="stage">
           <h2 id="r3-beat" class="beat">{{t:r3.beat}}</h2>
+          <div id="r3-miss">
+            <div id="r3-miss-line"><span id="r3-miss-tag">{{t:r3.missTag}}</span>{{t:r3.miss}}</div>
+            <div id="r3-miss-why">{{t:r3.missWhy}}</div>
+          </div>
           <div id="r3-a">
             <div id="r3-boxes">
               <div class="r3-box" id="r3-box-0">{{t:r3.boxMarkets}}</div>
@@ -64,33 +55,25 @@
               <div class="r3-arrow" id="r3-arr-2"></div>
               <div class="r3-box team" id="r3-box-3">{{t:r3.boxAllocator}}</div>
             </div>
+            <div id="r3-chains">
+              <div class="r3-chain" id="r3-chain-0">{{t:all.base}}</div>
+              <div class="r3-chain" id="r3-chain-1">{{t:all.lasna}}</div>
+              <div class="r3-chain" id="r3-chain-2">{{t:all.lasna}}</div>
+              <div class="r3-chain" id="r3-chain-3">{{t:all.base}}</div>
+            </div>
             <div id="r3-bracket"></div>
             <div id="r3-unchanged">{{t:r3.unchanged}}</div>
-            <div id="r3-venue">{{t:r3.venue}}</div>
-            <div id="r3-harness">{{html:venue.loop}}</div>
-            <div id="r3-fixture">{{html:fixtureTag.r3}}</div>
-            <div id="r3-chain">
-              <div id="r3-chain-title">{{t:r3.chainTitle}}</div>
-              <div id="r3-events">{{html:chain}}</div>
-              <div id="r3-chain-note">{{t:r3.chainNote}}</div>
-            </div>
+            <div id="r3-venue-a">{{t:all.onchain}}</div>
           </div>
-          <div id="r3-b" class="r3-check">
-            <div id="r3-s02-title" class="r3-title">{{t:r3.transport}}</div>
-            <div id="r3-s02-label" class="r3-label">{{t:r3.s02Label}}</div>
-            <table id="r3-s02-table">{{html:s02table}}</table>
-            <div id="r3-s02-tally">{{t:r3.s02Tally}}</div>
-            <div id="r3-s02-note">{{t:r3.s02Note}}</div>
-          </div>
-          <div id="r3-c" class="r3-check" data-hold>
-            <div id="r3-o2-title" class="r3-title">{{t:r3.transport}}</div>
-            <div id="r3-o2-label" class="r3-label">{{t:r3.o2Label}}</div>
-            <div id="r3-o2-what">{{t:r3.o2What}}</div>
-            <div id="r3-o2-pict">{{html:o2dots}}</div>
-            <div id="r3-o2-pict-label">{{t:r3.o2Pict}}</div>
-            <div id="r3-o2-tally">{{t:r3.o2Tally}}</div>
-            <div id="r3-o2-rows">{{html:o2table}}</div>
-            <div id="r3-o2-note">{{t:r3.o2Note}}</div>
+          <div id="r3-b" data-hold>
+            <div id="r3-venue-b">{{t:all.onchain}}</div>
+            <div id="r3-gate-title" class="r3-loop-title">{{t:r3.gateTitle}}</div>
+            <div id="r3-gate" class="r3-events">{{html:gateBoxes}}</div>
+            <div id="r3-held">{{t:r3.held}}</div>
+            <div id="r3-onset">{{t:r3.onset}}</div>
+            <div id="r3-run-title" class="r3-loop-title">{{t:r3.runTitle}}</div>
+            <div id="r3-run" class="r3-events">{{html:runBoxes}}</div>
+            <div id="r3-rule">{{t:r3.rule}}</div>
           </div>
         </div>
       </div>
@@ -98,45 +81,37 @@
         (() => {
           const T = {{json:time.r3}};
           const at = (id) => T.lines[id][0];
+          const end = (id) => T.lines[id][1];
+          const cue = (id, p) => window.__fv.cue(T, id, p);
           const tl = gsap.timeline({ paused: true });
-          // three phases: the Foundry loop (the voice), then S0.2, then O2 (each transport check with its own hashes)
-          const phaseB = Math.max(at("r3.2") + 5.4, 10.6);
-          const phaseC = Math.max(phaseB + 9.2, T.dur - 10.2);
-          tl.fromTo("#r3-beat", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, 0.1);
+          // misses first: the trace check's miss lands before anything else and stays for the whole row
+          tl.fromTo("#r3-beat", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, 0.05);
+          tl.fromTo("#r3-miss", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.25);
+          // phase A: what runs where, unmodified
           ["#r3-box-0", "#r3-arr-0", "#r3-box-1", "#r3-arr-1", "#r3-box-2", "#r3-arr-2", "#r3-box-3"].forEach((s, i) => {
             const isArrow = s.includes("arr");
-            tl.fromTo(s, isArrow ? { scaleX: 0, transformOrigin: "0% 50%" } : { opacity: 0, y: 18 }, isArrow ? { scaleX: 1, duration: 0.3, ease: "power2.out" } : { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 0.3 + i * 0.28);
+            tl.fromTo(s, isArrow ? { scaleX: 0, transformOrigin: "0% 50%" } : { opacity: 0, y: 18 }, isArrow ? { scaleX: 1, duration: 0.3, ease: "power2.out" } : { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 0.8 + i * 0.26);
           });
-          tl.fromTo("#r3-bracket", { scaleX: 0, transformOrigin: "50% 50%" }, { scaleX: 1, duration: 0.45, ease: "power2.out" }, at("r3.1") + 1.6);
-          tl.fromTo("#r3-unchanged", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, at("r3.1") + 1.8);
-          tl.fromTo("#r3-venue", { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.45, ease: "power3.out" }, at("r3.1") + 2.6);
-          tl.fromTo("#r3-harness", { opacity: 0 }, { opacity: 1, duration: 0.45 }, at("r3.1") + 3.2);
-          tl.fromTo("#r3-fixture", { opacity: 0 }, { opacity: 1, duration: 0.45 }, at("r3.1") + 3.4);
-          tl.fromTo("#r3-chain-title", { opacity: 0 }, { opacity: 1, duration: 0.4 }, at("r3.2") - 0.2);
-          tl.fromTo("#r3-events > *", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.35, ease: "power2.out", stagger: 0.22 }, at("r3.2"));
-          tl.fromTo("#r3-chain-note", { opacity: 0 }, { opacity: 1, duration: 0.4 }, at("r3.2") + 1.6);
-          tl.fromTo(".r3-ev", { y: 0 }, { y: -6, duration: 0.22, ease: "power2.out", yoyo: true, repeat: 1, stagger: 0.25 }, at("r3.2") + 2.6);
-          tl.to("#r3-a", { opacity: 0, y: -20, duration: 0.45, ease: "power2.in" }, phaseB - 0.45);
-          // S0.2: the nested poke, every loop with its hashes
-          tl.fromTo("#r3-b", { opacity: 0 }, { opacity: 1, duration: 0.01 }, phaseB - 0.01);
-          tl.fromTo("#r3-s02-title", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, phaseB);
-          tl.fromTo("#r3-s02-label", { opacity: 0 }, { opacity: 1, duration: 0.4 }, phaseB + 0.35);
-          tl.fromTo("#r3-s02-table tr", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.3, ease: "power2.out", stagger: 0.18 }, phaseB + 0.6);
-          tl.fromTo("#r3-s02-tally", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, phaseB + 2.9);
-          tl.fromTo("#r3-s02-note", { opacity: 0 }, { opacity: 1, duration: 0.45 }, phaseB + 3.4);
-          tl.fromTo("#r3-s02-table tr:not(.skip) td.outcome", { color: "#15202b" }, { color: "#1d63b3", duration: 0.25, stagger: 0.15 }, phaseB + 4.0);
-          tl.fromTo("#r3-s02-table tbody tr:first-child td", { backgroundColor: "rgba(37,125,224,0)" }, { backgroundColor: "rgba(37,125,224,0.14)", duration: 0.5 }, phaseB + 6.2);
-          tl.to("#r3-b", { opacity: 0, y: -20, duration: 0.45, ease: "power2.in" }, phaseC - 0.45);
-          // O2: the split tick's continuation, one square per delivery, the probe's deploy and stop
-          tl.fromTo("#r3-c", { opacity: 0 }, { opacity: 1, duration: 0.01 }, phaseC - 0.01);
-          tl.fromTo("#r3-o2-title", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, phaseC);
-          tl.fromTo("#r3-o2-label", { opacity: 0 }, { opacity: 1, duration: 0.4 }, phaseC + 0.35);
-          tl.fromTo("#r3-o2-what", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, phaseC + 0.8);
-          tl.fromTo(".r3-o2-d", { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.25, ease: "back.out(2)", stagger: 0.06 }, phaseC + 1.4);
-          tl.fromTo("#r3-o2-pict-label", { opacity: 0 }, { opacity: 1, duration: 0.4 }, phaseC + 2.0);
-          tl.fromTo("#r3-o2-tally", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, phaseC + 2.9);
-          tl.fromTo(".r3-o2-row", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.3, ease: "power2.out", stagger: 0.25 }, phaseC + 3.6);
-          tl.fromTo("#r3-o2-note", { opacity: 0 }, { opacity: 1, duration: 0.45 }, phaseC + 4.6);
+          tl.fromTo(".r3-chain", { opacity: 0 }, { opacity: 1, duration: 0.35, stagger: 0.15 }, cue("r3.1", "on Lasna") - 0.2);
+          tl.fromTo("#r3-bracket", { scaleX: 0, transformOrigin: "50% 50%" }, { scaleX: 1, duration: 0.45, ease: "power2.out" }, cue("r3.1", "unmodified"));
+          tl.fromTo("#r3-unchanged", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, cue("r3.1", "unmodified") + 0.2);
+          tl.fromTo("#r3-venue-a", { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.45, ease: "power3.out" }, cue("r3.1", "replaying"));
+          // the voice reaches the miss: the caption it has shown since the row opened is marked
+          tl.fromTo("#r3-miss", { backgroundColor: "rgba(180, 35, 24, 0.07)" }, { backgroundColor: "rgba(180, 35, 24, 0.16)", duration: 0.35, yoyo: true, repeat: 1 }, at("r3.2"));
+          tl.to("#r3-a", { opacity: 0, y: -16, duration: 0.4, ease: "power2.in" }, at("r3.3") - 0.5);
+          // phase B: the gate's opening, one publish loop; its poke held back; the run that had just happened
+          tl.fromTo("#r3-b", { opacity: 0 }, { opacity: 1, duration: 0.01 }, at("r3.3") - 0.11);
+          tl.fromTo("#r3-gate-title", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, at("r3.3") - 0.1);
+          tl.fromTo("#r3-gate > *", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.3, ease: "power2.out", stagger: 0.14 }, at("r3.3") + 0.2);
+          tl.fromTo("#r3-onset", { opacity: 0 }, { opacity: 1, duration: 0.45 }, at("r3.3") + 1.7);
+          tl.fromTo("#r3-held", { opacity: 0, x: -12 }, { opacity: 1, x: 0, duration: 0.4, ease: "power3.out" }, cue("r3.3", "its poke") - 0.1);
+          tl.fromTo("#r3-g-4", { borderColor: "#9aa6b2" }, { borderColor: "#257de0", duration: 0.3 }, cue("r3.3", "its poke"));
+          tl.fromTo("#r3-run-title", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, cue("r3.3", "because") - 0.2);
+          tl.fromTo("#r3-run > *", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.3, ease: "power2.out", stagger: 0.12 }, cue("r3.3", "because"));
+          tl.fromTo("#r3-rule", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, cue("r3.3", "Foresight never"));
+          tl.fromTo("#r3-venue-b", { opacity: 0 }, { opacity: 1, duration: 0.4 }, at("r3.3") - 0.1);
+          // after the voice, the two loops hold for reading; the skipped poke and the run that caused it are marked
+          tl.fromTo(["#r3-g-4", "#r3-v-2"], { backgroundColor: "rgba(37,125,224,0)" }, { backgroundColor: "rgba(37,125,224,0.12)", duration: 0.4 }, end("r3.3") + 0.6);
           tl.to("#r3-stage", { opacity: 0, duration: 0.35, ease: "power2.in" }, T.dur - 0.4);
           window.__timelines["r3"] = tl;
         })();
