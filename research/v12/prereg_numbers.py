@@ -12,6 +12,12 @@ Rows from parity.py's chain mode carry the declared run's chain-semantics label 
 the redesign's (spec D43+D44, POST HOC), not the float twin's; the D44 rows (`parity_d44.*`) are parity_d43.json's
 d43_hcap rows under the declared metric (ADDENDUM-D44.md: no new computation). The claims lint (ops/claims_lint.ts,
 P7) reads `numbers[].text`; a number in a judge-facing file that is not listed here must carry a study label.
+The Mini on chain (O4; DEMO, no claims) is read from its committed records, never from an RPC: `onchain.*` entries
+(internal study name "On-chain, Mini (DEMO)"; the judge-facing label is spec 11's "On-chain replay") from
+reports/mini-onchain.json, reports/mini-replay/clock.json and the Commit broadcast;
+`clockreplay.*` ("Foundry clock replay", POST HOC) from reports/mini-replay/; P6's own checks (the trace hashes
+recomputed from the JSONL traces, O3's commitments against their source files, the address files' keccak256) are
+DOC_CHECKS.
 
 Entry: id, text (as quoted, ASCII minus), value, source ("path#/json/pointer" or a document section), study, checked,
 matches, note. `matches` is false when the source no longer gives the quoted text (the build reports it; nothing is
@@ -419,13 +425,40 @@ add("reproduce.run2.e_minus_a.idle_pp", R2, ["arms"],
     lambda d: f"{(d['E (FR-E trigger)']['idleBps'] - d['A (Equalize)']['idleBps']) / 100:+.2f}", "+1.07", FR2,
     "pp idle, E against A (710 against 603 bps): above the 0.5 pp allowance, so E does not win by the rule although it "
     "had no stuck time; descriptive, not a C8 result")
+# Every ordered pair by spec 8's rule (X beats Y iff stuck(X) < stuck(Y) and idle(X) <= idle(Y) + 0.5 pp), on this one
+# tape, descriptive (D-6; C8 is BANK-FORWARD only). Run 1 holds A, C2, B, D; run 2 holds A, E, B, D (E is never compared
+# across runs). Phase I verifier; orchestrator decision (disclose run 2's E against B and D).
+PAIR_NOTE = "on this one tape, point estimates; descriptive, one tape, not a C8 verdict (C8 is BANK-FORWARD only)"
+for run, src, study, (x, y), verdict in (
+        (1, R1, FR1, ("B", "A"), "no: stuck lower, idle above the 0.5 pp allowance"),
+        (1, R1, FR1, ("D", "A"), "no: stuck lower, idle above the 0.5 pp allowance"),
+        (1, R1, FR1, ("C2", "A"), "no: stuck lower, idle above the 0.5 pp allowance"),
+        (1, R1, FR1, ("B", "C2"), "meets both conditions on this one tape; D, with no ensemble, had the same 72 s"),
+        (1, R1, FR1, ("D", "C2"), "meets both conditions on this one tape"),
+        (2, R2, FR2, ("E", "B"), "meets both conditions within run 2: the ungated trigger had less stuck time than B "
+                                 "within the 0.5 pp idle allowance; reacting without the gate did at least as well here"),
+        (2, R2, FR2, ("E", "D"), "meets both conditions within run 2: the ungated trigger had less stuck time than D "
+                                 "within the 0.5 pp idle allowance; reacting without the gate did at least as well here")):
+    a, b = ARM(run, x)[1], ARM(run, y)[1]
+    add(f"reproduce.run{run}.{x.lower()}_minus_{y.lower()}.idle_pp", src, ["arms"],
+        lambda d, a=a, b=b: f"{(d[a]['idleBps'] - d[b]['idleBps']) / 100:+.2f}",
+        {("B", "A"): "+0.82", ("D", "A"): "+0.69", ("C2", "A"): "+3.34", ("B", "C2"): "-2.52", ("D", "C2"): "-2.65",
+         ("E", "B"): "+0.25", ("E", "D"): "+0.38"}[(x, y)], study,
+        f"pp idle, {x} against {y} (run {run}); by the rule: {verdict}; {PAIR_NOTE}")
+for a, (stuck_s, idle) in {"B": ("72", "685"), "D": ("72", "672")}.items():
+    add(f"reproduce.run2.{a}.stuck_s", R2, ARM(2, a) + ["stuckSeconds"], INT, stuck_s, FR2,
+        "run 2's B and D rows equal run 1's in every field; E is compared with them only within run 2")
+    add(f"reproduce.run2.{a}.idle_bps", R2, ARM(2, a) + ["idleBps"], INT, idle, FR2)
 for i, t in enumerate(("347", "358", "367")):
     add(f"rgate.tick.{i}", R1, ["rGateTicks", i], INT, t, FR1, "R-GATE tick (spec 5.4)")
     add(f"rgate.frLab.tier.{i}", R1, ["frs", "frLab", "tierAtRGateTicks", i], lambda v: TIER_NAME[v], "CALIBRATED", FR1,
         "FR-LAB's tier after this tick: R-GATE met (a replay check, not a claim)")
 add("reproduce.frLab.coverage", R1, ["frs", "frLab", "coverageBps"], lambda v: f"{v / 1e4:.4f}", "0.9007", FR1,
-    "coverage of the published q90 (floor of 2,905 / 3,225 in bps); 0.901 at three decimals (chain expectation 0.901, "
+    "coverageBps as Reproduce.t.sol stores it: 9007 is FLOORED (2,905 / 3,225 = 0.90078); quote 0.9008 "
+    "(tapetest.frLab.coverage_4dp) everywhere; this entry only records the stored bps (chain expectation 0.901, "
     "float twin 0.903)")
+add("tapetest.frLab.coverage_4dp", TT, ["scores", "run1", "frLab", "pub", "coverage"], "{:.4f}", "0.9008", FR1T,
+    "coverage of the published q90, 2,905 of 3,225 labels (0.90078), rounded; the stored coverageBps 9007 is floored")
 add("reproduce.frLab.coverage_3dp", TT, ["scores", "run1", "frLab", "pub", "coverage"], F3, "0.901", FR1T,
     "2,905 of 3,225 labels")
 add("reproduce.frBase.coverage", R1, ["frs", "frBase", "coverageBps"], lambda v: f"{v / 1e4:.4f}", "0.8778", FR1,
@@ -565,6 +598,319 @@ for i, t in enumerate(("8.2", "0.7", "94.0", "39.9")):
     add(f"demo.hero.withdrawal.{i}", DJ, ["hero", "withdrawals", i, "eth"], F1, t, DEMO,
         "ETH, other lenders' withdrawals on market L in the window: the tape's mainnet Morpho Withdraw logs summed per "
         "frame (the hero chart's rug)")
+
+# ---- The Mini on chain (O4, 2026-12-03; DEMO, kind 2: no claims, PREREG 4, spec 5.5 and 11). The tape is a REPLAY of
+# Ethereum mainnet (KelpDAO ticks 250-370, mainnet blocks 24,908,279-24,909,081) driven on Base Sepolia at 1x: NOT live.
+# Label "On-chain, Mini (DEMO)": reports/mini-onchain.json (ops/mini_loops.ts, P5: read-only from Lasna and Base Sepolia;
+# each leg joined by the Reactive receipt's refs and each callback by its payload, never by time), reports/mini-replay/
+# clock.json (P4's read-only extractor: every reaction after the lock) and the Commit broadcast (read, never written).
+# Label "Foundry clock replay": reports/mini-replay/summary.json and its replays (make mini-replay, P4), a POST HOC
+# reproduction analysis of the recorded run, not pre-registered; it says nothing about skill. The rehearsal's own numbers
+# keep MINI's label. docs/research/RESULTS-v1.2.md section 10 reports every row, misses first.
+OC, OCK, OCS = "reports/mini-onchain.json", "reports/mini-replay/clock.json", "reports/mini-replay/summary.json"
+O3B = "broadcast/Commit.s.sol/5318007/run-1796318742398.json"  # O3's 12 commits (GROUP=o3)
+ADB = "broadcast/Commit.s.sol/5318007/run-1796324934610.json"  # addresses-mini's 2 commits
+COO = "reports/mini-replay/clock-origin-order/"
+ONC = "On-chain, Mini (DEMO)"  # internal study name; judge-facing text labels these "On-chain replay" (spec 11, phase K)
+FCR = "Foundry clock replay (make mini-replay; POST HOC reproduction of the Mini's on-chain run; DEMO, no claims)"
+ONC_TAG = "REPLAY of Ethereum mainnet KelpDAO ticks 250-370 on Lasna and Base Sepolia, NOT live; DEMO, no claims"
+
+
+def onc(id_, src, ptr, fmt, text, note=""):
+    add(f"onchain.{id_}", src, ptr, fmt, text, ONC, f"{note}; {ONC_TAG}" if note else ONC_TAG)
+
+
+def fcr(id_, ptr, fmt, text, note="", src=OCS):
+    add(f"clockreplay.{id_}", src, ptr, fmt, text, FCR, note)
+
+
+tok = lambda n: lambda s: f"{float(s):.{n}f}"  # noqa: E731  (a decimal string, as the record keeps it)
+word = lambda i: lambda h: str(int(h[2 + 64 * i: 2 + 64 * (i + 1)], 16))  # noqa: E731  (event data word i)
+blk = lambda h: f"{int(h, 16):,d}"  # noqa: E731  (a receipt's hex block number)
+low = lambda v: str(v).lower()  # noqa: E731
+hms = lambda v: v[11:19]  # noqa: E731  (HH:MM:SS of an ISO UTC time)
+
+# Misses first: O4's acceptance (build plan 4 O4), FR-LAB's decoded-event trace equal to the rehearsal's
+T_, TF = ["trace"], ["trace", "foundry"]
+onc("trace.equal_to_rehearsal", OC, TF + ["equal"], low, "false",
+    "O4's acceptance: FR-LAB's decoded-event trace on chain (ConfigLocked left out, AckReceived reduced to its status) "
+    "equal to the Foundry rehearsal's (make mini): MISSED")
+onc("trace.events", OC, T_ + ["events"], INT, "949", "FR-LAB events after lockConfig (Lasna block 9,870,744)")
+onc("trace.hash", OC, T_ + ["traceHash"], "{}", "0x0c7a1cbe4a82a374228feda36ae1ac2dfaedc17d541b8f8e655c26120a3afe85",
+    "FR-LAB's trace hash on chain (MiniRehearsal.t.sol's rule); recomputed by P6 in onchain.trace.hash_recomputed")
+add("mini.trace.events", OC, TF + ["events"], INT, "951", MINI, "the rehearsal's FR-LAB trace (reports/mini/fr-lab-trace.jsonl)")
+add("mini.trace.hash", MJ, ["frLabTraceHash"], "{}", "0xa0246e73d6fd893e6f8cf1283cc9d27affe2e0e6cfee3f84dfb1e1bb81e4fa78",
+    MINI, "the rehearsal's FR-LAB trace hash, the one O4's acceptance compared against")
+add("mini.weights_hash", MJ, ["frLabWeightsHash"], "{}", "0x6869bcaf53a34d43aac8719f6cf86c96459e2429a8624583580a40a9a1c7be32",
+    MINI, "FR-LAB's final weightsHash in the rehearsal")
+FD = TF + ["firstDifference"]
+onc("trace.first_difference.index", OC, FD + ["index"], INT, "2", "the first differing event: tick 1's PublishRequested")
+onc("trace.first_difference.ttl", OC, FD + ["onchain", "data"], word(1), "648",
+    "tick 1's publish ttl on chain (8 x tickSecs; tickSecs is the Lasna block.timestamp gap, ForesightTick.sol:83-85)")
+onc("trace.first_difference.tick_secs", OC, FD + ["onchain", "data"], lambda h: str(int(word(1)(h)) // 8), "81",
+    "tickSecs at tick 1 on chain (ttl / 8): the Lasna clock")
+add("mini.trace.first_difference.ttl", OC, FD + ["foundry", "data"], word(1), "640", MINI, "tick 1's publish ttl in the rehearsal")
+add("mini.trace.first_difference.tick_secs", OC, FD + ["foundry", "data"], lambda h: str(int(word(1)(h)) // 8), "80", MINI,
+    "tickSecs at tick 1 in the rehearsal: 80 s of tape time")
+for ev, t in (("Committed", "121"), ("Scored", "339"), ("EnsembleStep", "113"), ("TrainStep", "113"),
+              ("TickContinue", "234"), ("TierChanged", "1"), ("PublishRequested", "11"), ("AckReceived", "11"),
+              ("RebalanceObserved", "3"), ("RRPokeSkipped", "3")):
+    onc(f"trace.count.{ev}", OC, T_ + ["counts", ev], INT, t, f"FR-LAB {ev} events on chain")
+onc("trace.count.RRPoked", OC, T_ + ["counts"], lambda d: str(d.get("RRPoked", 0)), "0",
+    "no FR-LAB poke reached RR-B: all 3 were skipped (SKIP_MIN_GAP); so no publish -> ForecastAck -> RRPoked -> "
+    "RebalanceProcessed loop exists on chain")
+for ev, t in (("PublishRequested", "12"), ("AckReceived", "12"), ("RRPoked", "1"), ("RRPokeSkipped", "1")):
+    add(f"mini.trace.count.{ev}", MJ, ["events", ev], INT, t, MINI, f"the rehearsal's FR-LAB {ev} count")
+onc("trace.model_events", OCK, ["frLabTrace", "modelLogs"], INT, "921",
+    "the model path (Committed, EnsembleStep, Scored, TierChanged, TrainStep, TickContinue and the integrity events)")
+onc("trace.model_hash", OCK, ["frLabTrace", "modelTraceHash"], "{}",
+    "0xe970afc213192226d62e06d56da2cc6ebeb20d1e360bce3feb19acb1268afff8", "the model path's hash on chain (P4's extractor)")
+onc("weights_hash", OCK, ["frLabViews", "weightsHash"], "{}",
+    "0x50b52870887b336da431f5f0d79a646b6afbc6d8a44feaa16cd2c415c0042ed2", "FR-LAB's weightsHash read at Lasna block 9,885,784")
+for k, t in (("total", "551"), ("frLab", "485"), ("rrA", "33"), ("rrB", "33"), ("failed", "0")):
+    onc(f"reactions.{k}", OCK, ["reactions", k], INT, t,
+        "Lasna reactions after the lock to block 9,885,784 (every trigger() of the system contract; P4's extractor); the "
+        "rehearsal priced 487 for FR-LAB" if k == "frLab" else "Lasna reactions after the lock to block 9,885,784")
+onc("cross.count", OCK, ["frLabAdmit", "crossCount"], INT, "24",
+    "Morpho logs delivered to FR-LAB with the cross bit set (event input lane 3: an earlier log of the same origin tx "
+    "touched another market); no Foundry run sets it (the test library delivers tx hash 0)")
+onc("cross.from_one_mainnet_tx", OCK, ["frLabAdmit"], lambda d: f"{d['crossFromOneMainnetTx']} of {d['crossCount']}",
+    "24 of 24", "cross-bit logs whose earlier other-market log came from the same mainnet transaction (genuine "
+    "cross-market mainnet transactions)")
+onc("admit.dropped", OCK, ["frLabAdmit", "dropped"], INT, "0", "on-chain deliveries dropped by FR-LAB's cursor")
+
+# The lock and the pre-registration commits (O3, F2)
+onc("lock.block", OC, ["lock", "block"], INT, "9,870,744", "FR-LAB's lockConfig (ConfigLocked)")
+onc("lock.utc", OC, ["lock", "utc"], hms, "17:31:59", "Lasna block time of the lock, 2026-12-03")
+onc("o3.commits", O3B, ["receipts"], lambda L: f"{sum(r['status'] == '0x1' for r in L)} of {len(L)}", "12 of 12",
+    "O3's PreRegistry commits mined with status 1 (Commit.s.sol GROUP=o3)")
+onc("o3.first_block", O3B, ["receipts", 0, "blockNumber"], blk, "9,870,370", "Lasna block of O3's first commit")
+onc("o3.last_block", O3B, ["receipts", 11, "blockNumber"], blk, "9,870,392",
+    "Lasna block of O3's last commit: every one mined before the lock at 9,870,744 (F2's order)")
+onc("o3.prereg_sha256", O3B, ["transactions", 0, "arguments", 1], "{}",
+    "0x081b3db4760c50830f7ad0add347fb38ae84c8de3fd2b7e46eb5f7c9a7ae6573",
+    "PreRegistry index 0: the frozen PREREG's sha256 (reports/prereg/v1.2.sha256)")
+onc("addresses.commits", ADB, ["receipts"], lambda L: f"{sum(r['status'] == '0x1' for r in L)} of {len(L)}", "2 of 2",
+    "addresses-mini's commits (PreRegistry indices 12 and 13)")
+PC = ["tape", "committed"]
+onc("registry.entries", OC, PC + ["preRegistryEntries"], INT, "14", "PreRegistry entries: O3's 12 and addresses-mini's 2")
+onc("registry.schedule_index", OC, PC + ["scheduleHashInPreRegistry"], INT, "10", "the Mini window's schedule hash")
+onc("registry.probe_schedule_index", OC, PC + ["probeScheduleHashInPreRegistry"], INT, "11", "the probe's schedule hash")
+onc("registry.tape_hash", OC, PC + ["tapeHashInPreRegistry"], lambda v: "not a PreRegistry entry" if v is None else str(v),
+    "not a PreRegistry entry", "the tape hash is fixed by TapeOpened and attested by TapeClosed.hashMatches; text must "
+    "not say it was committed in the PreRegistry")
+
+# The tape (Base Sepolia)
+TP = ["tape"]
+onc("tape.opened.utc", OC, TP + ["opened", "utc"], hms, "19:13:09", "TapeOpened, Base Sepolia block time")
+onc("tape.closed.utc", OC, TP + ["closed", "utc"], hms, "21:54:42", "TapeClosed and TapeAttested, the same tx")
+onc("tape.mainnet_from_block", OC, TP + ["opened", "fromBlock"], INT, "24,908,279", "Ethereum mainnet block, the window's first")
+onc("tape.mainnet_to_block", OC, TP + ["opened", "toBlock"], INT, "24,909,081", "Ethereum mainnet block, the window's last")
+onc("tape.hash", OC, TP + ["opened", "tapeHash"], "{}", "0x70daa6781c3081aa61051e26b32092d78ef832e5ab35873df3909fe5aec911d5",
+    "TapeOpened's tape hash, equal to the rehearsal's (reports/mini/mini.json tapeHash)")
+onc("tape.hash_matches", OC, TP + ["closed", "hashMatches"], low, "true",
+    "TapeClosed: the running hash over the frames equals the opened tape hash")
+onc("tape.frames", OC, TP + ["closed", "frames"], INT, "679")
+onc("tape.logs", OC, TP + ["closed", "logs"], INT, "824", "mainnet logs carried by the frames")
+onc("tape.ticks", OC, TP + ["closed", "ticks"], INT, "122", "TapeTick 0-121 (tick 0 opens the window at source tick 249)")
+onc("tape.schedule_hash", OC, TP + ["attested", "scheduleHash"], "{}",
+    "0x679c399325dced23f450b0dec4484dd47fc4e5b2b9b86f365f3e40b8db6ca07f", "PreRegistry index 10")
+onc("tape.schedule_matches", OC, TP + ["attested", "scheduleMatches"], low, "true",
+    "TapeAttested: the driven schedule equals setExpectedSchedule's")
+onc("tape.items_applied", OC, TP + ["itemsApplied"], INT, "801", "122 ticks + 679 frames")
+onc("tape.reemitted_logs", OC, TP + ["reemitted", "logs"], INT, "184", "re-emitted mainnet logs")
+onc("tape.reemitted_equal_frames", OC, TP + ["reemitted"], lambda d: low(d["logs"] == d["sumOfFrameNReemitted"]), "true",
+    "the re-emitted logs equal the sum of the frames' nReemitted")
+onc("tape.driver_txs", OC, TP + ["driverTxs"], INT, "463", "driver txs from setExpectedSchedule to the close")
+
+
+def _span(d):
+    import datetime as dt
+
+    t = [dt.datetime.fromisoformat(d[k]["utc"].replace("Z", "+00:00")) for k in ("opened", "closed")]
+    m = int((t[1] - t[0]).total_seconds()) // 60
+    return f"{m // 60} h {m % 60} min"
+
+
+onc("tape.duration", OC, TP, _span, "2 h 41 min", "from TapeOpened (19:13:09) to TapeClosed (21:54:42) UTC, at 1x")
+PR = TP + ["probe"]
+onc("probe.schedule_hash", OC, PR + ["scheduleSealed", "hash"], "{}",
+    "0x614c04e5bafcfc5b3ef323696709ad5f63fefa0b0bd7108aa23e7f240b72f1e6", "the probe's sealed schedule (PreRegistry index 11)")
+onc("probe.schedule_matches", OC, PR + ["scheduleSealed", "matchesCommitted"], low, "true")
+onc("probe.scheduled", OC, PR + ["scheduleSealed", "count"], INT, "18", "scheduled withdrawals per vault")
+onc("probe.attempts", OC, PR + ["events", "WithdrawAttempt"], INT, "36", "withdrawal attempts, 18 per vault (A and B)")
+for arm, key in (("A", "0"), ("B", "2")):
+    onc(f"probe.{arm}.served_first_try", OC, PR + ["withdrawAttemptsByArm", key],
+        lambda d: f"{d['okFirstTry']} of {d['attempts']}", "15 of 18", f"vault {arm}: served at the first try (the "
+        "rehearsal: 15 of 18 in each vault)")
+    onc(f"probe.{arm}.refused", OC, PR + ["withdrawAttemptsByArm", key, "refused"], INT, "3", f"vault {arm}: first-try refusals")
+
+# The loops (P5: every check holds)
+SM = ["summary"]
+onc("loops.publish", OC, SM + ["publishLoops"], INT, "11")
+onc("loops.publish_verified", OC, SM, lambda d: f"{d['publishLoopsVerified']} of {d['publishLoops']}", "11 of 11",
+    "publish loops passing every check (ops/mini_loops.ts)")
+onc("loops.rebalance", OC, SM + ["rebalanceLoops"], INT, "6")
+onc("loops.rebalance_verified", OC, SM, lambda d: f"{d['rebalanceLoopsVerified']} of {d['rebalanceLoops']}", "6 of 6",
+    "rebalance loops passing every check")
+onc("loops.showcase", OC, ["showcase"], lambda L: str(len(L)), "5", "the README's full loops (origin, reaction, callback, ack)")
+onc("loops.acks_stored", OC, ["publishLoops"],
+    lambda L: f"{sum(p['callback']['statusName'] == 'Stored' for p in L)} of {len(L)}", "11 of 11", "ForecastAck Stored")
+onc("publish.ticks", OC, ["publishLoops"], lambda L: ", ".join(str(p["tick"]) for p in L),
+    "1, 31, 61, 91, 93, 98, 103, 107, 110, 114, 118", "FR ticks of the 11 publishes (source tick = 249 + FR tick)")
+onc("publish.gate_closed", OC, ["publishLoops"], lambda L: str(sum("GATE_OPEN" not in p["flagNames"] for p in L)), "4",
+    "STATUS publishes with the gate closed (epochs 1-4)")
+onc("publish.gate_open", OC, ["publishLoops"], lambda L: str(sum("GATE_OPEN" in p["flagNames"] for p in L)), "7",
+    "publishes with the gate open (epochs 5-11: TIER, HEARTBEAT, DELTA)")
+onc("publish.delta.tick", OC, ["publishLoops", 7, "tick"], INT, "107", "the material DELTA publish of the showcase (epoch 8)")
+onc("publish.delta.epoch", OC, ["publishLoops", 7, "epoch"], INT, "8")
+onc("publish.delta2.tick", OC, ["publishLoops", 8, "tick"], INT, "110", "the second DELTA publish (epoch 9; source tick 359)")
+# Latency per chain (block timestamps, 1 s resolution); order is checked by blocks on each chain
+LP = lambda k, s, agg: lambda L: str(agg(p["latency"][k][s] for p in L))  # noqa: E731
+for i_, (k, s, mn, mx, what) in enumerate((
+        ("base", "originToCallbackBlocks", "9", "15", "Base Sepolia blocks from TapeTick to the callback"),
+        ("base", "originToCallbackSec", "2", "3", "s on Base Sepolia from TapeTick to the callback"),
+        ("lasna", "reactionToAckBlocks", "2", "2", "Lasna blocks from hop A to the ack"),
+        ("lasna", "reactionToAckSec", "2", "3", "s on Lasna from hop A to the ack"),
+        ("lasna", "publishToAckBlocks", "1", "1", "Lasna blocks from hop B's publish to the ack"),
+        ("crossChain", "pingToAckSec", "1", "2", "s from the Base origin to the Lasna ack across two chains' clocks "
+                                                   "(reads low: Lasna's timestamps run about 1 s behind Base's)"))):
+    onc(f"latency.publish.{k}.{s}.min", OC, ["publishLoops"], LP(k, s, min), mn, f"{what}, least over the 11 publish loops")
+    onc(f"latency.publish.{k}.{s}.max", OC, ["publishLoops"], LP(k, s, max), mx, f"{what}, most over the 11 publish loops")
+onc("latency.lasna_behind_base_s", OC, ["publishLoops"],
+    lambda L: str(-min(p["latency"]["crossChain"]["originToReactionSec"] for p in L)), "1",
+    "s: a Lasna reaction can carry an earlier second than its Base cause (originToReactionSec down to -1)")
+FL = lambda s, agg: lambda L: str(agg(r["latency"]["base"][s] for r in L if r["latency"]["base"]))  # noqa: E731
+onc("latency.flow.base_blocks.min", OC, ["rebalanceLoops"], FL("originToCallbackBlocks", min), "7",
+    "Base Sepolia blocks from a vault flow to the allocator's callback (the 4 flow-triggered runs)")
+onc("latency.flow.base_blocks.max", OC, ["rebalanceLoops"], FL("originToCallbackBlocks", max), "9")
+onc("latency.flow.base_s.min", OC, ["rebalanceLoops"], FL("originToCallbackSec", min), "1")
+onc("latency.flow.base_s.max", OC, ["rebalanceLoops"], FL("originToCallbackSec", max), "2")
+
+# The gate on chain
+G = ["gate", 0]
+onc("gate.from_to", OC, G, lambda g: f"{g['from']} -> {g['to']} ({g['reason']})", "CLOSED -> CALIBRATED (OK)",
+    "the run's only tier change")
+onc("gate.tick", OC, G + ["tick"], INT, "93", "FR tick of the change (source tick 342: onchain.gate.source_tick)")
+onc("gate.coverage", OC, G + ["coverage"], F3, "0.879", "the gate window's coverage at the change (0.87890625)")
+onc("gate.ratio", OC, G + ["ratio"], F3, "0.982",
+    "TierChanged's report-only ratio L_pub/L_ref over the gate window (spec 4.2: it plays no part in the gate); one "
+    "window of KelpDAO only: one day, a shock where the fast rule CP3 also wins; not a skill comparison")
+onc("gate.block", OC, G + ["block"], INT, "9,883,180", "Lasna block of the change")
+onc("gate.utc", OC, G + ["utc"], hms, "21:17:11",
+    "Lasna block time, 2026-12-03 (tape time: source tick 342, 19:38 UTC on 2026-04-18)")
+onc("gate.publish_epoch", OC, G + ["publishEpoch"], INT, "5", "the same reaction published epoch 5 (TIER, GATE_OPEN)")
+
+# The three RRPokeSkipped (SKIP_MIN_GAP), with RR-B's state read the block before each
+onc("skip.reason", OC, ["pokeSkips"], lambda L: f"{sum(s['reasonName'] == 'SKIP_MIN_GAP' for s in L)} of {len(L)}",
+    "3 of 3", "RRPokeSkipped with reason 7 (SKIP_MIN_GAP: the team RR had just run)")
+onc("skip.min_gap_blocks", OC, ["pokeSkips", 0, "rrB", "minGapBlocks"], INT, "665", "RR-B's minGapBlocks")
+for i, (ep, b, sent, end, short) in enumerate((("5", "9,883,181", "9,882,557", "9,883,222", "41"),
+                                               ("8", "9,884,207", "9,884,001", "9,884,666", "459"),
+                                               ("9", "9,884,429", "9,884,001", "9,884,666", "237"))):
+    p = ["pokeSkips", i]
+    onc(f"skip.{i}.epoch", OC, p + ["epoch"], INT, ep, "the publish whose ack tried the poke")
+    onc(f"skip.{i}.block", OC, p + ["block"], INT, b, "Lasna block of the RRPokeSkipped")
+    onc(f"skip.{i}.rrB_last_run", OC, p + ["rrB", "sentAt"], INT, sent, "RR-B's last run (sentAt), read the block before")
+    onc(f"skip.{i}.gap_end", OC, p + ["rrB", "gapEndBlock"], INT, end, "the first block RR-B's min gap allows a run")
+    onc(f"skip.{i}.blocks_short", OC, p, lambda s: str(s["rrB"]["gapEndBlock"] - s["block"]), short,
+        "blocks short of RR-B's min gap (gap end minus the skip's block)")
+    onc(f"skip.{i}.min_gap_holds", OC, p + ["minGapHolds"], low, "true", "FR's own min-gap condition holds")
+
+# The team RRs' runs (vault A: RR-A and the team's Equalize; vault B: RR-B and allocator B); FR-LAB observes vault B's
+RUNS = (("A", "165594578026497", "Executed", "9.67307372704699962", "9.673"),
+        ("A", "165594578026498", "Executed", "9.234112069369427634", "9.234"),
+        ("A", "165594578026499", "NoOp", None, None),
+        ("B", "165594611580929", "Executed", "9.673073730062980532", "9.673"),
+        ("B", "165594611580930", "Executed", "9.234112096150235041", "9.234"),
+        ("B", "165594611580931", "NoOp", None, None))
+for i, (arm, rid, status, moved, mv3) in enumerate(RUNS):
+    p, r = ["rebalanceLoops", i], f"run.{arm}.{rid[-3:]}"
+    onc(f"{r}.request_id", OC, p + ["requestId"], "{}", rid, f"RR-{arm}'s request id")
+    onc(f"{r}.request_short", OC, p + ["requestId"], lambda s: "…" + s[-3:], "…" + rid[-3:], "the request id's last digits")
+    onc(f"{r}.status", OC, p + ["callback", "statusName"], "{}", status, "the allocator's RebalanceProcessed status")
+    if moved:
+        onc(f"{r}.moved", OC, p + ["callback", "movedTokens"], "{}", moved, "tWETH moved by the run")
+        onc(f"{r}.moved_3dp", OC, p + ["callback", "movedTokens"], tok(3), mv3, "tWETH moved by the run")
+onc("run.B.observed", OC, ["rebalanceLoops"],
+    lambda L: f"{sum(1 for r in L if r['arm'] == 'B' and r.get('observed', {}).get('moved') == r['callback']['moved'])} "
+              f"of {sum(r['arm'] == 'B' for r in L)}", "3 of 3",
+    "vault B's runs that FR-LAB observed (RebalanceObserved) with the allocator's moved amount")
+
+# Cost (D-12 measured on one DEMO run; the rehearsal's estimates are mini.lreact.*)
+CL, CB = ["cost", "lreact"], ["cost", "base"]
+onc("cost.frLab.at_lock", OC, CL + ["frLab", "atLock", "balance"], "{}", "30", "lREACT")
+onc("cost.frLab.at_run_end", OC, CL + ["frLab", "atRunEnd", "balance"], "{}", "16.7934716", "lREACT")
+onc("cost.frLab.spent", OC, CL + ["frLab", "spentLockToRunEnd"], tok(4), "13.2065",
+    "lREACT FR-LAB spent from the lock to the run's end, measured as its balance drop (no top-ups, debt 0); the "
+    "rehearsal's estimate at spec 9.3's fees was 13.522")
+onc("cost.frLab.spent_full", OC, CL + ["frLab", "spentLockToRunEnd"], "{}", "13.2065284", "lREACT")
+onc("cost.frLab.spent_to_head", OC, CL + ["frLab", "spentLockToHead"], tok(4), "13.2065", "lREACT, unchanged to block 9,887,329")
+onc("cost.frLab.top_ups", OC, CL + ["frLab", "topUpsSeen"], "{}", "0")
+onc("cost.frLab.debt", OC, CL + ["frLab", "atRunEnd", "debt"], "{}", "0")
+onc("cost.run_end_block", OC, CL + ["frLab", "atRunEnd", "block"], INT, "9,885,245", "Lasna block of the run's end")
+onc("cost.head_block", OC, CL + ["frLab", "atHead", "block"], INT, "9,887,329", "Lasna block of the last balance read")
+for rr in ("rrA", "rrB"):
+    onc(f"cost.{rr}.at_lock", OC, CL + [rr, "atLock", "balance"], "{}", "2", "lREACT")
+    onc(f"cost.{rr}.spent", OC, CL + [rr, "spentLockToRunEnd"], tok(4), "0.4125",
+        "lREACT to the run's end, including the Cron1000 burn between the lock (17:31 UTC) and the tape's start (19:13 "
+        "UTC); the rehearsal's window-only estimates were 0.312 (RR-A) and 0.325 (RR-B)")
+    onc(f"cost.{rr}.spent_to_head", OC, CL + [rr, "spentLockToHead"], tok(4), "0.4379", "lREACT to block 9,887,329")
+onc("cost.base.spent_eth", OC, CB + ["spentEth"], tok(6), "0.003861", "Base Sepolia ETH the deployer spent")
+onc("cost.base.txs", OC, CB + ["txsSent"], INT, "463", "the deployer's nonce rose by 463, every one a driver tx")
+onc("cost.base.fees_equal_drop", OC, CB + ["feesEqualBalanceDrop"], low, "true",
+    "the driver txs' summed fees equal the balance drop")
+
+# Base Sepolia at the open (P4's read): the clone markets' interest model state on chain
+BO_ = ["baseAtOpen"]
+for m, (idle, rate) in enumerate((("73,584", "1128432715"), ("73,579", "1128441592"), ("73,582", "1128448788"))):
+    mk = ("M1", "M2", "L")[m]
+    onc(f"base_open.{mk}.idle_s", OCK, BO_, lambda d, m=m: f"{d['baseTs'] - d['markets'][m]['lastUpdateBefore']:,d}", idle,
+        f"s the clone market {mk} sat idle at zero utilization before the open's first accrual")
+    onc(f"base_open.{mk}.rate_at_target", OCK, BO_ + ["markets", m, "rateAtTarget"], "{}", rate,
+        f"AdaptiveCurveIrm rateAtTarget of clone market {mk} right after the open")
+    fcr(f"base_open.{mk}.rate_at_target", BO_ + ["markets", m, "rateAtTarget"], "{}", "1267185639",
+        f"rateAtTarget of clone market {mk} right after the open in Foundry (10 minutes idle)", src=COO + "replay.json")
+onc("base_open.idle_s_about", OCK, BO_,
+    lambda d: f"{round(sum(d['baseTs'] - x['lastUpdateBefore'] for x in d['markets']) / len(d['markets']), -1):,.0f}",
+    "73,580", "s, about (the mean over the three clone markets, to the nearest 10 s; 73,579 to 73,584 each)")
+
+# The Foundry clock replay (P4; POST HOC): the rehearsal and four replays, each adding one on-chain input
+LD = ["ladder"]
+fcr("rehearsal.events", LD + [0, "fullTrace", "events", "foundry"], INT, "951")
+fcr("rehearsal.differing", LD + [0, "fullTrace", "differingEvents"], INT, "707", "positions that differ from the chain's")
+fcr("rehearsal.model_first_difference_tick", LD + [0, "modelPath", "firstDifference", "tick"], INT, "2",
+    "the rehearsal's model path first differs at tick 2's Committed")
+for j, (name, ev, thru, diff, mthru) in enumerate((("clock", "949", "1", "642", "1"),
+                                                  ("clock_origin", "948", "67", "149", "114"),
+                                                  ("clock_origin_order", "949", "67", "2", "121"))):
+    k = j + 1
+    fcr(f"{name}.events", LD + [k, "fullTrace", "events", "foundry"], INT, ev)
+    fcr(f"{name}.equal_through_tick", LD + [k, "fullTrace", "equalThroughTick"], INT, thru, "full trace equal through this tick")
+    fcr(f"{name}.differing", LD + [k, "fullTrace", "differingEvents"], INT, diff, "positions that differ from the chain's")
+    fcr(f"{name}.model_equal_through_tick", LD + [k, "modelPath", "equalThroughTick"], INT, mthru,
+        "model path equal through this tick (121: the whole path)")
+    fcr(f"{name}.weights_equal", LD + [k, "weightsHash", "equal"], low, "false" if name == "clock" else "true",
+        "the final weightsHash equal to the chain's")
+    for f_, t in (("publishes", "11"), ("pokes", "0"), ("pokesSkipped", "3")):
+        fcr(f"{name}.{f_}", LD + [k, "publishPath", f_], INT, t, "the chain's publish path (the rehearsal: 12, 1, 1)")
+fcr("clock_origin.cursor_regressions", LD + [2, "delivery", "originCursorRegressions"], INT, "2",
+    "records delivered in another order than on chain (ticks 105 and 114)")
+fcr("clock_origin_order.differing_ticks", LD + [3, "fullTrace", "differing"],
+    lambda L: " and ".join(str(d["tick"]) for d in L), "68 and 84", "vault B's two RebalanceObserved (moved amounts)")
+fcr("clock_origin_order.model_equal", LD + [3, "modelPath", "equal"], low, "true", "the whole model path equal")
+fcr("clock_origin_order.model_events", LD + [3, "modelPath", "events", "foundry"], INT, "921")
+fcr("clock_origin_order.held", LD + [3, "delivery", "heldForChainOrder"], INT, "7",
+    "deliveries held back for the chain's order")
+fcr("inputs.equal", LD + [4, "fullTrace", "equal"], low, "true",
+    "the chain's own delivered records at the chain's clock: the full trace bit for bit")
+fcr("inputs.events", LD + [4, "fullTrace", "events"], lambda d: f"{d['foundry']} of {d['onchain']}", "949 of 949")
+fcr("inputs.hash", LD + [4, "fullTrace", "hash"], "{}", "0x0c7a1cbe4a82a374228feda36ae1ac2dfaedc17d541b8f8e655c26120a3afe85")
+fcr("delivery.matched", LD + [1, "delivery", "matched"], INT, "521", "on-chain reactions matched by the replay")
+fcr("delivery.chain_crons", LD + [1, "delivery", "chainCronsFired"], INT, "30", "the chain's Cron1000 fired at its blocks")
+fcr("delivery.vault_flows_other_shares", LD + [1, "delivery", "vaultFlowMismatch"], INT, "30",
+    "vault flows with the chain's exact assets but other shares (the share price holds the accrued interest)")
+fcr("delivery.vault_flow_assets_mismatch", LD + [1, "delivery", "vaultFlowAssetsMismatch"], INT, "0")
 
 # ---- quoted from documents, each checked against its source (DECLARE-3 section 5)
 TIER_NAME = {0: "CLOSED", 1: "CALIBRATED", 2: "EARNED", 255: "not reached"}
@@ -723,6 +1069,113 @@ def chk_lead():
     return None, "633 of 701 episode onsets" in t, "S0.1 (v1 configuration): fast onsets within one RR minGap"
 
 
+# ---- The Mini on chain: P6's own read-only checks of the records (no RPC, no key; the files as committed or written)
+def _keccak(b: bytes) -> bytes:
+    from Crypto.Hash import keccak  # pycryptodome (research/requirements.txt)
+
+    return keccak.new(digest_bits=256, data=b).digest()
+
+
+def trace_hash(path: str) -> tuple[str, int]:
+    """FR-LAB's trace hash by MiniRehearsal.t.sol's rule (`_onLabLog`): h = keccak256(abi.encode(h, topics, data)) over
+    every log in order, ConfigLocked left out, AckReceived's data reduced to abi.encode(uint8(status))."""
+    ack, locked = _keccak(b"AckReceived(uint64,uint8,uint64,uint64)"), _keccak(b"ConfigLocked(bytes32,bytes32,bytes32)")
+    h, n = bytes(32), 0
+    w = lambda x: int(x).to_bytes(32, "big")  # noqa: E731
+    with open(os.path.join(VC.ROOT, path)) as f:
+        for ln in f:
+            if not ln.strip():
+                continue
+            e = json.loads(ln)
+            topics = [bytes.fromhex(t[2:]) for t in e["topics"]]
+            if topics[0] == locked:
+                continue
+            data = bytes.fromhex(e["data"][2:])
+            if topics[0] == ack:
+                data = w(data[31])  # uint8(uint256(bytes32(data))): the low byte of the first word
+            enc = (h + w(96) + w(96 + 32 + 32 * len(topics)) + w(len(topics)) + b"".join(topics) + w(len(data)) + data
+                   + bytes(-len(data) % 32))
+            h, n = _keccak(enc), n + 1
+    return "0x" + h.hex(), n
+
+
+def chk_trace(path: str, expect_from: tuple[str, list]):
+    got, n = trace_hash(path)
+    want = get(_json(expect_from[0]), expect_from[1])
+    return got, got == want, (f"recomputed by P6 from {path} ({n} events) with MiniRehearsal.t.sol's rule; equals "
+                              f"{expect_from[0]}#/{'/'.join(map(str, expect_from[1]))}")
+
+
+def chk_o3_sources():
+    """Each of O3's 12 committed hashes (the broadcast's commit arguments) against the file it was computed from."""
+    txs = _json(O3B)["transactions"]
+    lock = _json(OC)["lock"]
+    ws = lambda p, k="stateHash": _json(p)[k]  # noqa: E731
+    src = [("reports/prereg/v1.2.sha256", "0x" + _text("reports/prereg/v1.2.sha256").split()[0]),
+           ("ConfigLocked tierParamsHash (reports/mini-onchain.json lock)", lock["tierParamsHash"]),
+           ("ConfigLocked modelParamsHash (reports/mini-onchain.json lock)", lock["modelParamsHash"]),
+           ("reports/warmstart/fr-lab.initstate.json modelHash", ws("reports/warmstart/fr-lab.initstate.json", "modelHash")),
+           ("reports/warmstart/fr-lab.initstate.json", ws("reports/warmstart/fr-lab.initstate.json")),
+           ("reports/warmstart/fr-base.initstate.json", ws("reports/warmstart/fr-base.initstate.json")),
+           ("reports/warmstart/fr-e.initstate.json", ws("reports/warmstart/fr-e.initstate.json")),
+           ("reports/mini-state/initstate.json", ws("reports/mini-state/initstate.json")),
+           ("reports/reproduce.json tapeHash", _json("reports/reproduce.json")["tapeHash"]),
+           ("reports/reproduce.json tapeScheduleHash", _json("reports/reproduce.json")["tapeScheduleHash"]),
+           ("reports/mini/tape.json scheduleHash", _json("reports/mini/tape.json")["scheduleHash"]),
+           ("reports/mini/mini.json probeScheduleHash", _json(MJ)["probeScheduleHash"])]
+    eq = [t["arguments"][1].lower() == h.lower() for t, (_, h) in zip(txs, src)]
+    ok = len(txs) == len(src) and all(eq) and lock["stateHash"] == src[7][1]
+    return None, ok, (f"{sum(eq)} of {len(txs)} O3 commitments ({O3B}) equal their sources, in order: "
+                      + "; ".join(n for n, _ in src) + ". FR-LAB's installed stateHash at the lock equals the Mini's STATE")
+
+
+def chk_address_commits():
+    """addresses-mini's 2 commitments against keccak256 of the deployment files as they are."""
+    txs = _json(ADB)["transactions"]
+    files = ("reports/deployments/mini-base.json", "reports/deployments/mini-lasna.json")
+    eq = []
+    for t, p in zip(txs, files):
+        with open(os.path.join(VC.ROOT, p), "rb") as f:
+            eq.append(t["arguments"][1].lower() == "0x" + _keccak(f.read()).hex())
+    return None, len(txs) == 2 and all(eq), f"{sum(eq)} of {len(txs)}: keccak256 of {' and '.join(files)} equal the commits"
+
+
+def chk_gate_source_tick():
+    g, m = _json(OC)["gate"], _json(MJ)
+    v = g[0]["tick"] + m["openingSourceTick"]
+    ok = len(g) == 1 and v == m["tierChanges"][0]["sourceTick"]
+    return v, ok, (f"FR tick {g[0]['tick']} + the window's opening source tick {m['openingSourceTick']} "
+                   f"(reports/mini/mini.json); the rehearsal's change came at source tick {m['tierChanges'][0]['sourceTick']}")
+
+
+def chk_gate_rgate_ticks():
+    """The tier after source ticks 347, 358 and 367 on chain: the run's tier changes, read in order."""
+    g, m = _json(OC)["gate"], _json(MJ)
+    names = {v: k for k, v in TIER_NAME.items()}
+    tiers = []
+    for s in (347, 358, 367):
+        t, tier = s - m["openingSourceTick"], 0
+        for c in g:
+            if c["tick"] <= t:
+                tier = names[c["to"]]
+        tiers.append(tier)
+    ok = all(x == 1 for x in tiers) and t <= m["lastSourceTick"] - m["openingSourceTick"]
+    return None, ok, (f"tier after source ticks 347, 358, 367 (FR ticks 98, 109, 118): {tiers}; one TierChanged, at FR "
+                      f"tick {g[0]['tick']}. DEMO: R-GATE is a TAPE-TEST row; this is not a second R-GATE")
+
+
+def chk_residual_moved(index: int):
+    """Vault B's moved amount in the clock-origin-order replay's RebalanceObserved at this trace position (data word 1)."""
+    with open(os.path.join(VC.ROOT, COO + "fr-lab-trace.jsonl")) as f:
+        e = json.loads(f.readlines()[index])
+    wei = int(e["data"][2 + 64: 2 + 128], 16)
+    s = f"{wei // 10**18}.{wei % 10**18:018d}"
+    return s, e["topics"][0] == _json(COO + "compare.json")["full"]["firstDifference"]["foundry"]["topics"][0], (
+        f"{COO}fr-lab-trace.jsonl line {index + 1}: RebalanceObserved, data word 1 (wei)")
+
+
+MINI_RESIDUAL = {502: ("68", "9.673024007759130595"), 631: ("84", "9.234121319249870825")}
+
 # (id, text, study, source, format of the value, check)
 DOC_CHECKS = [
     ("rr.heartbeat_h", "4.8", "team code (pinned submodule bf6f162)", f"{TEAM_EX}#/reactive/heartbeatBlocks",
@@ -742,6 +1195,18 @@ DOC_CHECKS = [
      None, chk_lead),
     ("sabotage.threshold.esn_hedge_weight_pct", "5%", "D37 threshold (spec D37; Foundry sabotage test, a definition)",
      f"{SPEC} D37; test/reactive/Sabotage.t.sol SHARE_BPS", PCT0, chk_sabotage_threshold),
+    # The Mini on chain (P6's checks of the records; DEMO, no claims)
+    ("onchain.trace.hash_recomputed", "0x0c7a1cbe4a82a374228feda36ae1ac2dfaedc17d541b8f8e655c26120a3afe85", ONC,
+     "reports/mini-onchain-trace.jsonl", "{}", lambda: chk_trace("reports/mini-onchain-trace.jsonl", (OC, ["trace", "traceHash"]))),
+    ("mini.trace.hash_recomputed", "0xa0246e73d6fd893e6f8cf1283cc9d27affe2e0e6cfee3f84dfb1e1bb81e4fa78", MINI,
+     "reports/mini/fr-lab-trace.jsonl", "{}", lambda: chk_trace("reports/mini/fr-lab-trace.jsonl", (MJ, ["frLabTraceHash"]))),
+    ("onchain.o3.commits_match_sources", "12 of 12", ONC, f"{O3B}#/transactions", None, chk_o3_sources),
+    ("onchain.addresses.commits_match_files", "2 of 2", ONC, f"{ADB}#/transactions", None, chk_address_commits),
+    ("onchain.gate.source_tick", "342", ONC, f"{OC}#/gate/0/tick; {MJ}#/openingSourceTick", "{:d}", chk_gate_source_tick),
+    ("onchain.gate.tier_at_rgate_ticks", "CALIBRATED", ONC, f"{OC}#/gate; {MJ}#/openingSourceTick", None,
+     chk_gate_rgate_ticks),
+    *((f"clockreplay.residual.tick{t}.foundry_moved", s, FCR, f"{COO}fr-lab-trace.jsonl", "{}",
+       (lambda i=i: chk_residual_moved(i))) for i, (t, s) in MINI_RESIDUAL.items()),
 ]
 
 # ---- quoted from documents, the quote found in its source but the underlying fact not verified (checked: false)
