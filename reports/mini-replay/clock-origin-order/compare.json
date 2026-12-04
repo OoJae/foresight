@@ -1,0 +1,68 @@
+{
+ "onchain": "reports/mini-replay/onchain-trace.jsonl",
+ "foundry": "reports/mini-replay/clock-origin-order/fr-lab-trace.jsonl",
+ "full": {
+  "onchain": {
+   "events": 949,
+   "hash": "0x0c7a1cbe4a82a374228feda36ae1ac2dfaedc17d541b8f8e655c26120a3afe85"
+  },
+  "foundry": {
+   "events": 949,
+   "hash": "0xe373092228d231a895e75cb1224e809a9083533ad58d1104fd1232ad7dd3bb30"
+  },
+  "equal": false,
+  "firstDifference": {
+   "index": 502,
+   "onchain": {
+    "tick": 68,
+    "event": "RebalanceObserved",
+    "topics": [
+     "0xccc11160328c673a5a93497f6da5dbb22665ac5495a9837c30f73912d036ba10",
+     "0x0000000000000000000000000000000000000000000000000000969b80000001"
+    ],
+    "data": "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000863da94eae9115b4",
+    "block": 9881374
+   },
+   "foundry": {
+    "tick": 68,
+    "event": "RebalanceObserved",
+    "topics": [
+     "0xccc11160328c673a5a93497f6da5dbb22665ac5495a9837c30f73912d036ba10",
+     "0x0000000000000000000000000000000000000000000000000000969b80000001"
+    ],
+    "data": "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000863d7c15ce4eefe3"
+   }
+  },
+  "equalPrefixEvents": 502,
+  "equalThroughTick": 67,
+  "differingEvents": 2,
+  "differing": [
+   {
+    "index": 502,
+    "tick": 68,
+    "event": "RebalanceObserved"
+   },
+   {
+    "index": 631,
+    "tick": 84,
+    "event": "RebalanceObserved"
+   }
+  ]
+ },
+ "modelPath": {
+  "onchain": {
+   "events": 921,
+   "hash": "0xe970afc213192226d62e06d56da2cc6ebeb20d1e360bce3feb19acb1268afff8"
+  },
+  "foundry": {
+   "events": 921,
+   "hash": "0xe970afc213192226d62e06d56da2cc6ebeb20d1e360bce3feb19acb1268afff8"
+  },
+  "equal": true,
+  "firstDifference": null,
+  "equalPrefixEvents": 921,
+  "equalThroughTick": 121,
+  "differingEvents": 0,
+  "differing": []
+ }
+}

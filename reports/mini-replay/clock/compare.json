@@ -1,0 +1,720 @@
+{
+ "onchain": "reports/mini-replay/onchain-trace.jsonl",
+ "foundry": "reports/mini-replay/clock/fr-lab-trace.jsonl",
+ "full": {
+  "onchain": {
+   "events": 949,
+   "hash": "0x0c7a1cbe4a82a374228feda36ae1ac2dfaedc17d541b8f8e655c26120a3afe85"
+  },
+  "foundry": {
+   "events": 949,
+   "hash": "0xae0a81f9c6d7bf8f5ae1f231b031c5007f4be3fe6085faaba1403c1b7ea9f9db"
+  },
+  "equal": false,
+  "firstDifference": {
+   "index": 4,
+   "onchain": {
+    "tick": 2,
+    "event": "Committed",
+    "topics": [
+     "0x18a14632bee351f0645cf186fc8afb17fe0317b1d917819a9160ec75a254b72a",
+     "0x0000000000000000000000000000000000000000000000000000000000000002"
+    ],
+    "data": "0x00000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000003001575077434743b000000027430ffec000073e3741bfffcffa1ffb1fc72fcb8ffec74b573fa73e10000000273c0ffec0000736073fafffc005e006ffc4bfc71002d721570a270db000000027154ffec000070627038fffcffebfffcfac5f957",
+    "block": 9876457
+   },
+   "foundry": {
+    "tick": 2,
+    "event": "Committed",
+    "topics": [
+     "0x18a14632bee351f0645cf186fc8afb17fe0317b1d917819a9160ec75a254b72a",
+     "0x0000000000000000000000000000000000000000000000000000000000000002"
+    ],
+    "data": "0x000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000030015750774347435000000027413ffec000073e3741bfffcffa1ffb1fc72fcb8ffec74b573fa73e10000000273c0ffec0000736073fafffc005e006ffc4bfc71002d721570a270db000000027154ffec000070627038fffcffebfffcfac5f957"
+   }
+  },
+  "equalPrefixEvents": 4,
+  "equalThroughTick": 1,
+  "differingEvents": 642,
+  "differing": [
+   {
+    "index": 4,
+    "tick": 2,
+    "event": "Committed"
+   },
+   {
+    "index": 6,
+    "tick": 3,
+    "event": "Committed"
+   },
+   {
+    "index": 8,
+    "tick": 4,
+    "event": "Committed"
+   },
+   {
+    "index": 10,
+    "tick": 5,
+    "event": "Committed"
+   },
+   {
+    "index": 12,
+    "tick": 6,
+    "event": "Committed"
+   },
+   {
+    "index": 14,
+    "tick": 7,
+    "event": "Committed"
+   },
+   {
+    "index": 16,
+    "tick": 8,
+    "event": "Committed"
+   },
+   {
+    "index": 18,
+    "tick": 9,
+    "event": "Committed"
+   },
+   {
+    "index": 28,
+    "tick": 10,
+    "event": "Scored"
+   },
+   {
+    "index": 31,
+    "tick": 10,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 33,
+    "tick": 10,
+    "event": "TrainStep"
+   },
+   {
+    "index": 36,
+    "tick": 11,
+    "event": "Scored"
+   },
+   {
+    "index": 39,
+    "tick": 11,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 41,
+    "tick": 11,
+    "event": "TrainStep"
+   },
+   {
+    "index": 44,
+    "tick": 12,
+    "event": "Scored"
+   },
+   {
+    "index": 47,
+    "tick": 12,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 49,
+    "tick": 12,
+    "event": "TrainStep"
+   },
+   {
+    "index": 50,
+    "tick": 13,
+    "event": "Committed"
+   },
+   {
+    "index": 52,
+    "tick": 13,
+    "event": "Scored"
+   },
+   {
+    "index": 55,
+    "tick": 13,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 57,
+    "tick": 13,
+    "event": "TrainStep"
+   },
+   {
+    "index": 58,
+    "tick": 14,
+    "event": "Committed"
+   },
+   {
+    "index": 60,
+    "tick": 14,
+    "event": "Scored"
+   },
+   {
+    "index": 63,
+    "tick": 14,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 65,
+    "tick": 14,
+    "event": "TrainStep"
+   },
+   {
+    "index": 66,
+    "tick": 15,
+    "event": "Committed"
+   },
+   {
+    "index": 68,
+    "tick": 15,
+    "event": "Scored"
+   },
+   {
+    "index": 71,
+    "tick": 15,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 73,
+    "tick": 15,
+    "event": "TrainStep"
+   },
+   {
+    "index": 74,
+    "tick": 16,
+    "event": "Committed"
+   },
+   {
+    "index": 76,
+    "tick": 16,
+    "event": "Scored"
+   },
+   {
+    "index": 79,
+    "tick": 16,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 81,
+    "tick": 16,
+    "event": "TrainStep"
+   },
+   {
+    "index": 82,
+    "tick": 17,
+    "event": "Committed"
+   },
+   {
+    "index": 84,
+    "tick": 17,
+    "event": "Scored"
+   },
+   {
+    "index": 87,
+    "tick": 17,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 89,
+    "tick": 17,
+    "event": "TrainStep"
+   },
+   {
+    "index": 90,
+    "tick": 18,
+    "event": "Committed"
+   },
+   {
+    "index": 95,
+    "tick": 18,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 97,
+    "tick": 18,
+    "event": "TrainStep"
+   },
+   {
+    "index": 98,
+    "tick": 19,
+    "event": "Committed"
+   },
+   {
+    "index": 103,
+    "tick": 19,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 105,
+    "tick": 19,
+    "event": "TrainStep"
+   },
+   {
+    "index": 106,
+    "tick": 20,
+    "event": "Committed"
+   },
+   {
+    "index": 111,
+    "tick": 20,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 113,
+    "tick": 20,
+    "event": "TrainStep"
+   },
+   {
+    "index": 114,
+    "tick": 21,
+    "event": "Committed"
+   },
+   {
+    "index": 116,
+    "tick": 21,
+    "event": "Scored"
+   },
+   {
+    "index": 117,
+    "tick": 21,
+    "event": "Scored"
+   },
+   {
+    "index": 118,
+    "tick": 21,
+    "event": "Scored"
+   },
+   {
+    "index": 119,
+    "tick": 21,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 121,
+    "tick": 21,
+    "event": "TrainStep"
+   },
+   {
+    "index": 122,
+    "tick": 22,
+    "event": "Committed"
+   },
+   {
+    "index": 124,
+    "tick": 22,
+    "event": "Scored"
+   },
+   {
+    "index": 125,
+    "tick": 22,
+    "event": "Scored"
+   },
+   {
+    "index": 126,
+    "tick": 22,
+    "event": "Scored"
+   },
+   {
+    "index": 127,
+    "tick": 22,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 129,
+    "tick": 22,
+    "event": "TrainStep"
+   },
+   {
+    "index": 130,
+    "tick": 23,
+    "event": "Committed"
+   },
+   {
+    "index": 132,
+    "tick": 23,
+    "event": "Scored"
+   },
+   {
+    "index": 133,
+    "tick": 23,
+    "event": "Scored"
+   },
+   {
+    "index": 134,
+    "tick": 23,
+    "event": "Scored"
+   },
+   {
+    "index": 135,
+    "tick": 23,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 137,
+    "tick": 23,
+    "event": "TrainStep"
+   }
+  ]
+ },
+ "modelPath": {
+  "onchain": {
+   "events": 921,
+   "hash": "0xe970afc213192226d62e06d56da2cc6ebeb20d1e360bce3feb19acb1268afff8"
+  },
+  "foundry": {
+   "events": 921,
+   "hash": "0x8cdfd5c89189e124097ef2f80656a675e15655bc64b0a1a39c9e38d84e1a4a4b"
+  },
+  "equal": false,
+  "firstDifference": {
+   "index": 2,
+   "onchain": {
+    "tick": 2,
+    "event": "Committed",
+    "topics": [
+     "0x18a14632bee351f0645cf186fc8afb17fe0317b1d917819a9160ec75a254b72a",
+     "0x0000000000000000000000000000000000000000000000000000000000000002"
+    ],
+    "data": "0x00000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000003001575077434743b000000027430ffec000073e3741bfffcffa1ffb1fc72fcb8ffec74b573fa73e10000000273c0ffec0000736073fafffc005e006ffc4bfc71002d721570a270db000000027154ffec000070627038fffcffebfffcfac5f957",
+    "block": 9876457
+   },
+   "foundry": {
+    "tick": 2,
+    "event": "Committed",
+    "topics": [
+     "0x18a14632bee351f0645cf186fc8afb17fe0317b1d917819a9160ec75a254b72a",
+     "0x0000000000000000000000000000000000000000000000000000000000000002"
+    ],
+    "data": "0x000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000030015750774347435000000027413ffec000073e3741bfffcffa1ffb1fc72fcb8ffec74b573fa73e10000000273c0ffec0000736073fafffc005e006ffc4bfc71002d721570a270db000000027154ffec000070627038fffcffebfffcfac5f957"
+   }
+  },
+  "equalPrefixEvents": 2,
+  "equalThroughTick": 1,
+  "differingEvents": 637,
+  "differing": [
+   {
+    "index": 2,
+    "tick": 2,
+    "event": "Committed"
+   },
+   {
+    "index": 4,
+    "tick": 3,
+    "event": "Committed"
+   },
+   {
+    "index": 6,
+    "tick": 4,
+    "event": "Committed"
+   },
+   {
+    "index": 8,
+    "tick": 5,
+    "event": "Committed"
+   },
+   {
+    "index": 10,
+    "tick": 6,
+    "event": "Committed"
+   },
+   {
+    "index": 12,
+    "tick": 7,
+    "event": "Committed"
+   },
+   {
+    "index": 14,
+    "tick": 8,
+    "event": "Committed"
+   },
+   {
+    "index": 16,
+    "tick": 9,
+    "event": "Committed"
+   },
+   {
+    "index": 26,
+    "tick": 10,
+    "event": "Scored"
+   },
+   {
+    "index": 29,
+    "tick": 10,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 31,
+    "tick": 10,
+    "event": "TrainStep"
+   },
+   {
+    "index": 34,
+    "tick": 11,
+    "event": "Scored"
+   },
+   {
+    "index": 37,
+    "tick": 11,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 39,
+    "tick": 11,
+    "event": "TrainStep"
+   },
+   {
+    "index": 42,
+    "tick": 12,
+    "event": "Scored"
+   },
+   {
+    "index": 45,
+    "tick": 12,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 47,
+    "tick": 12,
+    "event": "TrainStep"
+   },
+   {
+    "index": 48,
+    "tick": 13,
+    "event": "Committed"
+   },
+   {
+    "index": 50,
+    "tick": 13,
+    "event": "Scored"
+   },
+   {
+    "index": 53,
+    "tick": 13,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 55,
+    "tick": 13,
+    "event": "TrainStep"
+   },
+   {
+    "index": 56,
+    "tick": 14,
+    "event": "Committed"
+   },
+   {
+    "index": 58,
+    "tick": 14,
+    "event": "Scored"
+   },
+   {
+    "index": 61,
+    "tick": 14,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 63,
+    "tick": 14,
+    "event": "TrainStep"
+   },
+   {
+    "index": 64,
+    "tick": 15,
+    "event": "Committed"
+   },
+   {
+    "index": 66,
+    "tick": 15,
+    "event": "Scored"
+   },
+   {
+    "index": 69,
+    "tick": 15,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 71,
+    "tick": 15,
+    "event": "TrainStep"
+   },
+   {
+    "index": 72,
+    "tick": 16,
+    "event": "Committed"
+   },
+   {
+    "index": 74,
+    "tick": 16,
+    "event": "Scored"
+   },
+   {
+    "index": 77,
+    "tick": 16,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 79,
+    "tick": 16,
+    "event": "TrainStep"
+   },
+   {
+    "index": 80,
+    "tick": 17,
+    "event": "Committed"
+   },
+   {
+    "index": 82,
+    "tick": 17,
+    "event": "Scored"
+   },
+   {
+    "index": 85,
+    "tick": 17,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 87,
+    "tick": 17,
+    "event": "TrainStep"
+   },
+   {
+    "index": 88,
+    "tick": 18,
+    "event": "Committed"
+   },
+   {
+    "index": 93,
+    "tick": 18,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 95,
+    "tick": 18,
+    "event": "TrainStep"
+   },
+   {
+    "index": 96,
+    "tick": 19,
+    "event": "Committed"
+   },
+   {
+    "index": 101,
+    "tick": 19,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 103,
+    "tick": 19,
+    "event": "TrainStep"
+   },
+   {
+    "index": 104,
+    "tick": 20,
+    "event": "Committed"
+   },
+   {
+    "index": 109,
+    "tick": 20,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 111,
+    "tick": 20,
+    "event": "TrainStep"
+   },
+   {
+    "index": 112,
+    "tick": 21,
+    "event": "Committed"
+   },
+   {
+    "index": 114,
+    "tick": 21,
+    "event": "Scored"
+   },
+   {
+    "index": 115,
+    "tick": 21,
+    "event": "Scored"
+   },
+   {
+    "index": 116,
+    "tick": 21,
+    "event": "Scored"
+   },
+   {
+    "index": 117,
+    "tick": 21,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 119,
+    "tick": 21,
+    "event": "TrainStep"
+   },
+   {
+    "index": 120,
+    "tick": 22,
+    "event": "Committed"
+   },
+   {
+    "index": 122,
+    "tick": 22,
+    "event": "Scored"
+   },
+   {
+    "index": 123,
+    "tick": 22,
+    "event": "Scored"
+   },
+   {
+    "index": 124,
+    "tick": 22,
+    "event": "Scored"
+   },
+   {
+    "index": 125,
+    "tick": 22,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 127,
+    "tick": 22,
+    "event": "TrainStep"
+   },
+   {
+    "index": 128,
+    "tick": 23,
+    "event": "Committed"
+   },
+   {
+    "index": 130,
+    "tick": 23,
+    "event": "Scored"
+   },
+   {
+    "index": 131,
+    "tick": 23,
+    "event": "Scored"
+   },
+   {
+    "index": 132,
+    "tick": 23,
+    "event": "Scored"
+   },
+   {
+    "index": 133,
+    "tick": 23,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 135,
+    "tick": 23,
+    "event": "TrainStep"
+   }
+  ]
+ }
+}

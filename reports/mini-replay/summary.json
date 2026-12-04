@@ -1,0 +1,513 @@
+{
+ "note": "make mini-replay (phase J, P4): the Mini's on-chain run (O4, 2026-12-03; DEMO, kind 2, no claims: spec-v1.2 5.5, 11) replayed in Foundry. The run is a REPLAY of Ethereum mainnet KelpDAO ticks 250-370 (2026-04-18) on Lasna and Base Sepolia, not live. FR-LAB's trace is hashed with MiniRehearsal.t.sol:983-989's rule (ConfigLocked excluded; AckReceived's landedAtMs and latencyBlocks left out); the model path is Committed, EnsembleStep, Scored, TierChanged, TrainStep, TickContinue, LabelDropped, IntegrityStrike, MirrorDrift, ReorgSuspected, LearnLost. A post-hoc reproduction analysis of a recorded run (not pre-registered); it says nothing about skill. differingEvents compares position by position: after an inserted or missing event every later position differs.",
+ "misses": [
+  "O4's acceptance (the on-chain trace hash equal to the Foundry rehearsal's) is missed: chain 0x0c7a1cbe4a82a374228feda36ae1ac2dfaedc17d541b8f8e655c26120a3afe85 (949 events) vs make mini 0xa0246e73d6fd893e6f8cf1283cc9d27affe2e0e6cfee3f84dfb1e1bb81e4fa78 (951 events), first difference at event 2 (tick 1, PublishRequested); the rehearsal's model path first differs at tick 2 (Committed).",
+  "No Foundry replay that plays the tape through its own Base side reproduces the full trace: with every on-chain input on the Lasna side (clock-origin-order), 2 events still differ, the moved amounts of vault B's two Executed runs (RebalanceObserved), which are Base Sepolia values (see causes)."
+ ],
+ "onchain": {
+  "lasnaBlocks": [
+   9870745,
+   9885784
+  ],
+  "baseBlocks": [
+   67016005,
+   67065639
+  ],
+  "reactions": {
+   "total": 551,
+   "frLab": 485,
+   "rrA": 33,
+   "rrB": 33,
+   "failed": 0
+  },
+  "frLabTrace": {
+   "logs": 949,
+   "traceHash": "0x0c7a1cbe4a82a374228feda36ae1ac2dfaedc17d541b8f8e655c26120a3afe85",
+   "modelLogs": 921,
+   "modelTraceHash": "0xe970afc213192226d62e06d56da2cc6ebeb20d1e360bce3feb19acb1268afff8",
+   "counts": {
+    "Committed": 121,
+    "TickContinue": 234,
+    "PublishRequested": 11,
+    "AckReceived": 11,
+    "Scored": 339,
+    "EnsembleStep": 113,
+    "TrainStep": 113,
+    "RebalanceObserved": 3,
+    "TierChanged": 1,
+    "RRPokeSkipped": 3
+   }
+  },
+  "weightsHash": "0x50b52870887b336da431f5f0d79a646b6afbc6d8a44feaa16cd2c415c0042ed2",
+  "configLocked": {
+   "tierParamsHash": "0x10f84ab2ea4b85b71030ff01e634a95c7ec8fbf389e37463505bd705dec3fc7c",
+   "modelParamsHash": "0x7e6915646be1504c47492227994820471fc148d562d947c742e68d02dff82d77",
+   "stateHash": "0xdb813f7ed5d71cfd40de4d243c090c090d0fab2be36a7c6d25282319018d28d6"
+  }
+ },
+ "reproduced": [
+  "inputs: FR-LAB fed the chain's own delivered records at the chain's clock reproduces the whole on-chain trace bit for bit (949 events, trace hash 0x0c7a1cbe4a82a374228feda36ae1ac2dfaedc17d541b8f8e655c26120a3afe85), its model path (0xe970afc213192226d62e06d56da2cc6ebeb20d1e360bce3feb19acb1268afff8) and the final weightsHash 0x50b52870887b336da431f5f0d79a646b6afbc6d8a44feaa16cd2c415c0042ed2.",
+  "clock-origin-order: Foundry's own tape playback (make mini's harness, the committed mini-state) reproduces the whole model path bit for bit (921 events, 0xe970afc213192226d62e06d56da2cc6ebeb20d1e360bce3feb19acb1268afff8) and the final weightsHash, and every event of the publish path (11 publishes, 0 pokes, 3 skipped), once it runs on the chain's clock, with the chain's origin metadata and in the chain's delivery order."
+ ],
+ "ladder": [
+  {
+   "replay": "rehearsal (make mini, committed reports/mini/)",
+   "adds": "nothing from the chain: tape time as the clock, the test library's zero tx hash, block hash and log index",
+   "fullTrace": {
+    "equal": false,
+    "events": {
+     "foundry": 951,
+     "onchain": 949
+    },
+    "hash": "0xa0246e73d6fd893e6f8cf1283cc9d27affe2e0e6cfee3f84dfb1e1bb81e4fa78",
+    "firstDifference": {
+     "index": 2,
+     "tick": 1,
+     "event": "PublishRequested"
+    },
+    "equalThroughTick": 0,
+    "differingEvents": 707,
+    "differing": [
+     {
+      "index": 2,
+      "tick": 1,
+      "event": "PublishRequested"
+     },
+     {
+      "index": 4,
+      "tick": 2,
+      "event": "Committed"
+     },
+     {
+      "index": 6,
+      "tick": 3,
+      "event": "Committed"
+     },
+     {
+      "index": 8,
+      "tick": 4,
+      "event": "Committed"
+     },
+     {
+      "index": 10,
+      "tick": 5,
+      "event": "Committed"
+     },
+     {
+      "index": 12,
+      "tick": 6,
+      "event": "Committed"
+     },
+     {
+      "index": 14,
+      "tick": 7,
+      "event": "Committed"
+     },
+     {
+      "index": 16,
+      "tick": 8,
+      "event": "Committed"
+     }
+    ]
+   },
+   "modelPath": {
+    "equal": false,
+    "events": {
+     "foundry": 921,
+     "onchain": 921
+    },
+    "hash": "0x8cdfd5c89189e124097ef2f80656a675e15655bc64b0a1a39c9e38d84e1a4a4b",
+    "firstDifference": {
+     "index": 2,
+     "tick": 2,
+     "event": "Committed"
+    },
+    "equalThroughTick": 1
+   },
+   "weightsHash": null,
+   "publishPath": null,
+   "delivery": null
+  },
+  {
+   "replay": "clock",
+   "adds": "the chain's clock: every reaction of FR-LAB, RR-A and RR-B at the Lasna block and timestamp of the on-chain reaction it matches (Cron1000 at the chain's blocks; RR-A and RR-B from their on-chain state at the lock)",
+   "fullTrace": {
+    "equal": false,
+    "events": {
+     "foundry": 949,
+     "onchain": 949
+    },
+    "hash": "0xae0a81f9c6d7bf8f5ae1f231b031c5007f4be3fe6085faaba1403c1b7ea9f9db",
+    "firstDifference": {
+     "index": 4,
+     "tick": 2,
+     "event": "Committed"
+    },
+    "equalThroughTick": 1,
+    "differingEvents": 642,
+    "differing": [
+     {
+      "index": 4,
+      "tick": 2,
+      "event": "Committed"
+     },
+     {
+      "index": 6,
+      "tick": 3,
+      "event": "Committed"
+     },
+     {
+      "index": 8,
+      "tick": 4,
+      "event": "Committed"
+     },
+     {
+      "index": 10,
+      "tick": 5,
+      "event": "Committed"
+     },
+     {
+      "index": 12,
+      "tick": 6,
+      "event": "Committed"
+     },
+     {
+      "index": 14,
+      "tick": 7,
+      "event": "Committed"
+     },
+     {
+      "index": 16,
+      "tick": 8,
+      "event": "Committed"
+     },
+     {
+      "index": 18,
+      "tick": 9,
+      "event": "Committed"
+     }
+    ]
+   },
+   "modelPath": {
+    "equal": false,
+    "events": {
+     "foundry": 921,
+     "onchain": 921
+    },
+    "hash": "0x8cdfd5c89189e124097ef2f80656a675e15655bc64b0a1a39c9e38d84e1a4a4b",
+    "firstDifference": {
+     "index": 2,
+     "tick": 2,
+     "event": "Committed"
+    },
+    "equalThroughTick": 1
+   },
+   "weightsHash": {
+    "foundry": "0x6869bcaf53a34d43aac8719f6cf86c96459e2429a8624583580a40a9a1c7be32",
+    "equal": false
+   },
+   "publishPath": {
+    "publishes": 11,
+    "pokes": 0,
+    "pokesSkipped": 3
+   },
+   "delivery": {
+    "matched": 521,
+    "unmatched": 0,
+    "chainCronsFired": 30,
+    "driverOrderMismatch": 0,
+    "firstDriverOrderMismatch": null,
+    "vaultFlowMismatch": 30,
+    "vaultFlowAssetsMismatch": 0,
+    "heldForChainOrder": 0,
+    "flushedAtEnd": 0,
+    "originCursorRegressions": 0,
+    "originCursorRegressionsList": [],
+    "unmatchedFirst": []
+   }
+  },
+  {
+   "replay": "clock-origin",
+   "adds": "and the chain's origin metadata on every Base-origin record (origin block, block hash, tx hash, log index)",
+   "fullTrace": {
+    "equal": false,
+    "events": {
+     "foundry": 948,
+     "onchain": 949
+    },
+    "hash": "0xa04d32a0aa1f21e6129582b37266852044b833783378303793c565a825177f6d",
+    "firstDifference": {
+     "index": 502,
+     "tick": 68,
+     "event": "RebalanceObserved"
+    },
+    "equalThroughTick": 67,
+    "differingEvents": 149,
+    "differing": [
+     {
+      "index": 502,
+      "tick": 68,
+      "event": "RebalanceObserved"
+     },
+     {
+      "index": 631,
+      "tick": 84,
+      "event": "RebalanceObserved"
+     },
+     {
+      "index": 802,
+      "tick": 104,
+      "event": "RebalanceObserved"
+     },
+     {
+      "index": 803,
+      "tick": 105,
+      "event": "Committed"
+     },
+     {
+      "index": 804,
+      "tick": 105,
+      "event": "TickContinue"
+     },
+     {
+      "index": 805,
+      "tick": 105,
+      "event": "Scored"
+     },
+     {
+      "index": 806,
+      "tick": 105,
+      "event": "Scored"
+     },
+     {
+      "index": 807,
+      "tick": 105,
+      "event": "Scored"
+     }
+    ]
+   },
+   "modelPath": {
+    "equal": false,
+    "events": {
+     "foundry": 921,
+     "onchain": 921
+    },
+    "hash": "0xff78876b0860561d3f155bbccfe57afc532c6bb9675fd7cc72239f82943f086d",
+    "firstDifference": {
+     "index": 865,
+     "tick": 115,
+     "event": "Committed"
+    },
+    "equalThroughTick": 114
+   },
+   "weightsHash": {
+    "foundry": "0x50b52870887b336da431f5f0d79a646b6afbc6d8a44feaa16cd2c415c0042ed2",
+    "equal": true
+   },
+   "publishPath": {
+    "publishes": 11,
+    "pokes": 0,
+    "pokesSkipped": 3
+   },
+   "delivery": {
+    "matched": 521,
+    "unmatched": 0,
+    "chainCronsFired": 30,
+    "driverOrderMismatch": 0,
+    "firstDriverOrderMismatch": null,
+    "vaultFlowMismatch": 30,
+    "vaultFlowAssetsMismatch": 0,
+    "heldForChainOrder": 0,
+    "flushedAtEnd": 0,
+    "originCursorRegressions": 2,
+    "originCursorRegressionsList": [
+     {
+      "tick": 105,
+      "delivered": {
+       "onchainIndex": 469,
+       "role": 3,
+       "topic0": "0xee0cdc0224e2552ddce10a6ae9c2ddaeb2f930a1a53410bcc7592be71bd79396",
+       "baseBlock": 67058312,
+       "logIndex": 12,
+       "lasnaBlock": 9884003
+      },
+      "after": {
+       "onchainIndex": 470,
+       "role": 0,
+       "topic0": "0xa0760130e9c4d07d21bd5a4f2ffa502da29354a73755c68d0bfb746d64e59eab",
+       "baseBlock": 67058607,
+       "logIndex": 16,
+       "lasnaBlock": 9884058
+      }
+     },
+     {
+      "tick": 114,
+      "delivered": {
+       "onchainIndex": 518,
+       "role": 0,
+       "topic0": "0x804c9b842b2748a22bb64b345453a3de7ca54a6ca45ce00d415894979e22897a",
+       "baseBlock": 67062216,
+       "logIndex": 6,
+       "lasnaBlock": 9884723
+      },
+      "after": {
+       "onchainIndex": 520,
+       "role": 1,
+       "topic0": "0x851ff6b28768713261ceeaa4ec99abd41eb1988dba525563e7d70d8530011b07",
+       "baseBlock": 67062223,
+       "logIndex": 2,
+       "lasnaBlock": 9884724
+      }
+     }
+    ],
+    "unmatchedFirst": []
+   }
+  },
+  {
+   "replay": "clock-origin-order",
+   "adds": "and FR-LAB's deliveries in the chain's order (a matched delivery waits for the earlier on-chain ones)",
+   "fullTrace": {
+    "equal": false,
+    "events": {
+     "foundry": 949,
+     "onchain": 949
+    },
+    "hash": "0xe373092228d231a895e75cb1224e809a9083533ad58d1104fd1232ad7dd3bb30",
+    "firstDifference": {
+     "index": 502,
+     "tick": 68,
+     "event": "RebalanceObserved"
+    },
+    "equalThroughTick": 67,
+    "differingEvents": 2,
+    "differing": [
+     {
+      "index": 502,
+      "tick": 68,
+      "event": "RebalanceObserved"
+     },
+     {
+      "index": 631,
+      "tick": 84,
+      "event": "RebalanceObserved"
+     }
+    ]
+   },
+   "modelPath": {
+    "equal": true,
+    "events": {
+     "foundry": 921,
+     "onchain": 921
+    },
+    "hash": "0xe970afc213192226d62e06d56da2cc6ebeb20d1e360bce3feb19acb1268afff8",
+    "firstDifference": null,
+    "equalThroughTick": 121
+   },
+   "weightsHash": {
+    "foundry": "0x50b52870887b336da431f5f0d79a646b6afbc6d8a44feaa16cd2c415c0042ed2",
+    "equal": true
+   },
+   "publishPath": {
+    "publishes": 11,
+    "pokes": 0,
+    "pokesSkipped": 3
+   },
+   "delivery": {
+    "matched": 521,
+    "unmatched": 0,
+    "chainCronsFired": 30,
+    "driverOrderMismatch": 0,
+    "firstDriverOrderMismatch": null,
+    "vaultFlowMismatch": 30,
+    "vaultFlowAssetsMismatch": 0,
+    "heldForChainOrder": 7,
+    "flushedAtEnd": 0,
+    "originCursorRegressions": 0,
+    "originCursorRegressionsList": [],
+    "unmatchedFirst": []
+   }
+  },
+  {
+   "replay": "inputs",
+   "adds": "no tape in Foundry: every on-chain reaction's own LogRecord (the chain's Base side as records) at the chain's clock, FR-LAB on the Mini's flags (F_SPLIT)",
+   "fullTrace": {
+    "equal": true,
+    "events": {
+     "foundry": 949,
+     "onchain": 949
+    },
+    "hash": "0x0c7a1cbe4a82a374228feda36ae1ac2dfaedc17d541b8f8e655c26120a3afe85",
+    "firstDifference": null,
+    "equalThroughTick": 121,
+    "differingEvents": 0,
+    "differing": []
+   },
+   "modelPath": {
+    "equal": true,
+    "events": {
+     "foundry": 921,
+     "onchain": 921
+    },
+    "hash": "0xe970afc213192226d62e06d56da2cc6ebeb20d1e360bce3feb19acb1268afff8",
+    "firstDifference": null,
+    "equalThroughTick": 121
+   },
+   "weightsHash": {
+    "foundry": "0x50b52870887b336da431f5f0d79a646b6afbc6d8a44feaa16cd2c415c0042ed2",
+    "equal": true
+   },
+   "publishPath": {
+    "publishes": 11,
+    "pokes": 0,
+    "pokesSkipped": 3
+   },
+   "delivery": {
+    "matched": 0,
+    "unmatched": 0,
+    "chainCronsFired": 0,
+    "driverOrderMismatch": 0,
+    "firstDriverOrderMismatch": null,
+    "vaultFlowMismatch": 0,
+    "vaultFlowAssetsMismatch": 0,
+    "heldForChainOrder": 0,
+    "flushedAtEnd": 0,
+    "originCursorRegressions": 0,
+    "originCursorRegressionsList": [],
+    "unmatchedFirst": []
+   }
+  }
+ ],
+ "causes": [
+  {
+   "input": "the Lasna clock (block.timestamp)",
+   "where": "src/reactive/lib/ForesightTick.sol:83-85 (tickSecs, lastTickTs); src/reactive/ForesightReactive.sol:280, 325, 336, 384",
+   "effect": "tickSecs is the Lasna gap between hop A's (81 s at tick 1 on chain against 80 s of tape time in Foundry), so the publish TTL (8 x tickSecs) is 648 on chain against 640 (the rehearsal's first difference). It enters the publish path only (TTL, heartbeat, windDown); the model path does not read it: the clock replay's model path is the rehearsal's, unchanged."
+  },
+  {
+   "input": "the Lasna block number (block.number) and the RRs' crons",
+   "where": "ForesightReactive.sol:261, 381, 409 (publish timeout, ack latency), 464 (RR-B's minGap at the poke); ReallocationReactive (sentAt, minGapBlocks 665, heartbeat, Cron1000, request ids = deploy block << 24)",
+   "effect": "On the chain's blocks, with Cron1000 at the chain's blocks and the RRs from their on-chain state at the lock, the publish path is the chain's: 11 publishes, no poke, 3 pokes skipped for SKIP_MIN_GAP (the rehearsal: 12, 1, 1)."
+  },
+  {
+   "input": "the origin transaction hash and log index (FR-LAB's cross bit and dedup cursor)",
+   "where": "src/reactive/ForesightReactive.sol:202-245 (_admit); src/reactive/lib/Mirror.sol (event input lane 3)",
+   "effect": "On chain 24 Morpho logs reached FR-LAB with cross = 1, every one after a log of another market from the same mainnet transaction (24 of 24; the first: mainnet tx 0xf84dec62570f873ca37574a48d6ff7fbfaefc84b2afb9ca2866278cb47b14da8, Base tx 0x92e1d7acee6e59d4f2fd1423860d8e1179a4fa0244a742744b27e4a750759be4, between ticks 1 and 2). The test library delivers tx hash 0, so no Foundry run sets the bit (FR-LAB uses F_SYNTH_INDEX there): the reservoir's event input differs and tick 2's Committed differs in its last digits. With the chain's origin metadata the model path is equal through tick 114. No on-chain delivery was dropped by FR-LAB's cursor (0)."
+  },
+  {
+   "input": "the delivery order (Base Sepolia latency)",
+   "where": "src/reactive/ForesightReactive.sol:_admit (a record at or below the cursor is dropped)",
+   "effect": "Foundry executes a callback in the same instant and fires the chain's crons just before the next matched reaction; on chain a callback lands seconds later. 2 times the order differs (clock-origin, originCursorRegressionsList): at tick 105 Foundry delivered driver TapeTick (Base block 67058607, log 16) before allocB RebalanceProcessed (Base block 67058312, log 12), which the chain delivered first; at tick 114 Foundry delivered store ForecastAck (Base block 67062223, log 2) before driver Aave ReserveDataUpdated (Base block 67062216, log 6), which the chain delivered first. Given the chain's metadata in Foundry's order, FR-LAB's cursor drops the earlier-on-chain record: a RebalanceObserved is missing and a lost Aave update changes tick 115's Committed (the Aave lanes). In the chain's order (clock-origin-order) the whole model path and the final weightsHash are the chain's."
+  },
+  {
+   "input": "Base Sepolia: vault B's run amounts (interest on the clone markets)",
+   "where": "the allocator's RebalanceProcessed moved amount, echoed by FR-LAB's RebalanceObserved (ForesightReactive.sol:141)",
+   "effect": "The remaining difference: tick 68, request 165594611580929: 9.673073730062980532 tWETH on chain, 9.673024007759130595 in Foundry; tick 84, request 165594611580930: 9.234112096150235041 tWETH on chain, 9.234121319249870825 in Foundry. Right after the open the Base side is the chain's in every amount (vault B 50000000000000000000 wei; each clone's supply and borrow assets equal: clock.json and replay.json baseAtOpen). What differs is time: the clone markets' AdaptiveCurveIrm rateAtTarget right after the open is 1128432715, 1128441592, 1128448788 on chain (the open's first accrual came after 73584, 73579, 73582 s idle at zero utilization) against 1267185639, 1267185639, 1267185639 in Foundry (10 minutes idle), and from then on the Base clock is Base Sepolia's wall clock (driver inclusion, callback latency) against tape time. The probe's vault flows show it too: 30 flows reached the RRs, 30 with the chain's exact assets and other shares (the vault's share price includes the accrued interest). Interest on the clone markets, so vault B's assets and its runs' moved amounts, differ in the last digits; FR-LAB only reports them. Not reproduced here: it needs Foundry's Base side on the chain's Base clock and IRM state (deferred)."
+  }
+ ],
+ "commands": [
+  "make mini-replay",
+  "npx tsx script/reproduce/mini_onchain_clock.ts --out reports/mini-replay/ --to 9885784 --tape reports/tmp/mini-kelpdao",
+  "MINI_ONCHAIN=1 MINI_TAPE=reports/tmp/mini-kelpdao MINI_STATE=reports/mini-state/initstate.json forge test --match-path test/integration/MiniOnchainReplay.t.sol --gas-limit 1000000000000 -vv",
+  "npx tsx script/reproduce/mini_replay_compare.ts reports/mini-replay/onchain-trace.jsonl reports/mini-replay/<replay>/fr-lab-trace.jsonl --json reports/mini-replay/<replay>/compare.json"
+ ]
+}

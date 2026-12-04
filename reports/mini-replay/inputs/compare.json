@@ -1,0 +1,36 @@
+{
+ "onchain": "reports/mini-replay/onchain-trace.jsonl",
+ "foundry": "reports/mini-replay/inputs/fr-lab-trace.jsonl",
+ "full": {
+  "onchain": {
+   "events": 949,
+   "hash": "0x0c7a1cbe4a82a374228feda36ae1ac2dfaedc17d541b8f8e655c26120a3afe85"
+  },
+  "foundry": {
+   "events": 949,
+   "hash": "0x0c7a1cbe4a82a374228feda36ae1ac2dfaedc17d541b8f8e655c26120a3afe85"
+  },
+  "equal": true,
+  "firstDifference": null,
+  "equalPrefixEvents": 949,
+  "equalThroughTick": 121,
+  "differingEvents": 0,
+  "differing": []
+ },
+ "modelPath": {
+  "onchain": {
+   "events": 921,
+   "hash": "0xe970afc213192226d62e06d56da2cc6ebeb20d1e360bce3feb19acb1268afff8"
+  },
+  "foundry": {
+   "events": 921,
+   "hash": "0xe970afc213192226d62e06d56da2cc6ebeb20d1e360bce3feb19acb1268afff8"
+  },
+  "equal": true,
+  "firstDifference": null,
+  "equalPrefixEvents": 921,
+  "equalThroughTick": 121,
+  "differingEvents": 0,
+  "differing": []
+ }
+}

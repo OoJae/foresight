@@ -1,0 +1,435 @@
+{
+ "onchain": "reports/mini-replay/onchain-trace.jsonl",
+ "foundry": "reports/mini-replay/clock-origin/fr-lab-trace.jsonl",
+ "full": {
+  "onchain": {
+   "events": 949,
+   "hash": "0x0c7a1cbe4a82a374228feda36ae1ac2dfaedc17d541b8f8e655c26120a3afe85"
+  },
+  "foundry": {
+   "events": 948,
+   "hash": "0xa04d32a0aa1f21e6129582b37266852044b833783378303793c565a825177f6d"
+  },
+  "equal": false,
+  "firstDifference": {
+   "index": 502,
+   "onchain": {
+    "tick": 68,
+    "event": "RebalanceObserved",
+    "topics": [
+     "0xccc11160328c673a5a93497f6da5dbb22665ac5495a9837c30f73912d036ba10",
+     "0x0000000000000000000000000000000000000000000000000000969b80000001"
+    ],
+    "data": "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000863da94eae9115b4",
+    "block": 9881374
+   },
+   "foundry": {
+    "tick": 68,
+    "event": "RebalanceObserved",
+    "topics": [
+     "0xccc11160328c673a5a93497f6da5dbb22665ac5495a9837c30f73912d036ba10",
+     "0x0000000000000000000000000000000000000000000000000000969b80000001"
+    ],
+    "data": "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000863d7c15ce4eefe3"
+   }
+  },
+  "equalPrefixEvents": 502,
+  "equalThroughTick": 67,
+  "differingEvents": 149,
+  "differing": [
+   {
+    "index": 502,
+    "tick": 68,
+    "event": "RebalanceObserved"
+   },
+   {
+    "index": 631,
+    "tick": 84,
+    "event": "RebalanceObserved"
+   },
+   {
+    "index": 802,
+    "tick": 104,
+    "event": "RebalanceObserved"
+   },
+   {
+    "index": 803,
+    "tick": 105,
+    "event": "Committed"
+   },
+   {
+    "index": 804,
+    "tick": 105,
+    "event": "TickContinue"
+   },
+   {
+    "index": 805,
+    "tick": 105,
+    "event": "Scored"
+   },
+   {
+    "index": 806,
+    "tick": 105,
+    "event": "Scored"
+   },
+   {
+    "index": 807,
+    "tick": 105,
+    "event": "Scored"
+   },
+   {
+    "index": 808,
+    "tick": 105,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 809,
+    "tick": 105,
+    "event": "TickContinue"
+   },
+   {
+    "index": 810,
+    "tick": 105,
+    "event": "TrainStep"
+   },
+   {
+    "index": 811,
+    "tick": 106,
+    "event": "Committed"
+   },
+   {
+    "index": 812,
+    "tick": 106,
+    "event": "TickContinue"
+   },
+   {
+    "index": 813,
+    "tick": 106,
+    "event": "Scored"
+   },
+   {
+    "index": 814,
+    "tick": 106,
+    "event": "Scored"
+   },
+   {
+    "index": 815,
+    "tick": 106,
+    "event": "Scored"
+   },
+   {
+    "index": 816,
+    "tick": 106,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 817,
+    "tick": 106,
+    "event": "TickContinue"
+   },
+   {
+    "index": 818,
+    "tick": 106,
+    "event": "TrainStep"
+   },
+   {
+    "index": 819,
+    "tick": 107,
+    "event": "Committed"
+   },
+   {
+    "index": 820,
+    "tick": 107,
+    "event": "TickContinue"
+   },
+   {
+    "index": 821,
+    "tick": 107,
+    "event": "Scored"
+   },
+   {
+    "index": 822,
+    "tick": 107,
+    "event": "Scored"
+   },
+   {
+    "index": 823,
+    "tick": 107,
+    "event": "Scored"
+   },
+   {
+    "index": 824,
+    "tick": 107,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 825,
+    "tick": 107,
+    "event": "TickContinue"
+   },
+   {
+    "index": 826,
+    "tick": 107,
+    "event": "PublishRequested"
+   },
+   {
+    "index": 827,
+    "tick": 107,
+    "event": "TrainStep"
+   },
+   {
+    "index": 828,
+    "tick": 107,
+    "event": "AckReceived"
+   },
+   {
+    "index": 829,
+    "tick": 107,
+    "event": "RRPokeSkipped"
+   },
+   {
+    "index": 830,
+    "tick": 108,
+    "event": "Committed"
+   },
+   {
+    "index": 831,
+    "tick": 108,
+    "event": "TickContinue"
+   },
+   {
+    "index": 832,
+    "tick": 108,
+    "event": "Scored"
+   },
+   {
+    "index": 833,
+    "tick": 108,
+    "event": "Scored"
+   },
+   {
+    "index": 834,
+    "tick": 108,
+    "event": "Scored"
+   },
+   {
+    "index": 835,
+    "tick": 108,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 836,
+    "tick": 108,
+    "event": "TickContinue"
+   },
+   {
+    "index": 837,
+    "tick": 108,
+    "event": "TrainStep"
+   },
+   {
+    "index": 838,
+    "tick": 109,
+    "event": "Committed"
+   },
+   {
+    "index": 839,
+    "tick": 109,
+    "event": "TickContinue"
+   },
+   {
+    "index": 840,
+    "tick": 109,
+    "event": "Scored"
+   },
+   {
+    "index": 841,
+    "tick": 109,
+    "event": "Scored"
+   },
+   {
+    "index": 842,
+    "tick": 109,
+    "event": "Scored"
+   },
+   {
+    "index": 843,
+    "tick": 109,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 844,
+    "tick": 109,
+    "event": "TickContinue"
+   },
+   {
+    "index": 845,
+    "tick": 109,
+    "event": "TrainStep"
+   },
+   {
+    "index": 846,
+    "tick": 110,
+    "event": "Committed"
+   },
+   {
+    "index": 847,
+    "tick": 110,
+    "event": "TickContinue"
+   },
+   {
+    "index": 848,
+    "tick": 110,
+    "event": "Scored"
+   },
+   {
+    "index": 849,
+    "tick": 110,
+    "event": "Scored"
+   },
+   {
+    "index": 850,
+    "tick": 110,
+    "event": "Scored"
+   },
+   {
+    "index": 851,
+    "tick": 110,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 852,
+    "tick": 110,
+    "event": "TickContinue"
+   },
+   {
+    "index": 853,
+    "tick": 110,
+    "event": "PublishRequested"
+   },
+   {
+    "index": 854,
+    "tick": 110,
+    "event": "TrainStep"
+   },
+   {
+    "index": 855,
+    "tick": 110,
+    "event": "AckReceived"
+   },
+   {
+    "index": 856,
+    "tick": 110,
+    "event": "RRPokeSkipped"
+   },
+   {
+    "index": 857,
+    "tick": 111,
+    "event": "Committed"
+   },
+   {
+    "index": 858,
+    "tick": 111,
+    "event": "TickContinue"
+   },
+   {
+    "index": 859,
+    "tick": 111,
+    "event": "Scored"
+   },
+   {
+    "index": 860,
+    "tick": 111,
+    "event": "Scored"
+   },
+   {
+    "index": 861,
+    "tick": 111,
+    "event": "Scored"
+   },
+   {
+    "index": 862,
+    "tick": 111,
+    "event": "EnsembleStep"
+   },
+   {
+    "index": 863,
+    "tick": 111,
+    "event": "TickContinue"
+   }
+  ]
+ },
+ "modelPath": {
+  "onchain": {
+   "events": 921,
+   "hash": "0xe970afc213192226d62e06d56da2cc6ebeb20d1e360bce3feb19acb1268afff8"
+  },
+  "foundry": {
+   "events": 921,
+   "hash": "0xff78876b0860561d3f155bbccfe57afc532c6bb9675fd7cc72239f82943f086d"
+  },
+  "equal": false,
+  "firstDifference": {
+   "index": 865,
+   "onchain": {
+    "tick": 115,
+    "event": "Committed",
+    "topics": [
+     "0x18a14632bee351f0645cf186fc8afb17fe0317b1d917819a9160ec75a254b72a",
+     "0x0000000000000000000000000000000000000000000000000000000000000073"
+    ],
+    "data": "0x00000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000003003f83378171824701000073821e01e0000082d481f0014720b604b217b10a36001281397fe9808201000073808801e0000080d98057072c1cb405280c8708e60032864680eb82da01000073832c01e0000082d18169fffc2f2306173fff0a9c",
+    "block": 9884794
+   },
+   "foundry": {
+    "tick": 115,
+    "event": "Committed",
+    "topics": [
+     "0x18a14632bee351f0645cf186fc8afb17fe0317b1d917819a9160ec75a254b72a",
+     "0x0000000000000000000000000000000000000000000000000000000000000073"
+    ],
+    "data": "0x00000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000003003f83378171824701000073821e01d8000082d481f0014720b604b217b10a36001281387fe9808201000073808801d8000080d98057072c1cb405280c8708e60032864680eb82da01000073832c01d8000082d18169fffc2f2306173fff0a9c"
+   }
+  },
+  "equalPrefixEvents": 865,
+  "equalThroughTick": 114,
+  "differingEvents": 7,
+  "differing": [
+   {
+    "index": 865,
+    "tick": 115,
+    "event": "Committed"
+   },
+   {
+    "index": 873,
+    "tick": 116,
+    "event": "Committed"
+   },
+   {
+    "index": 881,
+    "tick": 117,
+    "event": "Committed"
+   },
+   {
+    "index": 889,
+    "tick": 118,
+    "event": "Committed"
+   },
+   {
+    "index": 897,
+    "tick": 119,
+    "event": "Committed"
+   },
+   {
+    "index": 905,
+    "tick": 120,
+    "event": "Committed"
+   },
+   {
+    "index": 913,
+    "tick": 121,
+    "event": "Committed"
+   }
+  ]
+ }
+}

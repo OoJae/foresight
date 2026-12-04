@@ -159,6 +159,34 @@ demo: build
 	MINI_TAPE="$(MINI_TAPE)" MINI_STATE="$(MINI_STATE_OUT)initstate.json" DEMO_OUT="$(DEMO_OUT)" forge test \
 		--match-path test/integration/Demo.t.sol --match-contract '^DemoTest$$' --gas-limit $(MINI_GAS) -vv
 
+# The Mini's on-chain run (O4, 2026-12-03; DEMO, no claims; REPLAY of mainnet KelpDAO ticks 250-370, not live) replayed
+# in Foundry on the chain's own clock (phase J, P4). The window's tape is prepared as `make mini` prepares it (its
+# summary goes to $(MINI_REPLAY_OUT)tape.json, not reports/mini/); script/reproduce/mini_onchain_clock.ts reads,
+# read-only, every reaction of FR-LAB, RR-A and RR-B after FR-LAB's lock (Lasna blocks 9,870,745 to $(MINI_REPLAY_TO))
+# with its LogRecord, block and timestamp, the RRs' state at the lock and FR-LAB's on-chain trace:
+# $(MINI_REPLAY_OUT){clock.json, clock.hex, onchain-trace.jsonl}. test/integration/MiniOnchainReplay.t.sol (MINI_ONCHAIN=1)
+# replays it from the committed mini-state four ways (inputs, clock, clock-origin, clock-origin-order):
+# $(MINI_REPLAY_OUT)<replay>/{fr-lab-trace.jsonl, replay.json}; mini_replay_compare.ts compares each trace, and the
+# committed rehearsal's, with the chain's (compare.json, rehearsal-compare.json); mini_replay_summary.ts writes
+# $(MINI_REPLAY_OUT)summary.json. After F1 only, as make mini.
+MINI_REPLAY_OUT ?= reports/mini-replay/
+MINI_REPLAY_TO  ?= 9885784
+MINI_REPLAYS    := inputs clock clock-origin clock-origin-order
+
+.PHONY: mini-replay
+mini-replay: build
+	@test -f "$(PREREG_SHA)" || { echo "make mini-replay: KelpDAO runs only after F1 ($(PREREG_SHA) absent; build plan P4)."; exit 1; }
+	npx tsx script/reproduce/prepare_tape.ts "$(RAW_KELPDAO)" --out "$(MINI_TAPE)" --ticks $(MINI_TICKS) \
+		--continues "$(MINI_STATE_OUT)tape.json" --summary "$(MINI_REPLAY_OUT)tape.json" > /dev/null
+	npx tsx script/reproduce/mini_onchain_clock.ts --out "$(MINI_REPLAY_OUT)" --to $(MINI_REPLAY_TO) --tape "$(MINI_TAPE)" > /dev/null
+	MINI_ONCHAIN=1 MINI_TAPE="$(MINI_TAPE)" MINI_STATE="$(MINI_STATE_OUT)initstate.json" MINI_REPLAY_OUT="$(MINI_REPLAY_OUT)" \
+		forge test --match-path test/integration/MiniOnchainReplay.t.sol --gas-limit $(MINI_GAS) -vv
+	for r in $(MINI_REPLAYS); do npx tsx script/reproduce/mini_replay_compare.ts "$(MINI_REPLAY_OUT)onchain-trace.jsonl" \
+		"$(MINI_REPLAY_OUT)$$r/fr-lab-trace.jsonl" --json "$(MINI_REPLAY_OUT)$$r/compare.json" > /dev/null; done
+	npx tsx script/reproduce/mini_replay_compare.ts "$(MINI_REPLAY_OUT)onchain-trace.jsonl" "$(MINI_OUT)fr-lab-trace.jsonl" \
+		--json "$(MINI_REPLAY_OUT)rehearsal-compare.json" > /dev/null
+	npx tsx script/reproduce/mini_replay_summary.ts "$(MINI_REPLAY_OUT)"
+
 # The synthetic fixture through the same pipeline (no F1 needed: never the KelpDAO tape). demo-fixture also draws the
 # hero chart from its demo.json with the app's own validator and drawing (npm --prefix app run hero-svg; the app's
 # dependencies must be installed: npm --prefix app ci).
