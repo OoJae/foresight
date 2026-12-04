@@ -8,7 +8,10 @@
     <template>
       <style>
         #root { position: absolute; inset: 0; }
-        #r8-title { position: absolute; left: 120px; top: 110px; font: 900 104px/1 var(--font-text); letter-spacing: -0.03em; color: var(--ink); }
+        #r8-title { position: absolute; left: 120px; top: 104px; display: flex; align-items: center; gap: 28px; font: italic 400 104px/1 var(--font-display); letter-spacing: -0.02em; color: var(--ink); }
+        #r8-mark { position: relative; flex: 0 0 100px; width: 100px; height: 100px; }
+        #r8-mark .m { position: absolute; inset: 0; }
+        #r8-mark svg { display: block; width: 100%; height: 100%; }
         #r8-body { position: absolute; left: 120px; top: 232px; width: 1680px; }
         #r8-locked { font: 800 32px/1.25 var(--font-text); color: var(--ink); }
         #r8-wall { margin-top: 6px; }
@@ -23,7 +26,7 @@
       </style>
       <div id="root" data-composition-id="r8" data-width="1920" data-height="1080">
         <div id="r8-stage" class="stage">
-          <div id="r8-title">{{t:all.title}}</div>
+          <div id="r8-title"><div id="r8-mark"><div class="m" id="r8-closed">{{html:markClosed}}</div><div class="m" id="r8-open">{{html:markCalibrated}}</div></div><span id="r8-word">{{t:all.title}}</span></div>
           <div id="r8-cmd"><div id="r8-demo">{{t:r8.demo}}</div>{{html:demoNote}}</div>
           <div id="r8-body">
             <div id="r8-locked">{{t:r8.locked}}</div>
@@ -43,6 +46,9 @@
           const at = (id) => T.lines[id][0];
           const tl = gsap.timeline({ paused: true });
           tl.fromTo("#r8-title", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" }, 0.05);
+          // the Gate opens to its calibrated state, never further
+          tl.fromTo("#r8-open", { opacity: 0, rotation: -24 }, { opacity: 1, rotation: 0, duration: 1.2, ease: "expo.out" }, 0.45);
+          tl.to("#r8-closed", { opacity: 0, duration: 0.5, ease: "power2.out" }, 0.55);
           tl.fromTo("#r8-locked", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, at("r8.1"));
           tl.fromTo(".r8-item", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.4, ease: "power2.out", stagger: 0.28 }, at("r8.1") + 0.4);
           tl.fromTo("#r8-cmd", { opacity: 0, scale: 0.92, transformOrigin: "100% 0%" }, { opacity: 1, scale: 1, duration: 0.45, ease: "back.out(1.6)" }, at("r8.2"));

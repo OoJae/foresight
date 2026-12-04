@@ -18,11 +18,11 @@
         #r5-panel .fixture-mark { top: 40px; font-size: 40px; }
         #r5-right { position: absolute; left: 1340px; top: 400px; width: 460px; }
         #r5-median { font: 700 32px/1.3 var(--font-text); color: var(--ink); }
-        #r5-median b { display: block; font: 900 92px/1.05 var(--font-text); color: var(--q-text); letter-spacing: -0.02em; margin: 0 0 12px; }
+        #r5-median b { display: block; font: 400 104px/1.05 var(--font-display); color: var(--q-text); letter-spacing: -0.02em; margin: 0 0 12px; }
         #r5-flips { margin-top: 26px; font: 500 28px/1.35 var(--font-text); color: var(--ink-2); }
         #r5-right2 { position: absolute; left: 1340px; top: 400px; width: 460px; }
         #r5-level { font: 700 34px/1.3 var(--font-text); color: var(--ink); }
-        #r5-notbeat { margin-top: 34px; font: 900 44px/1.2 var(--font-text); color: var(--ink); }
+        #r5-notbeat { margin-top: 34px; font: 400 50px/1.15 var(--font-display); color: var(--ink); }
       </style>
       <div id="root" data-composition-id="r5" data-width="1920" data-height="1080">
         <div id="r5-stage" class="stage">
@@ -62,7 +62,7 @@
           tl.fromTo("#r5-s1-limit, #r5-s1 .limit", { opacity: 0 }, { opacity: 1, duration: 0.4 }, cue("r5.3", "percentage points") - 0.4);
           tl.fromTo("#r5-s1 .limit", { strokeWidth: 2.5 }, { strokeWidth: 6, duration: 0.3, yoyo: true, repeat: 1 }, cue("r5.3", "percentage points"));
           tl.fromTo("#r5-flips", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, cue("r5.3", "without them"));
-          tl.fromTo("#r5-flips", { color: "#4b5967" }, { color: "#15202b", duration: 0.4 }, cue("r5.3", "material publishes"));
+          tl.fromTo("#r5-flips", { color: "#9A9FA8" }, { color: "#EDE8DE", duration: 0.4 }, cue("r5.3", "material publishes"));
           tl.fromTo("#r5-s2 rect, #r5-s2-label", { opacity: 0 }, { opacity: 1, duration: 0.5, stagger: 0.004 }, cue("r5.4", "back to") - 0.3);
           tl.to("#r5-right", { opacity: 0, duration: 0.35, ease: "power2.in" }, at("r5.4") - 0.55);
           tl.fromTo("#r5-right2", { opacity: 0 }, { opacity: 1, duration: 0.01 }, at("r5.4") - 0.01);

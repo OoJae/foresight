@@ -12,7 +12,8 @@ npm --prefix video ci
 npm --prefix video run render -- --demo reports/demo/demo.json
 ```
 
-The first line installs the pinned HyperFrames CLI into `video/node_modules` (no global install; it needs Node and
+The film wears the site's brand (`brand/BRAND.md`): its faces come from the site's font packages, so run `npm --prefix
+app ci` once first, and its mark from `brand/` (`node brand/build.ts`). The first line installs the pinned HyperFrames CLI into `video/node_modules` (no global install; it needs Node and
 FFmpeg, and `render` uses its own headless Chrome; the build reads files only, with no RPC). The second builds and
 renders. Relative paths in its arguments are read from the repo root.
 

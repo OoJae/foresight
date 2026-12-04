@@ -4,7 +4,7 @@
 // Tokens in a scene file:  {{t:KEY}} an on-screen string of script.md (HTML-escaped)
 //                          {{html:NAME}} a fragment built here from the data, {{json:NAME}} a JSON value
 
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { chartForecast, chartUtilization } from "./charts.mjs";
@@ -13,24 +13,39 @@ import { FILM_SECONDS, round } from "./schedule.mjs";
 export const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const short = (h) => (h ? `${h.slice(0, 6)}…${h.slice(-4)}` : "—");
 
+// The brand's palette (brand/BRAND.md): night, bone, ash, one sodium accent for the forecast. Utilization is bone, as on
+// the site; red stays for misses and limits only.
 const PALETTE = {
-  ground: "#f3f5f7",
-  panel: "#ffffff",
-  ink: "#15202b",
-  "ink-2": "#4b5967",
-  rule: "#d5dbe1",
-  "rule-strong": "#9aa6b2",
-  q: "#257de0",
-  "q-text": "#1d63b3",
-  u: "#f47230",
-  "u-text": "#a8481a",
-  "u-wash": "rgba(244,114,48,0.16)",
-  team: "#6b7885",
-  "team-text": "#4b5967",
-  "team-wash": "#e9edf1",
-  floor: "#0f766e",
-  flag: "#b42318",
+  ground: "#0A0C10",
+  panel: "#12151B",
+  ink: "#EDE8DE",
+  "ink-2": "#9A9FA8",
+  rule: "#1E2229",
+  "rule-strong": "#3A414B",
+  q: "#F2A93B",
+  "q-text": "#F2A93B",
+  u: "#EDE8DE",
+  "u-text": "#EDE8DE",
+  "u-wash": "rgba(237,232,222,0.10)",
+  team: "#5C636D",
+  "team-text": "#9A9FA8",
+  "team-wash": "#161A21",
+  floor: "#4E8F89",
+  flag: "#E5534B",
 };
+
+// The brand's faces and mark, from the site's font packages (npm --prefix app ci) and brand/ (node brand/build.ts).
+const REPO = join(import.meta.dirname, "..", "..", "..");
+const FONT_FILES = {
+  "geist.woff2": "geist/files/geist-latin-wght-normal.woff2",
+  "geist-mono.woff2": "geist-mono/files/geist-mono-latin-wght-normal.woff2",
+  "bodoni.woff2": "bodoni-moda/files/bodoni-moda-latin-opsz-normal.woff2",
+  "bodoni-italic.woff2": "bodoni-moda/files/bodoni-moda-latin-opsz-italic.woff2",
+};
+function brandMark(state) {
+  const file = join(REPO, "brand", `foresight-mark-${state}.svg`);
+  return readFileSync(file, "utf8").replace(' width="512" height="512"', "").replace(/<title>[^<]*<\/title>/, "");
+}
 
 /** Fragments and JSON values the scenes ask for. Every key a fragment reads is recorded in usedKeys. */
 function fragments(film, usedKeys) {
@@ -47,7 +62,9 @@ function fragments(film, usedKeys) {
   // the opening title, a lower third: its words before the first colon in bold
   const title = S("r1.title");
   const colon = title.indexOf(": ");
-  const lowerThird = colon > 0 ? `<b>${esc(title.slice(0, colon + 1))}</b> ${esc(title.slice(colon + 2))}` : esc(title);
+  const lowerThird =
+    `<span class="lt-mark">${brandMark("calibrated")}</span>` +
+    (colon > 0 ? `<b>${esc(title.slice(0, colon + 1))}</b> ${esc(title.slice(colon + 2))}` : esc(title));
   const mark = demo.fixture ? `<div class="fixture-mark" data-layout-ignore>${esc(S("all.fixture"))}</div>` : "";
   const venue = esc(demo.fixture ? S("all.fixtureVenue") : S("all.replay"));
   // make demo's count at 1:15 and the 1:35 strip: make demo's own measurement, labelled with its window (docs/video.md)
@@ -105,6 +122,8 @@ function fragments(film, usedKeys) {
       "fixtureTag.r4": tag,
       "fixtureTag.r5": tag,
       lowerThird,
+      markClosed: brandMark("closed"),
+      markCalibrated: brandMark("calibrated"),
       demoNote,
       "fixtureMark.r1": mark,
       "fixtureMark.r5": mark,
@@ -197,17 +216,24 @@ function indexHtml(film) {
     <style>
       :root {
 ${vars}
-        --font-text: "Inter", sans-serif;
-        --font-mono: "IBM Plex Mono", monospace;
+        --font-text: "Geist", sans-serif;
+        --font-mono: "Geist Mono", monospace;
+        --font-display: "Bodoni Moda", serif;
       }
+      @font-face { font-family: "Geist"; font-weight: 100 900; src: url("assets/fonts/geist.woff2") format("woff2"); }
+      @font-face { font-family: "Geist Mono"; font-weight: 100 900; src: url("assets/fonts/geist-mono.woff2") format("woff2"); }
+      @font-face { font-family: "Bodoni Moda"; font-style: normal; font-weight: 400 900; src: url("assets/fonts/bodoni.woff2") format("woff2"); }
+      @font-face { font-family: "Bodoni Moda"; font-style: italic; font-weight: 400 900; src: url("assets/fonts/bodoni-italic.woff2") format("woff2"); }
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: var(--ground); }
-      #ground { position: absolute; inset: 0; background-color: var(--ground); background-image: radial-gradient(rgba(21, 32, 43, 0.08) 1.6px, transparent 1.8px); background-size: 48px 48px; }
+      #ground { position: absolute; inset: 0; background-color: var(--ground); background-image: radial-gradient(1100px 760px at 86% 18%, rgba(242, 169, 59, 0.05), transparent 70%), radial-gradient(rgba(237, 232, 222, 0.05) 1.4px, transparent 1.6px); background-size: auto, 48px 48px; }
       .stage { position: absolute; inset: 0; font-family: var(--font-text); color: var(--ink); }
-      .beat { position: absolute; left: 120px; top: 76px; margin: 0; font: 700 30px/1.2 var(--font-text); color: var(--ink-2); }
-      .fixture-tag { display: inline-block; padding: 6px 14px; border-radius: 6px; background: var(--flag); color: #ffffff; font: 700 28px/1.25 var(--font-text); }
+      .beat { position: absolute; left: 120px; top: 80px; margin: 0; font: 500 28px/1.2 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--q); }
+      .lt-mark { display: inline-block; width: 40px; height: 40px; margin-right: 14px; vertical-align: -10px; }
+      .lt-mark svg { display: block; width: 100%; height: 100%; }
+      .fixture-tag { display: inline-block; padding: 6px 14px; border-radius: 6px; background: var(--flag); color: #EDE8DE; font: 700 28px/1.25 var(--font-text); }
       #r1-panel .fixture-tag { position: absolute; right: 0; top: -56px; white-space: nowrap; }
-      .fixture-mark { position: absolute; left: 90px; right: 90px; top: 150px; text-align: center; transform: rotate(-8deg); font: 900 50px/1.15 var(--font-text); color: rgba(180, 35, 24, 0.15); pointer-events: none; }
+      .fixture-mark { position: absolute; left: 90px; right: 90px; top: 150px; text-align: center; transform: rotate(-8deg); font: 900 50px/1.15 var(--font-text); color: rgba(229, 83, 75, 0.15); pointer-events: none; }
       svg text { font-family: var(--font-text); }
       .u-line { fill: none; stroke: var(--u); stroke-width: 5; stroke-dasharray: 14 10; stroke-linecap: round; stroke-linejoin: round; }
       .u-line.faint { stroke-width: 3; opacity: 0.55; }
@@ -256,7 +282,7 @@ function captionsHtml(caps) {
       <style>
         #root { position: absolute; inset: 0; }
         .cap { position: absolute; left: 0; right: 0; bottom: 114px; display: flex; justify-content: center; opacity: 0; visibility: hidden; }
-        .cap span { max-width: 1520px; text-align: center; padding: 10px 24px; border-radius: 8px; background: rgba(255, 255, 255, 0.94); box-shadow: 0 0 0 2px rgba(21, 32, 43, 0.12); font: 600 40px/1.3 "Inter", sans-serif; color: #15202b; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+        .cap span { max-width: 1520px; text-align: center; padding: 10px 24px; border-radius: 8px; background: rgba(10, 12, 16, 0.88); box-shadow: 0 0 0 1px rgba(237, 232, 222, 0.16); font: 500 40px/1.3 "Geist", sans-serif; color: #EDE8DE; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
       </style>
       <div id="root" data-composition-id="captions" data-width="1920" data-height="1080">
 ${groups}
@@ -296,5 +322,11 @@ export function stageProject({ srcDir, dir, film, voiceFiles }) {
   writeFileSync(join(dir, "compositions/captions.html"), captionsHtml(film.captions));
   writeFileSync(join(dir, "index.html"), indexHtml(film));
   for (const v of voiceFiles) copyFileSync(v.file, join(dir, "assets/voice", `${v.id}.wav`));
+  mkdirSync(join(dir, "assets/fonts"), { recursive: true });
+  for (const [name, rel] of Object.entries(FONT_FILES)) {
+    const from = join(REPO, "app", "node_modules", "@fontsource-variable", rel);
+    if (!existsSync(from)) throw new Error(`font ${rel} missing: run npm --prefix app ci first`);
+    copyFileSync(from, join(dir, "assets/fonts", name));
+  }
   return { usedKeys };
 }
