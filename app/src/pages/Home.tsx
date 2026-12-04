@@ -1,7 +1,8 @@
 // The home page: what Foresight is, the pre-registered verdict of the Foundry replay, the hero chart slot (or its
 // pending panel), where each result comes from, and the README's result table.
 
-import { BASE, LabelChip, Layout, Prose, Section, type LabelName } from "../components/common.tsx";
+import { BASE, LabelChip, Layout, Prose, type LabelName } from "../components/common.tsx";
+import { IrisStage } from "../components/IrisStage.tsx";
 import { HeroChart } from "../components/HeroChart.tsx";
 import { fill, section } from "../lib/content.ts";
 import { statusRows } from "../lib/panels.ts";
@@ -167,41 +168,124 @@ export function ResultsTable({ results, base }: { results: NonNullable<SiteData[
   );
 }
 
+/** An act's heading: its number in the page's true order and its title. */
+function ActHead({ n, id, children }: { n: string; id: string; children: React.ReactNode }) {
+  return (
+    <div className="act-head" data-reveal>
+      <span className="act-no">{n}</span>
+      <h2 className="act-title" id={id}>
+        {children}
+      </h2>
+    </div>
+  );
+}
+
+/**
+ * The landing page: the hero (the thesis, over the Gate), then four acts in their true order, misses first: the
+ * verdict, the crunch, where each result comes from, and the record. Each act sets how far the Gate opens.
+ */
 export function HomePage({ data }: { data: SiteData }) {
   const base = BASE.home;
   return (
     <Layout page="home" data={data}>
-      <Section id="top">
-        <header>
-          <h1>Foresight</h1>
-        </header>
+      <IrisStage hero={data.demo.hero ?? null} />
+
+      <section className="hero" id="top" data-iris="calibrated" aria-labelledby="hero-title">
+        <p className="eyebrow">An on-chain learner on Reactive Network</p>
+        <h1 className="display" id="hero-title">
+          <span className="line">
+            <span style={{ "--i": 0 } as React.CSSProperties}>Watches the run</span>
+          </span>
+          <span className="line">
+            <span style={{ "--i": 1 } as React.CSSProperties}>the allocator</span>
+          </span>
+          <span className="line">
+            <span style={{ "--i": 2 } as React.CSSProperties}>
+              <em>never reacts to.</em>
+            </span>
+          </span>
+        </h1>
         <Prose data={data} page="home" name="intro" base={base} className="lede" />
-        <ReplayVerdict data={data} base={base} />
-        <Prose data={data} page="home" name="found" base={base} />
-        <Prose data={data} page="home" name="gap" base={base} className="muted" />
-      </Section>
+        <div className="cta-row">
+          <a className="fs-button primary" href={`${base}live/`}>
+            See the loop on chain
+          </a>
+          <a className="fs-button" href="#verdict">
+            Read the verdict first
+          </a>
+        </div>
+        <ol className="acts-index" aria-label="On this page">
+          <li>
+            <a href="#verdict">
+              <span>01</span>The verdict
+            </a>
+          </li>
+          <li>
+            <a href="#crunch">
+              <span>02</span>The crunch
+            </a>
+          </li>
+          <li>
+            <a href="#status">
+              <span>03</span>Where it comes from
+            </a>
+          </li>
+          <li>
+            <a href="#results">
+              <span>04</span>The record
+            </a>
+          </li>
+        </ol>
+      </section>
 
-      <Section id="hero">
-        <Prose data={data} page="home" name="hero-title" base={base} />
-        <HeroSlot data={data} base={base} />
-      </Section>
+      <section className="act" id="verdict" data-iris="0.3" aria-labelledby="verdict-title">
+        <ActHead n="01" id="verdict-title">
+          The verdict, <em>first</em>
+        </ActHead>
+        <div className="act-body" data-reveal>
+          <ReplayVerdict data={data} base={base} />
+          <Prose data={data} page="home" name="intro-more" base={base} />
+          <Prose data={data} page="home" name="found" base={base} />
+          <Prose data={data} page="home" name="gap" base={base} className="muted" />
+        </div>
+      </section>
 
-      <Section id="status" title="Where each result comes from">
-        <Prose data={data} page="home" name="labels" base={base} />
-        <StatusTable data={data} base={base} />
-        <Prose data={data} page="home" name="prereg-link" base={base} />
-      </Section>
+      <section className="act" id="crunch" data-iris="0.62" aria-labelledby="crunch-title">
+        <ActHead n="02" id="crunch-title">
+          What it <em>saw</em>
+        </ActHead>
+        <div className="act-body" data-reveal>
+          <Prose data={data} page="home" name="hero-title" base={base} />
+          <HeroSlot data={data} base={base} />
+        </div>
+      </section>
 
-      <Section id="results" title={data.readmeResults?.heading ?? "What we found"}>
-        {data.readmeResults ? (
-          <>
-            <Prose data={data} page="home" name="results-intro" base={base} />
-            <ResultsTable results={data.readmeResults} base={base} />
-          </>
-        ) : (
-          <Prose data={data} page="home" name="results-missing" base={base} className="notice" />
-        )}
-      </Section>
+      <section className="act" id="status" data-iris="calibrated" aria-labelledby="status-title">
+        <ActHead n="03" id="status-title">
+          Where each result <em>comes from</em>
+        </ActHead>
+        <div className="act-body" data-reveal>
+          <Prose data={data} page="home" name="labels" base={base} />
+          <StatusTable data={data} base={base} />
+          <Prose data={data} page="home" name="prereg-link" base={base} />
+        </div>
+      </section>
+
+      <section className="act" id="results" data-iris="0.4" aria-labelledby="results-title">
+        <ActHead n="04" id="results-title">
+          {data.readmeResults?.heading ?? "What we found"}
+        </ActHead>
+        <div className="act-body" data-reveal>
+          {data.readmeResults ? (
+            <>
+              <Prose data={data} page="home" name="results-intro" base={base} />
+              <ResultsTable results={data.readmeResults} base={base} />
+            </>
+          ) : (
+            <Prose data={data} page="home" name="results-missing" base={base} className="notice" />
+          )}
+        </div>
+      </section>
     </Layout>
   );
 }

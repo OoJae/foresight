@@ -25,3 +25,7 @@ builfplan.md
 # forge simulation records (fork rehearsals); real broadcast records are committed
 broadcast/**/dry-run/
 reports/video/
+
+# browser screenshots from local checks
+.playwright-mcp/
+brand/src/

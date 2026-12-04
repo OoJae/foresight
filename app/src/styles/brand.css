@@ -1,0 +1,607 @@
+/* Foresight brand layer, loaded after styles.css. One observatory night: near-black, warm bone ink, and one light,
+   sodium, that only ever comes "through the iris" (the forecast fan, the rim, focus, the primary action). Display type
+   is a couture Didone (Bodoni Moda) used for the few large lines; Geist carries the reading; Geist Mono carries the
+   chain (hashes, ticks, labels). See brand/BRAND.md. */
+
+:root,
+:root[data-theme="light"],
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  /* tokens */
+  --night: #0a0c10;
+  --bone: #ede8de;
+  --ash: #8c919a;
+  --hairline: #1e2229;
+  --sodium: #f2a93b;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-inout: cubic-bezier(0.65, 0, 0.35, 1);
+  --font-display: "Bodoni Moda Variable", "Bodoni 72", Didot, "Bodoni MT", Georgia, serif;
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --fs-hero: clamp(3rem, 7vw, 9rem);
+  --fs-act: clamp(2rem, 4.5vw, 4.5rem);
+  --fs-body: clamp(1rem, 1.05vw, 1.15rem);
+  --fs-label: 0.75rem;
+  /* the existing component palette, remapped onto the tokens */
+  --bg: var(--night);
+  --surface: rgba(14, 17, 22, 0.78);
+  --surface-2: rgba(20, 24, 30, 0.9);
+  --ink: var(--bone);
+  --ink-2: #c4bfb5;
+  --ink-3: var(--ash);
+  --rule: var(--hairline);
+  --rule-strong: #2c313a;
+  --accent: var(--sodium);
+  --accent-wash: rgba(242, 169, 59, 0.1);
+  --focus: var(--sodium);
+  --warn-ink: var(--sodium);
+  --warn-wash: rgba(242, 169, 59, 0.08);
+  --ok-ink: #a9d6b8;
+  --ok-wash: rgba(169, 214, 184, 0.08);
+  --bad-ink: #f0a39b;
+  --bad-wash: rgba(240, 163, 155, 0.08);
+  --label-live: #a9d6b8;
+  --label-replay: var(--sodium);
+  --label-test: #d8c9a6;
+  --label-foundry: var(--ash);
+  --label-twin: #94b4d6;
+  --series-q90: var(--sodium);
+  --series-u: var(--bone);
+  --grid: #171b21;
+  --axis: #2c313a;
+  --gate-wash: rgba(242, 169, 59, 0.1);
+  --radius: 2px;
+}
+
+html {
+  background: var(--night);
+}
+body {
+  background:
+    radial-gradient(60vmax 60vmax at 72% 38%, rgba(242, 169, 59, 0.06), transparent 60%),
+    var(--night);
+  color: var(--bone);
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+/* the film: a 4% grain over everything, never moving */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  opacity: 0.045;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+::selection {
+  background: var(--sodium);
+  color: var(--night);
+}
+:focus-visible {
+  outline: 2px solid var(--sodium);
+  outline-offset: 3px;
+}
+
+/* ---------------------------------------------------------------- header and footer */
+.fs-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 1.1rem clamp(1.25rem, 4vw, 3rem);
+  background: linear-gradient(to bottom, rgba(10, 12, 16, 0.92), rgba(10, 12, 16, 0));
+}
+.fs-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--bone);
+  text-decoration: none;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 1.45rem;
+  letter-spacing: -0.01em;
+}
+.fs-brand svg {
+  width: 1.7rem;
+  height: 1.7rem;
+}
+.fs-nav {
+  display: flex;
+  gap: clamp(0.9rem, 2.4vw, 2rem);
+}
+.fs-nav a {
+  position: relative;
+  color: var(--ash);
+  text-decoration: none;
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  transition: color 0.3s var(--ease-out);
+}
+.fs-nav a::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -0.35rem;
+  height: 1px;
+  background: var(--sodium);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.35s var(--ease-out);
+}
+.fs-nav a:hover,
+.fs-nav a[aria-current="page"] {
+  color: var(--bone);
+}
+.fs-nav a:hover::after,
+.fs-nav a[aria-current="page"]::after {
+  transform: scaleX(1);
+}
+.fs-footer {
+  position: relative;
+  z-index: 2;
+  border-top: 1px solid var(--hairline);
+  margin-top: 12vh;
+  padding: 2.5rem clamp(1.25rem, 4vw, 3rem) 3rem;
+  display: grid;
+  gap: 0.8rem;
+  color: var(--ash);
+  font-size: 0.85rem;
+  background: var(--night);
+}
+.fs-footer .fs-sign {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 1.6rem;
+  color: var(--bone);
+}
+
+/* ---------------------------------------------------------------- the stage */
+.iris-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  transition: opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.iris-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 1.2s var(--ease-out);
+}
+.iris-stage[data-ready="1"] canvas {
+  opacity: 1;
+}
+.iris-poster {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(62vmin, 640px);
+  aspect-ratio: 1;
+  transform: translate(calc(-50% + 18vw), -50%);
+  opacity: 0.9;
+  transition: opacity 0.8s var(--ease-out);
+}
+.iris-poster svg {
+  width: 100%;
+  height: 100%;
+}
+.iris-stage[data-ready="1"] .iris-poster {
+  opacity: 0;
+}
+.fs-main {
+  position: relative;
+}
+.hero,
+.act {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------------------------------------------------------------- hero */
+.hero {
+  min-height: 100svh;
+  display: grid;
+  align-content: center;
+  gap: 1.6rem;
+  padding: 7rem clamp(1.25rem, 4vw, 3rem) 6rem;
+  max-width: 90rem;
+}
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ash);
+  margin: 0;
+}
+.display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: var(--fs-hero);
+  line-height: 0.92;
+  letter-spacing: -0.025em;
+  margin: 0;
+  max-width: 11ch;
+}
+.display em {
+  font-style: italic;
+  color: var(--sodium);
+}
+.display .line {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.06em;
+}
+.display .line > span {
+  display: block;
+  transform: translateY(105%);
+  transition: transform 1.1s var(--ease-out);
+  transition-delay: calc(var(--i, 0) * 90ms + 150ms);
+}
+.is-loaded .display .line > span,
+.no-motion .display .line > span {
+  transform: none;
+}
+.hero .lede {
+  max-width: 44ch;
+  color: var(--ink-2);
+  font-size: clamp(1rem, 1.15vw, 1.2rem);
+}
+.cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+}
+.acts-index {
+  list-style: none;
+  margin: 2.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 2rem;
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.acts-index a {
+  color: var(--ash);
+  text-decoration: none;
+}
+.acts-index a span {
+  color: var(--sodium);
+  margin-right: 0.5rem;
+}
+.acts-index a:hover {
+  color: var(--bone);
+}
+
+/* ---------------------------------------------------------------- buttons: the shutter blink */
+.button,
+.fs-button {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.85rem 1.35rem;
+  border-radius: 999px;
+  border: 1px solid var(--bone);
+  background: transparent;
+  color: var(--bone);
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    transform 0.25s var(--ease-out),
+    background-color 0.3s var(--ease-out),
+    color 0.3s var(--ease-out);
+}
+.fs-button.primary {
+  background: var(--sodium);
+  border-color: var(--sodium);
+  color: var(--night);
+}
+.button::after,
+.fs-button::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 240%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--sodium);
+  transform: translate(-50%, -50%) scale(0);
+  opacity: 0.35;
+  pointer-events: none;
+}
+.button:hover,
+.fs-button:hover {
+  transform: translateY(-1px);
+}
+.fs-button:not(.primary):hover {
+  background: var(--bone);
+  color: var(--night);
+}
+.button:active,
+.fs-button:active {
+  transform: scale(0.97);
+}
+.button:active::after,
+.fs-button:active::after {
+  animation: shutter 0.45s var(--ease-out);
+}
+@keyframes shutter {
+  0% {
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0.5;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0;
+  }
+}
+
+/* ---------------------------------------------------------------- acts */
+.act {
+  position: relative;
+  padding: 16vh clamp(1.25rem, 4vw, 3rem) 4vh;
+  max-width: 90rem;
+}
+.act-head {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 1.2rem;
+  margin-bottom: 2.2rem;
+  max-width: 52rem;
+}
+.act-no {
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  letter-spacing: 0.1em;
+  color: var(--sodium);
+}
+.act-title {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: var(--fs-act);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+.act-title em {
+  font-style: italic;
+}
+.act-body {
+  display: grid;
+  gap: 1.6rem;
+  max-width: 52rem;
+}
+.act .panel,
+.act .table-scroll {
+  background: var(--surface);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--hairline);
+}
+.act .prose h2 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+@media (min-width: 1100px) {
+  .act-body > .prose {
+    max-width: min(46rem, 48vw);
+  }
+}
+
+/* reveals: once, near the viewport */
+[data-reveal] {
+  opacity: 0;
+  transform: translateY(28px);
+  transition:
+    opacity 0.9s var(--ease-out),
+    transform 0.9s var(--ease-out);
+}
+[data-reveal].is-in,
+.no-motion [data-reveal] {
+  opacity: 1;
+  transform: none;
+}
+
+/* the inner pages: an editorial frame and the Gate as a watermark */
+.fs-page {
+  padding: 8.5rem clamp(1.25rem, 4vw, 3rem) 2rem;
+  max-width: 82rem;
+}
+.fs-page > .section {
+  position: relative;
+  z-index: 1;
+}
+.fs-page > .section + .section {
+  margin-top: clamp(4.5rem, 9vw, 8rem);
+  padding-top: 2.25rem;
+  border-top: 1px solid var(--hairline);
+}
+.fs-page .eyebrow {
+  margin-bottom: 1.4rem;
+}
+.fs-page h2 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(1.6rem, 3vw, 2.6rem);
+  letter-spacing: -0.015em;
+}
+/* long hashes and addresses wrap instead of widening the column (phones) */
+.fs-page .section,
+.act-body,
+.act-body .section {
+  grid-template-columns: minmax(0, 1fr);
+}
+.fs-page .panel-head > *,
+.act-body .panel-head > *,
+.fs-page .panel-head .mono,
+.fs-page .panel-head a {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+/* proof as instrument cards: hard data on dark glass, a sodium hairline on top */
+.fs-page .panel {
+  background: rgba(13, 16, 21, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--hairline);
+  border-top-color: rgba(242, 169, 59, 0.45);
+  border-radius: 2px;
+  padding: clamp(1.1rem, 2.2vw, 1.75rem);
+}
+.fs-page .panel.pending {
+  background: rgba(13, 16, 21, 0.5);
+  border-style: dashed;
+  border-top-color: var(--hairline);
+}
+.fs-watermark {
+  position: fixed;
+  right: -14vmin;
+  top: 6vmin;
+  width: min(78vmin, 760px);
+  aspect-ratio: 1;
+  opacity: 0.07;
+  pointer-events: none;
+  z-index: 0;
+}
+.fs-watermark svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* the page itself: shared type */
+.fs-page-title {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(2.6rem, 6.5vw, 7rem);
+  line-height: 0.95;
+  letter-spacing: -0.025em;
+  margin: 0 0 1.2rem;
+}
+.fs-page-title em {
+  font-style: italic;
+  color: var(--sodium);
+}
+code,
+.mono {
+  font-family: var(--font-mono);
+}
+
+/* ---------------------------------------------------------------- page transitions: the iris wipe */
+@view-transition {
+  navigation: auto;
+}
+::view-transition-old(root) {
+  animation: 0.35s var(--ease-inout) both fs-fade-out;
+}
+::view-transition-new(root) {
+  animation: 0.9s var(--ease-out) both fs-iris-in;
+}
+@keyframes fs-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes fs-iris-in {
+  from {
+    clip-path: circle(0% at 62% 45%);
+  }
+  to {
+    clip-path: circle(150% at 62% 45%);
+  }
+}
+
+/* ---------------------------------------------------------------- phone */
+@media (max-width: 720px) {
+  .fs-header {
+    padding: 0.9rem 1.1rem;
+  }
+  .fs-nav {
+    gap: 0.9rem;
+  }
+  .fs-nav a {
+    font-size: 0.62rem;
+    white-space: nowrap;
+  }
+  .fs-brand {
+    font-size: 0;
+    gap: 0;
+  }
+  .iris-poster {
+    width: 78vw;
+    top: 30%;
+    transform: translate(-50%, -50%);
+    opacity: 0.55;
+  }
+  .hero {
+    align-content: end;
+    padding-top: 52svh;
+    padding-bottom: 4rem;
+  }
+  .display {
+    max-width: none;
+  }
+  .act {
+    padding-top: 10vh;
+  }
+}
+
+/* ---------------------------------------------------------------- reduced motion: instant, opacity only */
+@media (prefers-reduced-motion: reduce) {
+  .display .line > span,
+  [data-reveal] {
+    transform: none !important;
+    transition: opacity 0.3s linear !important;
+  }
+  [data-reveal] {
+    opacity: 1;
+  }
+  .button::after,
+  .fs-button::after {
+    display: none;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}
+
+/* phones: the stage sits behind the text, so after the hero it steps back */
+@media (max-width: 720px) {
+  .fs-header {
+    background: rgba(10, 12, 16, 0.86);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .iris-stage[data-past="1"] {
+    opacity: 0.14;
+  }
+}

@@ -137,7 +137,10 @@ export function PreregPage({ data }: { data: SiteData }) {
     <Layout page="prereg" data={data}>
       <Section id="top">
         <header>
-          <h1>Pre-registration</h1>
+          <p className="eyebrow">Declared before the run · hashed · sealed</p>
+          <h1 className="fs-page-title">
+            Declared <em>first.</em>
+          </h1>
         </header>
         <Prose data={data} page="prereg" name="intro" base={base} className="lede" />
       </Section>

@@ -10,7 +10,7 @@ is signed or sent. The addresses come from the repository's deployment records, 
 ## Live (mainnet shadow): FR-MAIN
 
 <!-- @section frmain-pending -->
-**Not live yet.** FR-MAIN, the mainnet shadow, is ready to deploy; not live yet: the repository has no
+**Not live yet.** FR-MAIN, the mainnet shadow, is built and fork-rehearsed but not deployed for this submission: the repository has no
 `reports/deployments/mainnet-reactive.json`. It is built to run on Reactive mainnet, read Ethereum's Morpho and Aave
 events, publish to a store on Base and steer no vault. If it is deployed, this panel reads it from Reactive mainnet and
 shows:

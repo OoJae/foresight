@@ -4,6 +4,8 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { fill, section } from "../lib/content.ts";
 import { addressUrl, shortHex, txUrl } from "../lib/format.ts";
+import { irisSvg, TIER_OPENNESS } from "../lib/iris.ts";
+import { startMotion } from "../lib/motion.ts";
 import type { ChainInfo, SiteData } from "../lib/site-data.ts";
 
 export type PageKey = "home" | "live" | "prereg";
@@ -13,82 +15,59 @@ export const BASE: Record<PageKey, string> = { home: "./", live: "../", prereg: 
 
 const NAV: { key: PageKey; href: string; text: string }[] = [
   { key: "home", href: "", text: "Overview" },
-  { key: "live", href: "live/", text: "Live" },
+  { key: "live", href: "live/", text: "On chain" },
   { key: "prereg", href: "prereg/", text: "Pre-registration" },
 ];
 
+/** The brand mark: the Gate at the calibrated tier, flattened (brand/BRAND.md). */
+const MARK = irisSvg(TIER_OPENNESS.calibrated, { size: 64, title: "Foresight" });
+
+/** The inner pages' watermark: the Gate as each page stands. On chain the Mini's gate opened (calibrated); the
+ * pre-registration is sealed (closed). */
+const WATERMARK: Record<"live" | "prereg", string> = {
+  live: irisSvg(TIER_OPENNESS.calibrated, { size: 720 }),
+  prereg: irisSvg(TIER_OPENNESS.closed, { size: 720 }),
+};
+
 export function Layout({ page, data, children }: { page: PageKey; data: SiteData; children: ReactNode }) {
   const base = BASE[page];
+  useEffect(() => startMotion(), []);
   return (
     <>
       <a className="skip" href="#main">
         Skip to content
       </a>
-      <header className="site-header">
-        <div className="inner">
-          <a className="brand" href={base || "./"}>
-            Foresight<span>a forecaster on Reactive, scored in public</span>
-          </a>
-          <nav className="site-nav" aria-label="Pages">
-            {NAV.map((n) => (
-              <a key={n.key} href={`${base}${n.href}` || "./"} aria-current={n.key === page ? "page" : undefined}>
-                {n.text}
-              </a>
-            ))}
-          </nav>
-          <ThemeToggle />
-        </div>
+      <header className="fs-header">
+        <a className="fs-brand" href={base || "./"} aria-label="Foresight, home">
+          <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: MARK }} />
+          Foresight
+        </a>
+        <nav className="fs-nav" aria-label="Pages">
+          {NAV.map((n) => (
+            <a key={n.key} href={`${base}${n.href}` || "./"} aria-current={n.key === page ? "page" : undefined}>
+              {n.text}
+            </a>
+          ))}
+        </nav>
       </header>
-      <main id="main" className="site-main">
+      <main id="main" className={page === "home" ? "fs-main" : "fs-main fs-page"}>
+        {page === "home" ? null : (
+          <div className="fs-watermark" aria-hidden="true" dangerouslySetInnerHTML={{ __html: WATERMARK[page] }} />
+        )}
         {children}
       </main>
-      <footer className="site-footer">
-        <div className="inner">
-          <span>
-            Built {data.builtAt.slice(0, 16).replace("T", " ")} UTC from the repository's committed records. Live values
-            are read in your browser from public RPC endpoints; nothing is signed or sent.
-          </span>
-          <span>
-            Every result carries one of five labels: Live (mainnet shadow), On-chain replay, On-chain test, Foundry,
-            Twin; the fixed-point row, a Python recomputation of the chain's arithmetic, carries its study label.
-          </span>
-        </div>
+      <footer className="fs-footer">
+        <span className="fs-sign">Foresight</span>
+        <span>
+          Built {data.builtAt.slice(0, 16).replace("T", " ")} UTC from the repository's committed records. Live values are
+          read in your browser from public RPC endpoints; nothing is signed or sent.
+        </span>
+        <span>
+          Every result carries one of five labels: Live (mainnet shadow), On-chain replay, On-chain test, Foundry, Twin;
+          the fixed-point row, a Python recomputation of the chain's arithmetic, carries its study label.
+        </span>
       </footer>
     </>
-  );
-}
-
-type Theme = "system" | "light" | "dark";
-
-function readTheme(): Theme {
-  try {
-    const t = typeof window === "undefined" ? null : window.localStorage.getItem("foresight:theme");
-    return t === "light" || t === "dark" ? t : "system";
-  } catch {
-    return "system";
-  }
-}
-
-/** Light, dark or the system's choice; remembered in this browser only. */
-export function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>("system");
-  useEffect(() => setTheme(readTheme()), []);
-  useEffect(() => {
-    const root = document.documentElement;
-    if (theme === "system") root.removeAttribute("data-theme");
-    else root.setAttribute("data-theme", theme);
-    try {
-      if (theme === "system") localStorage.removeItem("foresight:theme");
-      else localStorage.setItem("foresight:theme", theme);
-    } catch {
-      /* storage unavailable: the choice lasts for this page view */
-    }
-  }, [theme]);
-  const next: Record<Theme, Theme> = { system: "light", light: "dark", dark: "system" };
-  return (
-    <button type="button" className="theme-toggle" onClick={() => setTheme(next[theme])} aria-label={`Theme: ${theme}. Change theme`}>
-      Theme: {theme}
-    </button>
   );
 }
 

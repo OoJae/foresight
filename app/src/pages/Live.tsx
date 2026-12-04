@@ -1,5 +1,5 @@
-// The live page (spec D36): FR-MAIN (Live, mainnet shadow), the Mini (On-chain replay) and S0.2 (On-chain test), each
-// read in the browser; a contract that is not deployed says so and lists what will appear. The Mini's run is over:
+// The live page (spec D36): the Mini (On-chain replay), S0.2 and O2 (On-chain test), then FR-MAIN (Live, mainnet shadow,
+// not deployed), each read in the browser; a contract that is not deployed says so and lists what will appear. The Mini's run is over:
 // its recorded result comes first (misses first), with its loops looked up on chain, then FR-LAB's state as it was
 // left. O2 (On-chain test), run and stopped, is a static record: its probe's address and its two transactions, no read.
 
@@ -75,14 +75,12 @@ export function LivePage({ data }: { data: SiteData }) {
     <Layout page="live" data={data}>
       <Section id="top">
         <header>
-          <h1>Live</h1>
+          <p className="eyebrow">Read in your browser · nothing signed</p>
+          <h1 className="fs-page-title">
+            The loop, <em>on chain.</em>
+          </h1>
         </header>
         <Prose data={data} page="live" name="intro" base={base} vars={{ builtAt: `${data.builtAt.slice(0, 16).replace("T", " ")} UTC` }} />
-      </Section>
-
-      <Section id="fr-main">
-        <Prose data={data} page="live" name="frmain-title" base={base} />
-        <FrPanel data={data} panel={frMainPanel(data)} pendingSection="frmain-pending" introSection="frmain-intro" base={base} />
       </Section>
 
       <Section id="mini">
@@ -115,6 +113,11 @@ export function LivePage({ data }: { data: SiteData }) {
       <Section id="o2">
         <Prose data={data} page="live" name="o2-title" base={base} />
         <O2Panel data={data} base={base} />
+      </Section>
+
+      <Section id="fr-main">
+        <Prose data={data} page="live" name="frmain-title" base={base} />
+        <FrPanel data={data} panel={frMainPanel(data)} pendingSection="frmain-pending" introSection="frmain-intro" base={base} />
       </Section>
     </Layout>
   );

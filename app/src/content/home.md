@@ -3,10 +3,13 @@ placeholders are filled from the committed data, and `site:` links point at the 
 
 <!-- @section intro -->
 Foresight watches the supply runs that the Reactive team's unmodified Morpho Vault V2 allocator never reacts to, and
-can poke the team's own scheduler; this part needs no AI. In the v1.2 design, five learners train or adapt inside
+can poke the team's own scheduler; this part needs no AI.
+
+<!-- @section intro-more -->
+In the v1.2 design, five learners train or adapt inside
 `react()` and an on-chain Hedge combines them into one forecast, which is scored against a tuned rule in public
-events, in a Foundry replay of the KelpDAO day and on Lasna. FR-MAIN, the mainnet shadow, is ready to deploy; not
-live yet.
+events, in a Foundry replay of the KelpDAO day and on Lasna. FR-MAIN, the mainnet shadow, is built and
+fork-rehearsed but not deployed for this submission.
 
 <!-- @section replay -->
 **By our pre-declared rule, Foresight's vault does not win: it ties the tuned-rule arm on stuck time at more idle.**
@@ -60,7 +63,7 @@ ensemble minus the tuned rule, in basis points.
 
 <!-- @section labels -->
 Every result on this site carries one of five labels. **Live (mainnet shadow)**: the mainnet instance (Reactive
-mainnet to Base), a shadow that steers no vault; ready to deploy, not live yet. **On-chain replay**: the KelpDAO crunch
+mainnet to Base), a shadow that steers no vault; built and fork-rehearsed but not deployed for this submission. **On-chain replay**: the KelpDAO crunch
 window replayed on Lasna and Base Sepolia through the team's allocator in its shipped config (the Mini, a short testnet
 replay; no claims are drawn from it). **On-chain test**: a testnet check of one mechanism with no tape (here S0.2's
 transport and O2's split tick); it says nothing about protection. **Foundry**: our bytecode run locally against the
@@ -69,7 +72,7 @@ fixed-point row, a Python recomputation of the chain's arithmetic labelled by it
 seen).
 
 <!-- @section status-live-pending -->
-Not deployed yet: FR-MAIN, the mainnet shadow, is ready to deploy; not live yet. If it is deployed, its first verdict
+Not deployed yet: FR-MAIN, the mainnet shadow, is built and fork-rehearsed. If it is deployed, its first verdict
 comes seven days after its configuration is locked. [The live page](site:live/) shows what it would show.
 
 <!-- @section status-live-deployed -->

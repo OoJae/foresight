@@ -16,14 +16,20 @@
     "hero-svg": "node scripts/hero-svg.ts"
   },
   "dependencies": {
+    "@fontsource-variable/bodoni-moda": "5.3.0",
+    "@fontsource-variable/geist": "5.3.0",
+    "@fontsource-variable/geist-mono": "5.3.0",
+    "lenis": "1.3.30",
     "react": "19.2.9",
     "react-dom": "19.2.9",
+    "three": "0.187.0",
     "viem": "2.58.8"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
+    "@types/three": "0.187.0",
     "marked": "18.2.0",
     "typescript": "7.0.2",
     "vite": "8.3.8",
