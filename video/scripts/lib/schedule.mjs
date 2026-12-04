@@ -2,8 +2,8 @@
 // the row before it runs long, just after that row's voice; a beat's voice never runs into the next beat, and the last
 // line ends with time left for the title. Captions are cut from each line at its clauses and timed by spoken length.
 
-export const FILM_SECONDS = 170; // docs/video.md: 2:50
-export const BEATS = { one: 0, two: 45, three: 95 };
+export const FILM_SECONDS = 173; // 2:53 with the recorded voiceover (docs/video.md planned 2:50)
+export const BEATS = { one: 0, two: 41, three: 92 };
 const LEAD = 0.45; // a row's picture changes this long before its voice starts
 const LINE_GAP = 0.32; // pause between two lines of one row
 const ROW_GAP = 0.45; // pause after a row's voice before the next row's picture
