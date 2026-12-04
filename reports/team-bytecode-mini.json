@@ -1,0 +1,174 @@
+{
+ "note": "Read-only check that the team contracts the Mini ran on are the team's pinned commit, unmodified (spec section 6): each address's runtime code (eth_getCode) against the standalone build of lib/morpho-vault-v2-reallocation at bf6f162 (its own foundry.toml), immutables masked. Two checks per chain: script/verify_team_bytecode.sh (forge script at the RPC's head, between headBefore and headAfter) and eth_getCode at headAfter compared by ops/team_bytecode_mini.ts. The forge runs had FOUNDRY_OUT, FOUNDRY_CACHE_PATH and FOUNDRY_BROADCAST in a temporary folder (nothing written under out/, cache/ or broadcast/). Nothing was signed or sent.",
+ "created_utc": "2026-12-04T00:58:44Z",
+ "pin": {
+  "submodule": "lib/morpho-vault-v2-reallocation",
+  "commit": "bf6f162f4f839d9b67341cab1589f781a7a4d93f",
+  "short": "bf6f162",
+  "head": "bf6f162f4f839d9b67341cab1589f781a7a4d93f",
+  "clean": true,
+  "matchesPin": true
+ },
+ "standaloneBuild": {
+  "by": "script/verify_team_bytecode.sh",
+  "command": "forge build --root lib/morpho-vault-v2-reallocation --out reports/tmp/team-out --cache-path reports/tmp/team-cache --skip test --skip script",
+  "out": "reports/tmp/team-out"
+ },
+ "commands": [
+  "npx tsx ops/team_bytecode_mini.ts",
+  "RPC_URL=https://base-sepolia-rpc.publicnode.com DEPLOYMENT=reports/deployments/mini-base.json script/verify_team_bytecode.sh",
+  "RPC_URL=https://lasna-rpc.rnk.dev DEPLOYMENT=reports/deployments/mini-lasna.json script/verify_team_bytecode.sh"
+ ],
+ "chains": [
+  {
+   "chain": "Base Sepolia",
+   "chainId": 84532,
+   "rpc": "https://base-sepolia-rpc.publicnode.com",
+   "deployment": "reports/deployments/mini-base.json",
+   "command": "RPC_URL=https://base-sepolia-rpc.publicnode.com DEPLOYMENT=reports/deployments/mini-base.json script/verify_team_bytecode.sh",
+   "forgeEnv": [
+    "FOUNDRY_OUT=<tmp>/out",
+    "FOUNDRY_CACHE_PATH=<tmp>/cache",
+    "FOUNDRY_BROADCAST=<tmp>/broadcast"
+   ],
+   "exitStatus": 0,
+   "headBefore": 67119878,
+   "headAfter": 67120060,
+   "forgeLog": [
+    "MATCH  ReactiveAllocator 0xC3E8fe5932f19904c04bcF28dE409a1b556348d1 19053",
+    "MATCH  ReactiveAllocator 0x6b350aDc35A094cACA440E7a6165df43ee5680C6 19053",
+    "MATCH  EqualizeUtilizationsStrategy 0xD05FEFE8734eDb828E5F9cB1ea3aa874ee5C43c6 3314"
+   ],
+   "forgeAllMatch": true,
+   "contracts": [
+    {
+     "key": "allocAC",
+     "contract": "ReactiveAllocator",
+     "role": "vault A's allocator (the team's bot)",
+     "address": "0xC3E8fe5932f19904c04bcF28dE409a1b556348d1",
+     "artifact": "reports/tmp/team-out/ReactiveAllocator.sol/ReactiveAllocator.json",
+     "forge": {
+      "result": "MATCH",
+      "codeSize": 19053
+     },
+     "getCode": {
+      "block": 67120060,
+      "codeSize": 19053,
+      "codeKeccak256": "0x7413a75ba1a66b1d98b7dc21cf06acc72a6ee6a52e5a687f8b8d4ac1bcdc4d48",
+      "maskedKeccak256": "0xe175cac45b6f6b1094436c2d2fc1ea8f7847fc7ef0ce547593598577c01d0fbe",
+      "standaloneMaskedKeccak256": "0xe175cac45b6f6b1094436c2d2fc1ea8f7847fc7ef0ce547593598577c01d0fbe",
+      "match": true
+     },
+     "match": true
+    },
+    {
+     "key": "allocB",
+     "contract": "ReactiveAllocator",
+     "role": "vault B's allocator (Foresight's strategy)",
+     "address": "0x6b350aDc35A094cACA440E7a6165df43ee5680C6",
+     "artifact": "reports/tmp/team-out/ReactiveAllocator.sol/ReactiveAllocator.json",
+     "forge": {
+      "result": "MATCH",
+      "codeSize": 19053
+     },
+     "getCode": {
+      "block": 67120060,
+      "codeSize": 19053,
+      "codeKeccak256": "0x7413a75ba1a66b1d98b7dc21cf06acc72a6ee6a52e5a687f8b8d4ac1bcdc4d48",
+      "maskedKeccak256": "0xe175cac45b6f6b1094436c2d2fc1ea8f7847fc7ef0ce547593598577c01d0fbe",
+      "standaloneMaskedKeccak256": "0xe175cac45b6f6b1094436c2d2fc1ea8f7847fc7ef0ce547593598577c01d0fbe",
+      "match": true
+     },
+     "match": true
+    },
+    {
+     "key": "equalize",
+     "contract": "EqualizeUtilizationsStrategy",
+     "role": "the team's Equalize strategy: vault A's plan, and the base plan ForesightStrategy wraps for vault B",
+     "address": "0xD05FEFE8734eDb828E5F9cB1ea3aa874ee5C43c6",
+     "artifact": "reports/tmp/team-out/EqualizeUtilizationsStrategy.sol/EqualizeUtilizationsStrategy.json",
+     "forge": {
+      "result": "MATCH",
+      "codeSize": 3314
+     },
+     "getCode": {
+      "block": 67120060,
+      "codeSize": 3314,
+      "codeKeccak256": "0x5eaa9b7c72b021efc78efcf732f99fa07e910482e84b88332ce2ceb7fdfc4288",
+      "maskedKeccak256": "0x5eaa9b7c72b021efc78efcf732f99fa07e910482e84b88332ce2ceb7fdfc4288",
+      "standaloneMaskedKeccak256": "0x5eaa9b7c72b021efc78efcf732f99fa07e910482e84b88332ce2ceb7fdfc4288",
+      "match": true
+     },
+     "match": true
+    }
+   ]
+  },
+  {
+   "chain": "Lasna",
+   "chainId": 5318007,
+   "rpc": "https://lasna-rpc.rnk.dev",
+   "deployment": "reports/deployments/mini-lasna.json",
+   "command": "RPC_URL=https://lasna-rpc.rnk.dev DEPLOYMENT=reports/deployments/mini-lasna.json script/verify_team_bytecode.sh",
+   "forgeEnv": [
+    "FOUNDRY_OUT=<tmp>/out",
+    "FOUNDRY_CACHE_PATH=<tmp>/cache",
+    "FOUNDRY_BROADCAST=<tmp>/broadcast"
+   ],
+   "exitStatus": 0,
+   "headBefore": 9895174,
+   "headAfter": 9895212,
+   "forgeLog": [
+    "MATCH  ReallocationReactive 0x0245AdbEbD66DB09224E3Ff0e815D269D76b6811 12234",
+    "MATCH  ReallocationReactive 0x5d0fC470DB288F6b997b2fa20A102000fa42e255 12234"
+   ],
+   "forgeAllMatch": true,
+   "contracts": [
+    {
+     "key": "rrAC",
+     "contract": "ReallocationReactive",
+     "role": "RR-A, vault A's scheduler",
+     "address": "0x0245AdbEbD66DB09224E3Ff0e815D269D76b6811",
+     "artifact": "reports/tmp/team-out/ReallocationReactive.sol/ReallocationReactive.json",
+     "forge": {
+      "result": "MATCH",
+      "codeSize": 12234
+     },
+     "getCode": {
+      "block": 9895212,
+      "codeSize": 12234,
+      "codeKeccak256": "0x688120c7d75f8e47966965c11635433c4bf3cec3cb0d67a603890a5f865bf35d",
+      "maskedKeccak256": "0x31c4bf8abd454dbe5221e2ca312c4b2d47a2ea9130d3d426d3a5d425fb2d527a",
+      "standaloneMaskedKeccak256": "0x31c4bf8abd454dbe5221e2ca312c4b2d47a2ea9130d3d426d3a5d425fb2d527a",
+      "match": true
+     },
+     "match": true
+    },
+    {
+     "key": "rrB",
+     "contract": "ReallocationReactive",
+     "role": "RR-B, vault B's scheduler",
+     "address": "0x5d0fC470DB288F6b997b2fa20A102000fa42e255",
+     "artifact": "reports/tmp/team-out/ReallocationReactive.sol/ReallocationReactive.json",
+     "forge": {
+      "result": "MATCH",
+      "codeSize": 12234
+     },
+     "getCode": {
+      "block": 9895212,
+      "codeSize": 12234,
+      "codeKeccak256": "0x688120c7d75f8e47966965c11635433c4bf3cec3cb0d67a603890a5f865bf35d",
+      "maskedKeccak256": "0x31c4bf8abd454dbe5221e2ca312c4b2d47a2ea9130d3d426d3a5d425fb2d527a",
+      "standaloneMaskedKeccak256": "0x31c4bf8abd454dbe5221e2ca312c4b2d47a2ea9130d3d426d3a5d425fb2d527a",
+      "match": true
+     },
+     "match": true
+    }
+   ]
+  }
+ ],
+ "summary": {
+  "contracts": 5,
+  "match": 5,
+  "allMatch": true
+ }
+}
