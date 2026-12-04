@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { CAST_SIGS } from "../lib/abi.ts";
 import { firstSection } from "../lib/content.ts";
+import { lastPublishedQ90 } from "../lib/lanes.ts";
 import { readFr, type FrRead } from "../lib/fr.ts";
 import { bp, int, pct, shortHex, tokens } from "../lib/format.ts";
 import { rpcError } from "../lib/rpc.ts";
@@ -158,7 +159,11 @@ export function FrReadView({
   const e = eMin(read.eMinQ24);
   const train = read.trainStep;
   const chain = panel.chain;
-  const lastQ90 = Number(read.lastQ90) / 1e18;
+  // lastQ90 packs one uint64 WAD per slot; slot 0 stands in when the markets could not be read
+  const lastQ90s = (read.markets.length ? read.markets : [{ slot: 0, name: "M1" }]).map((m) => ({
+    name: m.name,
+    q: lastPublishedQ90(read.lastQ90, m.slot),
+  }));
   const lookbackH = (read.trainLookback * (chain.key === "reactive" ? 0.79 : 1.09)) / 3600;
   return (
     <div className="section">
@@ -216,7 +221,17 @@ export function FrReadView({
         </div>
         <div className="tile" data-tile="published">
           <span className="k">Last published q90</span>
-          <span className="v">{read.lastPubTs ? pct(lastQ90, 2) : "none yet"}</span>
+          <span className="v">
+            {read.lastPubTs
+              ? lastQ90s.map((x, i) => (
+                  <span key={x.name}>
+                    {i ? " · " : ""}
+                    {lastQ90s.length > 1 ? <span className="small muted">{x.name} </span> : null}
+                    {pct(x.q, 2)}
+                  </span>
+                ))
+              : "none yet"}
+          </span>
           <span className="d">
             {read.lastPubTs ? `${formatAge(read.headTs - read.lastPubTs)} ago; ` : ""}already <code>min(lane, 1)</code> on chain
           </span>

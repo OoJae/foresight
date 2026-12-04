@@ -154,3 +154,10 @@ export function committedLanes(word: bigint): {
     published: storeQ15(pub),
   };
 }
+
+/** One market's last published q90 as a fraction of 1. `pub().lastQ90` packs four uint64 WAD values, slot m at bits
+ * [64m, 64m + 64) (FRStorage.lastQ90); reading the whole word as one number gives nonsense (about 2^128 when slot 2
+ * holds 1e18). */
+export function lastPublishedQ90(packed: bigint, slot: number): number {
+  return Number((packed >> BigInt(64 * slot)) & 0xffff_ffff_ffff_ffffn) / 1e18;
+}

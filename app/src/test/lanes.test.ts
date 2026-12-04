@@ -6,6 +6,7 @@ import {
   committedLanes,
   LANE,
   laneDisplay,
+  lastPublishedQ90,
   marginalEffect,
   mixQ15,
   q15FromWad,
@@ -135,3 +136,15 @@ describe("the network's marginal effect from the views (spec 7.8)", () => {
     expect(e.ensMatches).toBe(true);
   });
 });
+
+describe("pub().lastQ90 packs one uint64 WAD per slot (FRStorage.lastQ90)", () => {
+  it("unpacks each slot; the whole word is never read as one number", () => {
+    const packed = (WAD << 128n) | (920_000_000_000_000_000n << 64n) | 874_100_000_000_000_000n;
+    expect(lastPublishedQ90(packed, 0)).toBeCloseTo(0.8741, 12);
+    expect(lastPublishedQ90(packed, 1)).toBeCloseTo(0.92, 12);
+    expect(lastPublishedQ90(packed, 2)).toBe(1);
+    expect(lastPublishedQ90(packed, 3)).toBe(0);
+    expect(Number(packed) / 1e18).toBeGreaterThan(1e38); // what the page showed before: 3.4e+40%
+  });
+});
+
