@@ -2,8 +2,8 @@
 
 > **For the person submitting (not pasted).** Reactive Omni Buildathon, track "Reactive Meets AI"; the form closes
 > 2026-12-05 20:00 UTC. Paste each field below as it stands. One placeholder is filled by hand and nothing else is:
-> `[VIDEO URL]` (the uploaded video, under 3 minutes). The mainnet shadow's line reads "FR-MAIN, the mainnet shadow,
-> is ready to deploy; not live yet" (the user decided to fund it; it is not deployed). Change that line only if FR-MAIN
+> `[VIDEO URL]` (the uploaded video, under 3 minutes). The mainnet shadow's line says FR-MAIN is built and rehearsed
+> but not deployed for this submission (the user decided on 2026-12-04 not to fund it). Change that line only if FR-MAIN
 > is live before the form is sent, and then only to "live since Reactive mainnet block <n>, debt 0, at <address>" from
 > its deployment record (the tagline's last clause may then become "…, and on Reactive mainnet", pitch §2.1); never
 > write what FR-MAIN will do. Delete a line rather than soften it. If the form limits the length (the description is
@@ -117,7 +117,8 @@ The team's contracts are unmodified: both allocators, Equalize, RR-A and RR-B ma
 [`reports/team-bytecode-mini.json`](https://github.com/OoJae/foresight/blob/main/reports/team-bytecode-mini.json);
 `script/verify_team_bytecode.sh`, commands below).
 
-**Reactive mainnet:** FR-MAIN, the mainnet shadow, is ready to deploy; not live yet.
+**Reactive mainnet:** FR-MAIN, a mainnet shadow, is built and rehearsed end to end on forks of Base, Reactive mainnet
+and Lasna; it is not deployed for this submission.
 
 **Earlier on-chain tests (no tape; they say nothing about protection):**
 - **On-chain test, S0.2:** our test contract, inside its own `react()`, poked the team's unmodified scheduler, and the
@@ -266,7 +267,7 @@ most idle, 937 bps: one tape, descriptive.)
   own hash is not a registry entry: it is fixed by `TapeOpened` and attested by `TapeClosed`; the registry holds the
   window's schedule hash and the probe's withdrawal schedule hash, both attested on Base Sepolia. A commitment confirms
   no result: the KelpDAO replay checks the implementation, and the clean test is a forward record on data no study
-  has seen (new bank episodes, and Reactive mainnet if FR-MAIN goes live), which has no result yet.
+  has seen (new bank episodes, or a Reactive mainnet record if FR-MAIN is deployed later), which has no result yet.
 
 ### What it cost, measured in the On-chain replay (the Mini; no claims)
 

@@ -1156,12 +1156,12 @@ describe("README", () => {
     expect(flat).toContain("**Status (2026-12-04).** The pre-registration is frozen (F1, `eedcf1e`)");
     expect(flat).toContain("the Mini (its Lasna side recorded at `c4ab0b3`, its commits, wiring and lock at `b23a4e6`), run on 2026-12-03");
     // Orchestrator decision (3), phase K: FR-MAIN is not deployed, and no mainnet sentence promises it.
-    expect(flat).toContain("FR-MAIN, the mainnet shadow, is ready to deploy; not live yet, so nothing is live.");
+    expect(flat).toContain("FR-MAIN, the mainnet shadow, is built and fork-rehearsed but not deployed for this submission, so nothing is live.");
     expect(flat).not.toMatch(/waits for its Lasna funding|the Lasna side and the run wait for funding|waits for its funding/);
     const row = readme.split("\n").find((l) => l.startsWith("| On-chain replay | The Mini"));
     expect(row).toContain("Ran on 2026-12-03 (a REPLAY, not live; no claims). Missed first: its trace did not equal the Foundry rehearsal's");
     expect(row).toContain("[`reports/mini-onchain.json`](reports/mini-onchain.json)");
-    expect(readme.split("\n").find((l) => l.startsWith("| Live |"))).toContain("Not deployed yet: FR-MAIN, the mainnet shadow, is ready to deploy; not live yet");
+    expect(readme.split("\n").find((l) => l.startsWith("| Live |"))).toContain("Not deployed for this submission: FR-MAIN is built and rehearsed end to end on forks");
   });
 
   it("leads with the Mini on chain: the miss first, three loops from reports/mini-onchain.json, the gate, the skipped pokes (phase J)", () => {
@@ -2322,9 +2322,9 @@ describe("phase K (the phase J verifier: worst case, mainnet, the Mini's runs, S
       expect(t, f).not.toMatch(
         /will keep a forward record|keeps a forward record|(?:mainnet instance|FR-MAIN)[^.]{0,40}waits for|waits for REACT|It will run on Reactive mainnet/,
       );
-      expect(t, f).toMatch(/ready to deploy[;,] not live yet/);
+      expect(t, f).toMatch(/ready to deploy[;,] not live yet|not deployed for this submission/);
     }
-    expect(flat("README.md")).toContain("FR-MAIN, the mainnet shadow, is ready to deploy; not live yet");
+    expect(flat("README.md")).toContain("FR-MAIN, the mainnet shadow, is built and fork-rehearsed but not deployed for this submission");
     expect(existsSync(join(ROOT, "reports/deployments/mainnet-reactive.json"))).toBe(false);
   });
 

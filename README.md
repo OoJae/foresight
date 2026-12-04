@@ -99,17 +99,16 @@ The team allocator answered `NoOp` or `Cooldown`, so no funds moved; 10 of 10 po
 > [stop](https://lasna.reactscan.net/tx/0xd7c7f78511d1f34a9b3ee8ab265d9b28459a5f0fcbb91be4687960cab1a96ba0)). Like
 > S0.2, it checks transport only.
 
-**Status (2026-12-04).** The pre-registration is frozen (F1, `eedcf1e`). Scored against it: the KelpDAO day replayed
-in Foundry with every arm (`make reproduce`) and the Mini's window rehearsed in Foundry (`make mini-state`,
-`make mini`, `make demo`), all at `0318e8b`, a REPLAY, not live; their results come next, as they came out. On chain:
-the Mini (its Lasna side recorded at `c4ab0b3`, its commits, wiring and lock at `b23a4e6`), run on 2026-12-03
-(above), and the two transport tests, which passed and were wound down at `2f94bf3` (S0.2's test scheduler paused and
-back with our deployer key; O2's probe stopped). FR-MAIN, the mainnet shadow, is ready to deploy; not live yet, so
-nothing is live. The v1.2 contracts and their Foundry suites pass at `f4baa35`, the full loop on v1.2 and
-the closed-gate tests among them ([Build, test, check](#build-test-check) has the counts). The TypeScript twin
-reproduces the warm start's hashes; its publish path is not covered yet. Every row below says where its result comes
-from. The v1.1 build and its results are kept under
-[Earlier configuration (v1)](#earlier-configuration-v1-2026-12-02).
+**Status (2026-12-04).** The pre-registration is frozen (F1, `eedcf1e`). Scored against it: the KelpDAO day replayed in
+Foundry with every arm (`make reproduce`) and the Mini's window rehearsed in Foundry (`make mini-state`, `make mini`,
+`make demo`), all at `0318e8b`, a REPLAY, not live; their results come next, as they came out. On chain: the Mini (its
+Lasna side recorded at `c4ab0b3`, its commits, wiring and lock at `b23a4e6`), run on 2026-12-03 (above), and the two
+transport tests, which passed and were wound down at `2f94bf3` (S0.2's test scheduler paused and back with our deployer
+key; O2's probe stopped). FR-MAIN, the mainnet shadow, is built and fork-rehearsed but not deployed for this submission,
+so nothing is live. The v1.2 contracts and their Foundry suites pass at `f4baa35`, the full loop on v1.2 and the
+closed-gate tests among them ([Build, test, check](#build-test-check) has the counts). The TypeScript twin reproduces
+the warm start's hashes; its publish path is not covered yet. Every row below says where its result comes from. The v1.1
+build and its results are kept under [Earlier configuration (v1)](#earlier-configuration-v1-2026-12-02).
 
 ## Pre-registered results: the KelpDAO day, replayed in Foundry
 
@@ -266,7 +265,7 @@ every study had seen).
 
 | Label | What | Status, 2026-12-04 | Check it |
 |---|---|---|---|
-| Live | The mainnet instance (FR-MAIN: Reactive mainnet → Base), a shadow that steers no vault | Not deployed yet: FR-MAIN, the mainnet shadow, is ready to deploy; not live yet | — |
+| Live | The mainnet instance (FR-MAIN: Reactive mainnet → Base), a shadow that steers no vault | Not deployed for this submission: FR-MAIN is built and rehearsed end to end on forks (`docs/operations.md` O5) | — |
 | On-chain replay | The Mini: KelpDAO, 2026-04-18 17:35–20:16 UTC, vault A (the team's bot) against vault B (Foresight), on Lasna and Base Sepolia | Ran on 2026-12-03 (a REPLAY, not live; no claims). Missed first: its trace did not equal the Foundry rehearsal's (949 against 951 events; [above](#the-minis-trace-check-o4-missed)). 11 of 11 publish loops and 6 of 6 rebalance loops pass every check; the gate opened at the rehearsal's tape tick; vault B ran 3 times on the team's own triggers, and Foresight's 3 pokes were held back by the team scheduler's minimum gap | [`reports/mini-onchain.json`](reports/mini-onchain.json), `npx tsx ops/mini_loops.ts`, [`reports/deployments/mini-lasna.json`](reports/deployments/mini-lasna.json), [`reports/deployments/mini-base.json`](reports/deployments/mini-base.json), [Addresses](#addresses) |
 | On-chain test | S0.2: a reactive contract, inside its own `react()`, pokes the team's unmodified scheduler (RR); the RR's callback reaches the team's allocator on Base Sepolia | Of 11 pings, 10 of 10 poked loops closed with a passing status and 1 ping was skipped by our test poker's own min-gap gate (SpikePoker; pass mark: 10 of 10); the allocator answered "nothing to do" or "cooling down" (`NoOp`, `Cooldown`), so no funds moved (S0.2). Then wound down: the test scheduler paused and handed back to our deployer key | [`reports/s02-loops.json`](reports/s02-loops.json), `npx tsx ops/loops.ts`; loop 1 below |
 | On-chain test | O2: v1.2's split tick on Lasna. A probe contract, on each cron tick, emits `TickContinue` with a data word to itself from inside `react()`; on each delivery it checks the word and burns about the gas of a hop C or a hop A reaction | Passed, then stopped: over 10 cron ticks, 20 of 20 deliveries arrived with the data word intact (0 bad), both of a tick's deliveries in one Lasna block, two blocks after the tick's Cron100 log; every reaction burned at least its hop's gas (the least burned: 183,113 against hop C's 180,000 and 293,357 against hop A's 290,000; On-chain test, O2) | [`reports/deployments/spike-o2.json`](reports/deployments/spike-o2.json); probe [`0x61C695eC…E3B55d3`](https://lasna.reactscan.net/address/0x61C695eCdBa95A291d52dDDB2da8686FEe3B55d3), [deploy](https://lasna.reactscan.net/tx/0xd939def5145f37124d76132a384405cdd76246018ca3c7f13ae5417768d312cf), [stop](https://lasna.reactscan.net/tx/0xd7c7f78511d1f34a9b3ee8ab265d9b28459a5f0fcbb91be4687960cab1a96ba0) |
@@ -357,7 +356,7 @@ The bank: bank-v0, 702 mined stress episodes from Ethereum Morpho and Aave WETH 
 that do not overlap the July tuning data (398 calendar clusters; overlap-free, not causal); **bank-causal** keeps the
 195 that start after it (135 clusters). Each study pre-declared its variants and verdict rules before loading its test
 sets, but every set here had been seen by an earlier study; the clean test is a forward record on data no study has
-seen (new bank episodes, and Reactive mainnet if FR-MAIN goes live), which has no result yet.
+seen (new bank episodes, or a Reactive mainnet record if FR-MAIN is deployed later), which has no result yet.
 
 Terms used above, as the studies (S0.1c, S0.1e) use them. **The July holdout**: July 2025 data kept out of tuning. **A
 tape**: one replayed stress episode. **Stuck-minutes**: minutes that depositors' exit requests waited unserved, summed
@@ -513,8 +512,8 @@ above. Wound down after the test (`2f94bf3`): that ReallocationReactive is pause
 `0x61C695eCdBa95A291d52dDDB2da8686FEe3B55d3`, stopped after its ten ticks (cron off; the rest of its funding returned
 less a 0.05 lREACT margin).
 
-Mainnet (FR-MAIN and its store on Base): ready to deploy; not live yet. Public constants the deployment uses
-(callback proxies, canonical Morpho and Vault V2 factories, the tape markets) are in
+Mainnet (FR-MAIN and its store on Base): built and fork-rehearsed; not deployed for this submission. Public constants
+the deployment uses (callback proxies, canonical Morpho and Vault V2 factories, the tape markets) are in
 [`docs/operations.md`](docs/operations.md) §1.
 
 ## Limits
@@ -523,8 +522,8 @@ Mainnet (FR-MAIN and its store on Base): ready to deploy; not live yet. Public c
   takes capped liquidity, so part of a Foresight vault's exits is paid by other lenders. Floors that rise with
   utilization hold back more than a static floor of equal idle (S0.1d). The meter reports the exogenous shortfall per
   arm.
-- **No edge against the tuned rule** (above). Only a forward record on data no study has seen (new bank episodes, and
-  Reactive mainnet if FR-MAIN goes live) is a clean test; it has no result yet.
+- **No edge against the tuned rule** (above). Only a forward record on data no study has seen (new bank episodes, or
+  a Reactive mainnet record if FR-MAIN is deployed later) is a clean test; it has no result yet.
 - **No lead time.** 633 of 701 bank crunches are faster than one scheduler gap (S0.1); the forecast only sizes what a
   run holds back.
 - **The research numbers are float.** Our first fixed-point check of the ensemble missed its tolerances (declared,

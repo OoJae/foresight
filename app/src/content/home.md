@@ -131,6 +131,6 @@ The README's result table was not found when this site was built. Read it in the
 
 <!-- @section prereg-link -->
 Each instance's configuration is locked on chain before its run; the KelpDAO replay checks the implementation; the
-clean test is a forward record on data no study has seen (new bank episodes, and Reactive mainnet if FR-MAIN goes
-live), which has no result yet. [The pre-registration page](site:prereg/) lists the hashes and what is
+clean test is a forward record on data no study has seen (new bank episodes, or a Reactive mainnet record if FR-MAIN is
+deployed later), which has no result yet. [The pre-registration page](site:prereg/) lists the hashes and what is
 frozen so far.

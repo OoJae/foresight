@@ -3,7 +3,7 @@
 <!-- @section intro -->
 What was declared before each analysis ran, and what is frozen so far. Each instance's configuration is locked on
 chain before its run; the KelpDAO replay checks the implementation; the clean test is a forward record on data no
-study has seen (new bank episodes, and Reactive mainnet if FR-MAIN goes live), which has no result yet. A hash here proves when a text was fixed, not that a result is confirmed.
+study has seen (new bank episodes, or a Reactive mainnet record if FR-MAIN is deployed later), which has no result yet. A hash here proves when a text was fixed, not that a result is confirmed.
 
 <!-- @section prereg-title -->
 ## The pre-registration
