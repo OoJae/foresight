@@ -9,8 +9,8 @@ everything there applies unchanged to RR-AC/B/D and allocators AC/B/D.
 encrypted keystore account `deployer` (`--account deployer`, which asks for its password); no command here puts a key
 on the command line or in the environment. Every address a later step needs is read from
 `reports/deployments/<profile>-<side>.json`, written by the step before. Section 1 lists public chain constants only;
-our own deployments so far are in `reports/deployments/` (the Mini's Base Sepolia side, the S0.2 spike and the O2
-probe; both spikes are wound down).
+our own deployments so far are in `reports/deployments/` (the Mini on Base Sepolia and Lasna, which ran on
+2026-12-03, the S0.2 spike and the O2 probe; both spikes are wound down).
 
 **Commands.** Every command block is meant to be pasted into a shell as it is: the blocks hold no comments, and each
 explanation is in the text around them. Run them from the repository root.
@@ -22,8 +22,18 @@ explanation is in the text around them. Run them from the repository root.
 
 ## 0. v1.2 on-chain sequence (build plan §4; run by the operator)
 
-**Status, 2026-12-03 (on-chain facts at `2f94bf3`).** Done:
+**Status, 2026-12-04 (F1 at `eedcf1e`; step 5 at `0318e8b`; the spikes at `2f94bf3`; O3 and O4 at `c4ab0b3` and
+`b23a4e6`, run on 2026-12-03).** Done:
 
+- **F1, the pre-registration frozen** (`eedcf1e`): `docs/PREREG.v1.2.md`, its sha256 in `reports/prereg/v1.2.sha256`
+  (code commit `e020a63`). Anything changed after it is a disclosed deviation.
+- **Step 5, the KelpDAO runs in Foundry** (`0318e8b`; no key, no RPC; a REPLAY, not live): `make reproduce` (runs 1
+  and 2: `reports/reproduce.json`, `reports/reproduce-run2.json`, `reports/reproduce/`), `make mini-state`
+  (`reports/mini-state/`: FR-LAB's state at the end of tick 249, stateHash `0xdb813f7e…28d6`), `make mini`
+  (`reports/mini/`: FR-LAB CALIBRATED at source ticks 347, 358 and 367, one loop with a poke, the scan lists 0 of 4
+  runs, `frLabTraceHash` `0xa0246e73…fa78`) and `make demo` (`reports/demo/demo.json`). Scored against the frozen
+  PREREG in `docs/research/RESULTS-v1.2.md`: the vault verdict "B wins" is false (B ties D), R-TAPE and R-PARITY
+  missed, R-GATE was met.
 - **The Mini's Base Sepolia side** (`reports/deployments/mini-base.json`; rehearsal cost 0.0254 ETH).
 - **O1, the S0.2 nested poke: passed, then torn down.** Of 11 pings, 10 of 10 poked loops closed with a passing
   status (`NoOp` or `Cooldown`, the ack seen, 1–2 s from ping to callback), 1 ping was skipped by the test poker's
@@ -39,16 +49,34 @@ explanation is in the text around them. Run them from the repository root.
   reaction; both deliveries of a tick landed in one Lasna block, two blocks after the tick's Cron100 log (Cron100 in
   block N00, the emitting reaction in N01, both deliveries in N02: 9,857,902 to 9,858,802, one tick every 100 blocks).
   The probe emitted both continuations from its cron reaction; a continuation emitted from a continuation's own reaction
-  (hop B to hop C) first runs on chain in the Mini (O4), and PREREG D-8 reports lost hops. Stopped by `0xd7c7f78511d1f34a9b3ee8ab265d9b28459a5f0fcbb91be4687960cab1a96ba0`: cron off,
+  (hop B to hop C) first ran on chain in the Mini (O4, 2026-12-03: 113 `TrainStep` events, 0 of 551 reactions
+  failed, no `LabelDropped` or `LearnLost`), and PREREG D-8 reports lost hops. Stopped by `0xd7c7f78511d1f34a9b3ee8ab265d9b28459a5f0fcbb91be4687960cab1a96ba0`: cron off,
   the rest of its funding returned less the 0.05 lREACT margin. Spec v1.2 D42's accepted risk is resolved: split
   mode's `TickContinue` seam with a data word works on Lasna, and the `yPending` fallback (spec v1.2 §7.1, §7.11) is
   not taken.
 
-Next: O3 and O4, after F1 (the PREREG freeze), which the user starts; then O5. Not run yet: O3, O4 (no Mini
-deployment exists on Lasna), O5 (no FR-MAIN deployment exists) and O6. F1 and every step that replays the KelpDAO
-tape (`make mini-state`, `make mini`, `make demo`, `make reproduce`) wait for the user. Balances at `2f94bf3`: the
-deployer holds 17.41 lREACT and 0.104 Base Sepolia ETH, short of the Mini's ≥ 45 and ≥ 0.15 (section 0.2); the user
-is funding it. The submission closes 2026-12-05 20:00 UTC.
+- **O3 and O4, the Mini on chain: run on 2026-12-03 (On-chain replay; a REPLAY of Ethereum mainnet, not live; no
+  claims).** Lasna side (`PHASE=lasna`, 17:22 UTC; `reports/deployments/mini-lasna.json`): FR-LAB
+  `0x968D886fB53D0c145C3e6512e793b0a4bb6B3471`, RR-A `0x0245AdbEbD66DB09224E3Ff0e815D269D76b6811` (owned by
+  RevivableLock `0x992D9E64A05CE779C8856fBf9079Ac3AdB9190CF`), RR-B `0x5d0fC470DB288F6b997b2fa20A102000fa42e255` (owned
+  by FR-LAB), PreRegistry `0x0357fc8eF0342FCfA149cFab04Fe954bCB7246E0`. O3's 12 commits (17:25 UTC, Lasna blocks
+  9,870,370–9,870,392; the frozen PREREG's sha256 at index 0), then the wiring and FR-LAB's lock at block 9,870,744
+  (17:31:59 UTC; `ConfigLocked` tierParams `0x10f84ab2…`, modelParams `0x7e691564…`), then addresses-mini's 2 commits
+  (19:08 UTC; 14 entries in all). On chain the team's allocators, Equalize, RR-A and RR-B match the pin `bf6f162`,
+  immutables masked (`script/verify_team_bytecode.sh`; record: `reports/team-bytecode-mini.json`). The probe's schedule
+  was sealed at 19:10:20 UTC, and the tape ran from 19:13:09 to 21:54:42 UTC (122 ticks, 679 frames; `hashMatches` and
+  `scheduleMatches` true). The reads:
+  `reports/mini-onchain.json` (`npx tsx ops/mini_loops.ts`: 11 of 11 publish loops and 6 of 6 rebalance loops pass
+  every check) and `reports/mini-replay/` (`make mini-replay`, a post-hoc Foundry replay of the recorded run). **O4's
+  acceptance missed:** FR-LAB's trace on chain (949 events, `0x0c7a1cbe…fe85`) is not the rehearsal's (951 events,
+  `0xa0246e73…fa78`), and FR-LAB's 3 pokes were all held back by RR-B's min gap, so no publish → poke → run loop
+  exists on chain (`docs/research/RESULTS-v1.2.md` §10). Measured spend: FR-LAB 13.2065 lREACT, RR-A and RR-B 0.4125
+  each to the run's end, the driver 0.003861 Base Sepolia ETH over 463 transactions.
+
+Next: O5 (FR-MAIN, the mainnet shadow, ready to deploy; not live yet); then the Mini's fund recovery (section 0.4, after
+O4). Not run yet: O5 (no FR-MAIN deployment exists) and O6. FR-LAB still holds about 16.79 lREACT and RR-B about 1.56,
+recoverable; RR-A's balance burns on, by design (its lock can only revive it). The submission closes 2026-12-05 20:00
+UTC.
 
 ### 0.1 Order
 
@@ -56,24 +84,28 @@ is funding it. The submission closes 2026-12-05 20:00 UTC.
 flowchart LR
   O0["O0 readiness: keys, balances"] --> O2["O2 TickContinue spike (Lasna): passed, stopped"]
   O1["O1 S0.2 nested poke: passed, torn down"] --> O4
-  O2 --> O3["O3 PreRegistry commits (after F1)"]
-  O3 --> O4["O4 Mini: Lasna → Base Sepolia"]
-  O3 --> O5["O5 FR-MAIN: Reactive mainnet → Base"]
+  F1["F1 PREREG frozen: done"] --> S5["step 5 in Foundry: done"]
+  S5 --> O3["O3 PreRegistry commits: done"]
+  O2 --> O3
+  O3 --> O4["O4 Mini: Lasna → Base Sepolia: ran; trace check missed"]
+  O3 --> O5["O5 FR-MAIN: Reactive mainnet → Base: ready to deploy; not live yet"]
   O2 --> O4 & O5
   O4 & O5 --> SUB["submission"]
   SUB -.-> O6["O6 official lab (after the submission, if funded)"]
 ```
 
 O2 came first and had to report before integration closed and before any v1.2 deployment (O3–O5); it has, and it
-passed. O1 has passed too. F1 (the PREREG frozen, build plan §3) comes before O3. O4 and O5 are independent of each
-other once O3's matching commits are mined.
+passed. O1 has passed too. F1 (the PREREG frozen, build plan §3; done at `eedcf1e`) comes before O3, and step 5's
+Foundry runs (done at `0318e8b`) give O3 the Mini's STATE and TAPE values and O4 its acceptance hash
+(`frLabTraceHash`). O4 and O5 are independent of each other once O3's matching commits are mined; O3 and O4 ran on
+2026-12-03.
 
 ### 0.2 Readiness (O0): balances, with buffers
 
 | Chain | Need | Breakdown |
 |---|---|---|
-| Lasna (lREACT) | **≥ 45** | Mini ≈ 38.1–38.6 (34 sent by `PHASE=lasna`: FR-LAB 30, RR-A 2, RR-B 2; plus the gas of lasna, o3 and wire-lasna, ≈ 40.8M gas at 100–112 gwei); buffer; plus about 1 per RR for each day RR-A and RR-B stay wired beyond about a day before the replay (below). O1 and O2 are done and need nothing more. Held at `2f94bf3`: 17.41 (the user is funding the rest) |
-| Base Sepolia (ETH) | **≥ 0.15** after the Mini base deployment | Mini run ≈ 0.05 (budget 0.1); wire-base 0.55M gas ≈ 0.000003; buffer. Mini base already spent ≈ 0.025; O1 is done. Held at `2f94bf3`: 0.104 (the user is funding the rest) |
+| Lasna (lREACT) | **≥ 45** (O4: done) | Mini ≈ 38.1–38.6 (34 sent by `PHASE=lasna`: FR-LAB 30, RR-A 2, RR-B 2; plus the gas of lasna, o3 and wire-lasna, ≈ 40.8M gas at 100–112 gwei); buffer; plus about 1 per RR for each day RR-A and RR-B stay wired beyond about a day before the replay (below). O1 and O2 are done and need nothing more. O4 ran on 2026-12-03; FR-LAB spent 13.2065 of its 30 |
+| Base Sepolia (ETH) | **≥ 0.15** after the Mini base deployment (O4: done) | Mini run ≈ 0.05 (budget 0.1); wire-base 0.55M gas ≈ 0.000003; buffer. Mini base already spent ≈ 0.025; O1 is done. The run spent 0.003861 (463 driver transactions) |
 | Reactive mainnet (REACT) | **119 × days live + 10** | FR-MAIN ≈ 119 REACT/day (spec v1.2 §9.3); `PHASE=reactive` refuses less (0.4, O5) |
 | Base mainnet (ETH) | **≥ 0.02** | store-main deposit 0.01 + deploy gas |
 
@@ -98,8 +130,8 @@ that runs dry can be blacklisted by the network until its `coverDebt` is paid (s
 ```bash
 RR_A=$(jq -r .rrAC reports/deployments/mini-lasna.json)
 RR_B=$(jq -r .rrB reports/deployments/mini-lasna.json)
-cast send 0x8888888888888888888888888888888888888888 'depositTo(address)' $RR_A --value 1ether --rpc-url $LASNA_RPC --account deployer
-cast send 0x8888888888888888888888888888888888888888 'depositTo(address)' $RR_B --value 1ether --rpc-url $LASNA_RPC --account deployer
+cast send 0x8888888888888888888888888888888888888888 'depositTo(address)' $RR_A --value 1ether --rpc-url $LASNA_RPC --account deployer --gas-price 105gwei --priority-gas-price 1gwei
+cast send 0x8888888888888888888888888888888888888888 'depositTo(address)' $RR_B --value 1ether --rpc-url $LASNA_RPC --account deployer --gas-price 105gwei --priority-gas-price 1gwei
 ```
 
 Keys stay in the keystore, never on the command line. Faucets give about 0.1 Sepolia ETH a day; the REACT price and
@@ -127,6 +159,8 @@ the estimates' rounding; the quoted 119 and 51 stay until FR-MAIN's burn is meas
 | O3 PreRegistry commits on Lasna | 1.23M gas (the PreRegistry itself is deployed by the Mini's `PHASE=lasna`) |
 | O4 Mini (121 ticks; FR-LAB, RR-A, RR-B) | lasna 29.76M gas plus 34 lREACT of funding; wire-lasna 9.78M gas; ≈ 38.1–38.6 lREACT with O3; wire-base 0.55M gas on Base Sepolia; the run ≈ 0.05 Base Sepolia ETH (budget 0.1). The funding covers FR-LAB ≈ 12 (ticks) + 5–10 (events) + ≈ 1 (acks, pokes) and the RRs with `watchMarkets: []` (no Morpho reactions). The RRs, measured (P5, `test/e2e/RRGas.t.sol`, spec v1.2 §9.4 O4): over the window each sees about 9 Cron1000 reactions, ≈ 0.105 lREACT; each depositor withdrawal that triggers a run adds ≈ 0.027 (the flow and its ack) and each run of vault B that FR-LAB pokes ≈ 0.012 (RR-B's ack); from wiring, about 1.0 lREACT a day each, so RR-A and RR-B are wired at most about a day before the replay or topped up (section 0.2) |
 | `make demo` | 0 (Foundry) |
+| The Mini's window, as rehearsed in Foundry (`make mini`, `0318e8b`; `reports/mini/mini.json`) | an estimate at the fees above, not a measurement: FR-LAB 13.522 lREACT (487 reactions), RR-A 0.312, RR-B 0.325, 14.159 in all over ticks 250–370. It counts the window's reactions only: not the deployment, the commits, the wiring or the RRs' burn while they wait, which the O4 row covers |
+| The Mini on chain, measured (O4, 2026-12-03; `reports/mini-onchain.json`) | FR-LAB 30 → 16.7934716 lREACT from the lock to the run's end: 13.2065 for 485 reactions, no top-up, debt 0. RR-A and RR-B 2 → 1.5874502 each: 0.4125 each, their Cron1000 burn between the lock (17:31 UTC) and the tape's start (19:13 UTC) included. Base Sepolia: 0.003861 ETH for the 463 driver transactions (the deployer's balance drop equals their summed fees) |
 | O5 FR-MAIN | base 1.35M gas plus the 0.01 ETH deposit; reactive 30.3M gas ≈ 3.03 REACT plus the funding (≈ 119 REACT/day; 7 days ≈ 840); source 0.14M gas; init 1.07M gas ≈ 0.11 REACT |
 | O6 official lab (after the submission) | ≈ 190 lREACT; ≈ 4B gas on Base Sepolia |
 | Removed in v1.2: the on-chain July warm-up | saves ≈ 420 lREACT (the warm start is computed in Foundry, spec v1.2 D10) |
@@ -141,6 +175,14 @@ export LASNA_RPC=https://lasna-rpc.rnk.dev BASE_SEPOLIA_RPC=https://sepolia.base
 
 O5 also needs `BASE_RPC` (a Base mainnet RPC URL) and `ETH_RPC` (an Ethereum mainnet RPC URL; an archive node if `B0`
 is an old block): export them the same way.
+
+**Gas flags for every Lasna and Reactive mainnet broadcast.** The Reactive RPCs refuse a transaction whose fee cap
+(gas limit × max fee per gas) is above 1.0 of the native token (1 lREACT, 1 REACT). Forge's defaults (its gas estimate
+× 1.3 and a max fee of about twice the base fee) put FR-LAB's deployment over that cap, so in O4 the first two
+`PHASE=lasna` runs (17:10 and 17:18 UTC) were refused before anything was mined, and the third, with the flags below,
+went through (17:22 UTC; 101 gwei paid). Every `forge script … --broadcast` against `$LASNA_RPC` or `$REACTIVE_RPC`
+therefore carries `--with-gas-price 105gwei --priority-gas-price 1gwei --gas-estimate-multiplier 115`, and every
+transaction `cast` sends there `--gas-price 105gwei --priority-gas-price 1gwei`. Base and Base Sepolia need neither.
 
 **The v1.2 finish of every FR instance** (spec v1.2 §5.2 step 4, §7.9; `script/lib/FRConfig.sol`): after every other
 setter (slots, clock, store, Aave, flags, RR), `setKind(kind, true)` (a fresh board for that kind), then
@@ -242,11 +284,11 @@ cast send $STORE 'setKeeperTarget(address,address,address)' $FR_LAB $ALLOC_B $VA
 mkdir -p reports/tmp
 jq '.fr.lock = false' deploy/mini.json > reports/tmp/mini-keeper.json
 PHASE=check forge script script/Mini.s.sol:MiniWire --rpc-url $LASNA_RPC
-DEPLOY_CFG=reports/tmp/mini-keeper.json PHASE=wire-lasna forge script script/Mini.s.sol:MiniWire --rpc-url $LASNA_RPC --account deployer --broadcast --slow
-cast send $FR_LAB 'setFlags(uint8)' 21 --rpc-url $LASNA_RPC --account deployer
+DEPLOY_CFG=reports/tmp/mini-keeper.json PHASE=wire-lasna forge script script/Mini.s.sol:MiniWire --rpc-url $LASNA_RPC --account deployer --broadcast --slow --with-gas-price 105gwei --priority-gas-price 1gwei --gas-estimate-multiplier 115
+cast send $FR_LAB 'setFlags(uint8)' 21 --rpc-url $LASNA_RPC --account deployer --gas-price 105gwei --priority-gas-price 1gwei
 cast logs --rpc-url $LASNA_RPC --address $FR_LAB --from-block $(( $(cast block-number --rpc-url $LASNA_RPC) - 5000 )) 'FlagsSet(uint8)'
 cast call $FR_LAB 'exportState()(uint256[6],uint256[6],uint256[2],uint128[4],uint128[4],int32[7][4],uint256[4],uint32,bool,bool,(uint256,uint256,uint256[9]))' --rpc-url $LASNA_RPC
-cast send $FR_LAB 'lockConfig()' --rpc-url $LASNA_RPC --account deployer
+cast send $FR_LAB 'lockConfig()' --rpc-url $LASNA_RPC --account deployer --gas-price 105gwei --priority-gas-price 1gwei
 cast call $FR_LAB 'configLocked()(bool)' --rpc-url $LASNA_RPC
 ```
 
@@ -256,7 +298,7 @@ run it within about an hour and a half of `setFlags`, or give `--from-block` the
 of O4 (the address commitments and the bytecode checks) runs as written. The keeper publishes' callbacks are paid by
 the store on Base Sepolia at up to 3.0M gas each, so keep its proxy balance funded (section 4).
 
-**Before O3 and O4 (after F1; the user runs these).** `make warmstart` (done: `reports/warmstart/`) writes FR-LAB's,
+**Before O3 and O4: done at step 5 (`0318e8b`).** `make warmstart` (done: `reports/warmstart/`) writes FR-LAB's,
 FR-BASE's and FR-E's InitState files. `make mini-state` replays KelpDAO ticks 0–249 in Foundry
 (`prepare_tape --ticks 0-249`) and writes FR-LAB's state at the end of tick 249 to `reports/mini-state/initstate.json`.
 `make mini` replays the Mini's window from that state: `prepare_tape --ticks 249-370`, whose row 249 is the opening
@@ -279,7 +321,10 @@ What they write (build plan P4; `test/integration/MiniRehearsal.t.sol` and `Demo
 
 `frLabTraceHash` in `mini.json` is O4's acceptance check: it chains FR-LAB's decoded events (topics and data) with
 `AckReceived`'s two timing fields, `landedAtMs` and `latencyBlocks`, left out, because an on-chain run cannot reproduce
-them. All of these need F1. Without it, the synthetic fixture runs the same pipeline into
+them. All of these need F1, and they ran after it, at `0318e8b`. A rerun rewrites the committed files, which must come
+out unchanged (`git status reports/mini-state reports/mini reports/demo` clean). The window's prepared tape in
+`reports/tmp/mini-kelpdao/` (O4's probe schedule and the tape the driver sends) is not committed: on a fresh clone,
+`make mini` prepares it again. Before F1, the synthetic fixture ran the same pipeline into
 `reports/tmp/fixture-window/` (`make mini-state-fixture`, `make mini-fixture`, `make demo-fixture`; the last also
 draws the hero chart with `npm --prefix app run hero-svg`): under the Mini's own gate the fixture's gate stays closed,
 so they show no loop. `make demo-loop` runs the fixture with a relaxed gate (`DemoOpenGateFixtureTest` in
@@ -288,8 +333,11 @@ a harness check, not the Mini's configuration"; it writes only under `reports/tm
 july-train and checks the TypeScript twin against `reports/warmstart/` (spec v1.2 §10: the warm start's hashes; its
 publish path is not covered yet). None of these needs a key or an RPC.
 
-**O3, PreRegistry commits (Lasna; next, after F1).** Prerequisites: F1 done (`reports/prereg/v1.2.sha256`); O2
-passed (done); `make warmstart` (done), `make mini-state` and `make mini` done. What: `script/Commit.s.sol` commits, from files and never by
+**O3, PreRegistry commits (Lasna). Done on 2026-12-03, inside O4:** 12 commits at Lasna blocks 9,870,370–9,870,392,
+all mined before FR-LAB's `lockConfig` (block 9,870,744), then addresses-mini's 2 (14 entries; status above).
+Prerequisites: F1 done
+(`reports/prereg/v1.2.sha256`, `eedcf1e`); O2 passed (done); `make warmstart` (done), `make mini-state` and
+`make mini` done (step 5, `0318e8b`). What: `script/Commit.s.sol` commits, from files and never by
 hand (`deploy/commits.json`), the PREREG sha256, CONFIG (`tierParamsHash` and `modelParamsHash` of
 `deploy/fr-params.json`), MODEL (FR-LAB's warm-start `modelHash`), STATE (FR-LAB TAPE-TEST, FR-BASE, FR-E and the
 Mini's DEMO state), TAPE (the KelpDAO tape hash and schedule hash, the Mini window's), then the addresses after O4 and
@@ -304,47 +352,60 @@ prints the table and then the broadcast, sit in O4's block right after `PHASE=la
 the registry first with `NEW_REGISTRY=true` (it writes `reports/deployments/prereg-lasna.json`) and pass its address
 as `REGISTRY` to every later Commit run and to `PHASE=init`.
 
-**O4, the Mini (Lasna → Base Sepolia; on-chain replay, no claims; next, after F1).** Prerequisites: O1 and O2
-passed (both done); the balances of section 0.2 (≥ 45 lREACT, ≥ 0.15 Base Sepolia ETH; the user is funding them);
-F1, `make mini-state` and `make mini` done (the rehearsal shows the counts and the scan). What: `script/Mini.s.sol`; the Base
-side is already deployed and `PHASE=base` refuses a second one. FR-LAB is funded with 30 lREACT and RR-A and RR-B with
-2 each, the RRs run the team's shipped `watchMarkets: []` (spec v1.2 D34), and FR-LAB is finished as `setKind(2 =
-DEMO, true)` → `initState` (its state at the end of tick 249) → `lockConfig`. `PHASE=wire-lasna` refuses until the
-Mini's PreRegistry holds PREREG, CONFIG × 2 and FR-LAB's STATE, so O3's `GROUP=o3` commits run between `PHASE=lasna`
-and `PHASE=wire-lasna`; `PHASE=check` prints what the registry still lacks (before `PHASE=lasna` it says no registry
+**O4, the Mini (Lasna → Base Sepolia; on-chain replay, no claims). Done on 2026-12-03, as written here** (status
+above; `reports/mini-onchain.json`). Prerequisites: O1 and O2 passed (both done); the balances of section 0.2; F1,
+`make mini-state` and `make mini` done (the rehearsal at `0318e8b` shows the counts and the scan: CALIBRATED at source
+ticks 347, 358 and 367, one loop with a poke, 0 of 4 differing runs). What: `script/Mini.s.sol`; the Base side was
+already deployed and `PHASE=base` refuses a second one. FR-LAB is funded with 30 lREACT and RR-A and RR-B with 2 each,
+the RRs run the team's shipped `watchMarkets: []` (spec v1.2 D34), and FR-LAB is finished as `setKind(2 = DEMO, true)`
+→ `initState` (its state at the end of tick 249) → `lockConfig`. `PHASE=wire-lasna` refuses until the Mini's
+PreRegistry holds PREREG, CONFIG × 2 and FR-LAB's STATE, so O3's `GROUP=o3` commits run between `PHASE=lasna` and
+`PHASE=wire-lasna`; `PHASE=check` prints what the registry still lacks (before `PHASE=lasna` it says no registry
 exists yet). In order: the check (no broadcast: files, hashes, funding), the Lasna contracts (PreRegistry, RR-A, RR-B,
-FR-LAB), O3's commits (a dry run that prints the table, then the broadcast), the check again (it must report nothing
-missing), the Base wiring, the Lasna wiring (FR-LAB's finish and lock), the address commitments, and the bytecode
-checks against both chains. RR-A and RR-B burn about 1.0 lREACT a day each from wiring (spec v1.2 §9.4 O4; their
-cron reactions start at `PHASE=lasna`), and the 2 each last about 2 days: run this block at most about a day before
-the replay, or top them up (section 0.2). O1 passed, so the block runs as written; only had it failed would the
-keeper fallback have replaced the `PHASE=wire-lasna` line (O1's fail path, above):
+FR-LAB; 17:22 UTC), O3's commits (a dry run that prints the table, then the broadcast; 17:25 UTC), the check again (it
+must report nothing missing), the Base wiring (17:28 UTC), the Lasna wiring (FR-LAB's finish and lock; the lock at
+17:31:59 UTC), the address commitments (19:08 UTC), and the bytecode checks against both chains (every team contract
+MATCH, immutables masked; record: `reports/team-bytecode-mini.json`). RR-A and RR-B burn about 1.0 lREACT a day each
+from wiring (spec v1.2 §9.4 O4; their cron reactions start at `PHASE=lasna`), and the 2 each last about 2 days: run this
+block at most about a day before the replay, or top them up (section 0.2); in O4 the replay started about 1 h 41 min
+after the lock. O1 passed, so the block ran as written; only had it failed would the keeper fallback have replaced the
+`PHASE=wire-lasna` line (O1's fail path, above). Every Lasna broadcast carries the gas flags above:
 
 ```bash
 PHASE=check forge script script/Mini.s.sol:MiniWire --rpc-url $LASNA_RPC
-PHASE=lasna forge script script/Mini.s.sol:Mini --rpc-url $LASNA_RPC --account deployer --broadcast --slow
+PHASE=lasna forge script script/Mini.s.sol:Mini --rpc-url $LASNA_RPC --account deployer --broadcast --slow --with-gas-price 105gwei --priority-gas-price 1gwei --gas-estimate-multiplier 115
 GROUP=o3 forge script script/Commit.s.sol --rpc-url $LASNA_RPC
-GROUP=o3 forge script script/Commit.s.sol --rpc-url $LASNA_RPC --account deployer --broadcast --slow
+GROUP=o3 forge script script/Commit.s.sol --rpc-url $LASNA_RPC --account deployer --broadcast --slow --with-gas-price 105gwei --priority-gas-price 1gwei --gas-estimate-multiplier 115
 PHASE=check forge script script/Mini.s.sol:MiniWire --rpc-url $LASNA_RPC
 PHASE=wire-base forge script script/Mini.s.sol:MiniWire --rpc-url $BASE_SEPOLIA_RPC --account deployer --broadcast --slow
-PHASE=wire-lasna forge script script/Mini.s.sol:MiniWire --rpc-url $LASNA_RPC --account deployer --broadcast --slow
-GROUP=addresses-mini forge script script/Commit.s.sol --rpc-url $LASNA_RPC --account deployer --broadcast
+PHASE=wire-lasna forge script script/Mini.s.sol:MiniWire --rpc-url $LASNA_RPC --account deployer --broadcast --slow --with-gas-price 105gwei --priority-gas-price 1gwei --gas-estimate-multiplier 115
+GROUP=addresses-mini forge script script/Commit.s.sol --rpc-url $LASNA_RPC --account deployer --broadcast --with-gas-price 105gwei --priority-gas-price 1gwei --gas-estimate-multiplier 115
 RPC_URL=$BASE_SEPOLIA_RPC DEPLOYMENT=reports/deployments/mini-base.json script/verify_team_bytecode.sh
 RPC_URL=$LASNA_RPC DEPLOYMENT=reports/deployments/mini-lasna.json script/verify_team_bytecode.sh
 ```
 
+`LOCK_BLOCK`, the block of FR-LAB's `lockConfig` (9,870,744 in O4), comes from forge's own broadcast record of
+`PHASE=wire-lasna` (read only; nothing under `broadcast/` is edited):
+
+```bash
+export LOCK_BLOCK=$(cast receipt $(jq -r '.transactions[] | select(.function=="lockConfig()") | .hash' broadcast/Mini.s.sol/5318007/run-latest.json) blockNumber --rpc-url $LASNA_RPC)
+```
+
 Then, as the lab operator on Base Sepolia, once `make mini` has prepared the window in `reports/tmp/mini-kelpdao/`:
 `probe.schedule(times, assets)` from the window's `chunks/probe.hex` and `probe.seal()`, a read-only check that the
-sealed schedule hash is the file's (the two hashes printed must be equal), then the window's tape through
-`tape/driver.ts` at 1× over KelpDAO ticks 250–370 (17:35–20:16 UTC, ≈ 2 h 41 min). The driver signs with the same
-keystore account: `--account deployer` asks for its password on the terminal, hidden, and needs a terminal for it (no
-pipe, file or variable). Its argument rules (`tape/driver.ts` `parseArgs`): a key comes in only through `--account`,
-which takes a bare keystore name from `~/.foundry/keystores` (`cast wallet list`), never a path or a key; it refuses
-`TAPE_DRIVER_PK` in the environment and every raw-key flag (`--private-key`, `--pk`, `--key`, `--mnemonic`, their
-plural, `=` and glued forms, in any letter case); `--driver` and `--from` take only a 0x address, `--rpc` and `--tape`
-refuse a value holding whitespace or 64 or more hex digits, and an argument that is not a flag is refused. Any
-key-like value is refused unshown: no error prints a value, only the flag's name or the argument's position. After
-any interruption, rerun the last line: it resumes from the chain's `nextSeq` and `nextTickNo`:
+sealed schedule hash is the file's (the two hashes printed must be equal; in O4, `0x614c04e5…f1e6`, sealed at 19:10:20
+UTC), then the window's tape through `tape/driver.ts` at 1× over KelpDAO ticks 250–370 (17:35–20:16 UTC, ≈ 2 h 41
+min; in O4, 19:13:09 to 21:54:42 UTC). The driver signs with the same keystore account: `--account deployer` asks for
+its password on the terminal, hidden, and needs a terminal for it (no pipe, file or variable). Its argument rules
+(`tape/driver.ts` `parseArgs`): a key comes in only through `--account`, which takes a bare keystore name from
+`~/.foundry/keystores` (`cast wallet list`), never a path or a key; it refuses `TAPE_DRIVER_PK` in the environment and
+every raw-key flag (`--private-key`, `--pk`, `--key`, `--mnemonic`, their plural, `=` and glued forms, in any letter
+case); `--driver` and `--from` take only a 0x address, `--rpc` and `--tape` refuse a value holding whitespace or 64 or
+more hex digits, and an argument that is not a flag is refused. Any key-like value is refused unshown: no error prints
+a value, only the flag's name or the argument's position. After any interruption, rerun the last line: it resumes from
+the chain's `nextSeq` and `nextTickNo`. **The driver's gas cap:** Base Sepolia enforces EIP-7825's per-transaction cap
+of 2^24 gas and refused `openTape` at the driver's earlier fixed 20M limit ("gas limit too high"); since `3e8bb2c`
+the driver sends it at 16,700,000 (`TX_GAS_CAP`), and its batches stay under the same cap. O4 ran with that fix:
 
 ```bash
 PROBE=$(jq -r .probe reports/deployments/mini-base.json)
@@ -356,48 +417,126 @@ cast keccak $(cat reports/tmp/mini-kelpdao/chunks/probe.hex)
 npx tsx tape/driver.ts --rpc $BASE_SEPOLIA_RPC --driver $DRIVER --tape reports/tmp/mini-kelpdao/encoded.hex --speed 1 --open --close --rebase-after 60 --account deployer
 ```
 
-Pass: at least one full loop (`TierChanged`/publish → `ForecastAck` → `RRPoked` → `RebalanceProcessed`) with hashes,
-and FR-LAB's decoded-event trace (chain metadata excluded) equal to `make mini`'s: the same hash as `frLabTraceHash` in
-`reports/mini/mini.json`, computed the same way (`AckReceived`'s `landedAtMs` and `latencyBlocks` left out), or every
-difference explained by delivery timing. Abort: no `Committed`/`Scored`/`TrainStep` within 20 ticks, or any `ReactFailed`: `setPaused(true)`
-to stop the burn, diagnose, report. If the gate is closed at 347, run on and report it as it is (DEMO, no claim).
-Watch it every 5 minutes, read-only, from FR-LAB's lock on: export `LOCK_BLOCK` as the block forge printed for
-FR-LAB's `lockConfig` transaction in `PHASE=wire-lasna`, and start with a state file that does not exist yet, so the
-first run scans every block since the lock (section 5):
+Pass (build plan O4): at least one full loop (`TierChanged`/publish → `ForecastAck` → `RRPoked` →
+`RebalanceProcessed`) with hashes, and FR-LAB's decoded-event trace (chain metadata excluded) equal to `make mini`'s:
+the same hash as `frLabTraceHash` in `reports/mini/mini.json`, computed the same way (`AckReceived`'s `landedAtMs` and
+`latencyBlocks` left out), or every difference explained by delivery timing. Abort: no `Committed`/`Scored`/`TrainStep`
+within 20 ticks, or any `ReactFailed`: `setPaused(true)` to stop the burn, diagnose, report. If the gate is closed at
+347, run on and report it as it is (DEMO, no claim). **Outcome: missed** (status above; `docs/research/RESULTS-v1.2.md`
+§10): the traces differ (949 against 951 events, first at tick 1's publish ttl, which FR reads from the Lasna clock),
+the model path first differs at tick 2 through FR-LAB's cross bit, which no Foundry run before the post-hoc clock replay
+set (the test library delivers tx hash 0), and no `RRPoked` exists on chain (all 3 pokes `SKIP_MIN_GAP`). No abort
+condition fired: 0 of 551 reactions failed. It was watched every 5 minutes, read-only, from FR-LAB's lock on, with
+`LOCK_BLOCK` as above and a state file that did not exist yet, so the first run scanned every block since the lock
+(section 5):
 
 ```bash
 while true; do npx tsx ops/health.ts --rpc $LASNA_RPC --deploy reports/deployments/mini-lasna.json --state reports/tmp/health-mini.json --window $LOCK_BLOCK; sleep 300; done
 ```
 
-**O5, FR-MAIN (Reactive mainnet → Base; Live, a shadow that steers no vault).** Prerequisites: O2 passed (done); F1 and O3's
-PREREG, CONFIG and MODEL commits mined; REACT in hand for the chosen days. What: `script/DeployMainnet.s.sol`.
-`PHASE=base` deploys store-main on Base with its 0.01 ETH deposit. `PHASE=reactive` deploys FR-MAIN (with its libraries)
-funded, pauses it at once (no tick, event or publish is paid for before the committed model is in) and configures it; it
-needs `FR_MAIN_DAYS` or `FR_MAIN_FUND_WEI`, refuses less than (119 × days + 10) REACT and prints the runway.
-`PHASE=source` allows FR-MAIN on store-main. `PHASE=mirrors` (Ethereum, no broadcast; optional `B0=<block>`) builds
-FR-MAIN's InitState from FR-LAB's committed model and the three markets' totals and the Aave rate read at b0, writes
+**The reads after O4 (read-only, no key).** `npx tsx ops/mini_loops.ts` rebuilds every loop of the run from Lasna and
+Base Sepolia and writes `reports/mini-onchain.json` and `reports/mini-onchain-trace.jsonl` (FR-LAB's decoded events
+and their trace hash); it joins each leg by the Reactive receipt's `refTx`/`refEventIndex` and each callback by its
+payload, never by time, in the spans each RPC accepts (Lasna 30,000 blocks, Base Sepolia 50,000), like
+`npx tsx ops/loops.ts` for S0.2; its other options are in its header. `make mini-replay` (P4, post hoc) reads every
+reaction after the lock from Lasna (pinned to block 9,885,784) into `reports/mini-replay/clock.json` and replays the
+run in Foundry four ways, each adding one on-chain input (`reports/mini-replay/summary.json`):
+
+```bash
+npx tsx ops/mini_loops.ts
+make mini-replay
+```
+
+**After the window: the Mini's fund recovery (Lasna; not run yet).** FR-LAB and RR-B still hold lREACT (about 16.79
+and 1.56 at Lasna block 9,887,329). RR-B is owned by FR-LAB, so FR-LAB's `rrCall` pauses it and sends its balance to
+the operator; then FR-LAB itself is paused (no more reactions or payments), its debt is checked and covered, and its
+balance withdrawn. RR-A is owned by RevivableLock, whose only function revives it: by design nobody can pause or
+drain it, so it burns its 2 lREACT on its own cron and then stops in debt. Every `rrCall` is a public event, reported
+(after the window, not inside it). Each command reads its addresses from the deployment file or the chain; the
+amounts are read just before they are sent:
+
+```bash
+FR_LAB=$(jq -r .frLab reports/deployments/mini-lasna.json)
+RR_B=$(jq -r .rrB reports/deployments/mini-lasna.json)
+OP=$(cast call $FR_LAB 'owner()(address)' --rpc-url $LASNA_RPC)
+cast send $FR_LAB 'rrCall(bytes,uint256)' $(cast calldata 'pause()') 0 --rpc-url $LASNA_RPC --account deployer --gas-price 105gwei --priority-gas-price 1gwei
+RR_B_BAL=$(cast balance $RR_B --rpc-url $LASNA_RPC)
+cast send $FR_LAB 'rrCall(bytes,uint256)' $(cast calldata 'withdrawNative(address,uint256)' $OP $RR_B_BAL) 0 --rpc-url $LASNA_RPC --account deployer --gas-price 105gwei --priority-gas-price 1gwei
+cast send $FR_LAB 'pause()' --rpc-url $LASNA_RPC --account deployer --gas-price 105gwei --priority-gas-price 1gwei
+cast call 0x8888888888888888888888888888888888888888 'debt(address)(uint256)' $FR_LAB --rpc-url $LASNA_RPC
+cast send $FR_LAB 'coverDebt()' --rpc-url $LASNA_RPC --account deployer --gas-price 105gwei --priority-gas-price 1gwei
+FR_LAB_BAL=$(cast balance $FR_LAB --rpc-url $LASNA_RPC)
+cast send $FR_LAB 'withdrawNative(address,uint256)' $OP $FR_LAB_BAL --rpc-url $LASNA_RPC --account deployer --gas-price 105gwei --priority-gas-price 1gwei
+cast balance $FR_LAB --rpc-url $LASNA_RPC
+cast balance $RR_B --rpc-url $LASNA_RPC
+```
+
+`coverDebt` is needed only if the `debt` call prints more than 0 (debt was 0 at block 9,887,329); a paused RC still owes
+what it reacted before the pause. If RR-B is in debt, its own `coverDebt()` (anyone may call it) runs before its
+withdrawal: `cast send $RR_B 'coverDebt()' --rpc-url $LASNA_RPC --account deployer --gas-price 105gwei --priority-gas-price 1gwei`.
+
+**O5, FR-MAIN (Reactive mainnet → Base; Live, a shadow that steers no vault). Not run yet: FR-MAIN, the mainnet
+shadow, is ready to deploy; not live yet.**
+Prerequisites: O2 passed (done); F1 and O3's PREREG, CONFIG and MODEL commits mined (done, in the Mini's PreRegistry);
+REACT in hand for the chosen days. What: `script/DeployMainnet.s.sol`. `PHASE=base` deploys store-main on Base with
+its 0.01 ETH deposit. `PHASE=reactive` deploys FR-MAIN (with its libraries) funded, pauses it at once (no tick, event
+or publish is paid for before the committed model is in) and configures it; it needs `FR_MAIN_DAYS` or
+`FR_MAIN_FUND_WEI`, refuses less than (119 × days + 10) REACT and prints the runway. `PHASE=source` allows FR-MAIN on
+store-main. `PHASE=mirrors` (Ethereum, no broadcast; optional `B0=<block>`) builds FR-MAIN's InitState from FR-LAB's
+committed model and the three markets' totals and the Aave rate read at b0, writes
 `reports/mainnet/fr-main.initstate.json` and prints its `stateHash` and `modelHash`. `GROUP=main` commits that
 `stateHash` on Lasna. `PHASE=init` checks, before any broadcast, the file's own hashes, no board, the mirrors set,
 `modelHash` equal to FR-LAB's warm start (D30), and that the Lasna PreRegistry holds PREREG, CONFIG (`tierParamsHash`
 and `modelParamsHash` of `deploy/fr-params.json`), MODEL = `modelHash` and STATE = `stateHash`; then, with FR-MAIN still
 paused, `setKind(MAIN_FORWARD, true)` → `initState` → `lockConfig`, and `resume` last. The mirror is event-sourced, so
-run mirrors, commit and init back to back (a few minutes). Choose the days first (7 buys PREREG C1's MAIN-FORWARD look;
-section 0.2):
+run mirrors, commit and init back to back (a few minutes).
+
+**Verified on forks at `b23a4e6` (2026-12-03, keyless, the scratch redirect of section 0.6).** The list below ran end
+to end on anvil forks of Base, Reactive mainnet and Lasna, recovery included. Funding it needs on the deployer: REACT on
+Reactive mainnet (chain 1597) of at least 252 for 2 days, 371 for 3, 609 for 5 or 847 for 7 (PREREG C1's
+MAIN-FORWARD look), and at least 0.012 ETH on Base. **Warnings:** never run `PHASE=base` or `PHASE=reactive` as a dry
+run (without `--broadcast`): both write their deployment file even then, and a later step would read it; never
+rerun either plainly after a partial failure (it would start again with new transactions): rerun the same line with
+`--resume` added, which finishes the recorded ones; and give every Reactive mainnet and Lasna broadcast the gas flags
+above. Choose the days first, and read the operator's address
+(`OP`, the PreRegistry's owner) from the chain:
 
 ```bash
+export BASE_RPC=https://mainnet.base.org ETH_RPC=https://ethereum-rpc.publicnode.com
 export FR_MAIN_DAYS=7
-PHASE=base forge script script/DeployMainnet.s.sol:DeployMainnet --rpc-url $BASE_RPC --account deployer --broadcast
-PHASE=reactive forge script script/DeployMainnet.s.sol:DeployMainnetReactive --rpc-url $REACTIVE_RPC --account deployer --broadcast --slow
-PHASE=source forge script script/DeployMainnet.s.sol:DeployMainnet --rpc-url $BASE_RPC --account deployer --broadcast
+export OP=$(cast call $(jq -r .registry reports/deployments/mini-lasna.json) 'owner()(address)' --rpc-url $LASNA_RPC)
+cast balance $OP --rpc-url $REACTIVE_RPC --ether
+cast balance $OP --rpc-url $BASE_RPC --ether
+PHASE=base forge script script/DeployMainnet.s.sol:DeployMainnet --rpc-url $BASE_RPC --account deployer --broadcast --slow
+export STORE=$(jq -r .store reports/deployments/mainnet-base.json)
+cast call 0xCc780DdE33f56f55dE778D42c930959374a4a068 'reserves(address)(uint256)' $STORE --rpc-url $BASE_RPC
+PHASE=reactive forge script script/DeployMainnet.s.sol:DeployMainnetReactive --rpc-url $REACTIVE_RPC --account deployer --broadcast --slow --with-gas-price 105gwei --priority-gas-price 1gwei --gas-estimate-multiplier 115
+export FR=$(jq -r .frMain reports/deployments/mainnet-reactive.json)
+cast balance $FR --rpc-url $REACTIVE_RPC --ether
+cast call $FR 'owner()(address)' --rpc-url $REACTIVE_RPC
+cast call $FR 'configLocked()(bool)' --rpc-url $REACTIVE_RPC
+PHASE=source forge script script/DeployMainnet.s.sol:DeployMainnet --rpc-url $BASE_RPC --account deployer --broadcast --slow
+cast call $STORE 'isSource(address)(bool)' $FR --rpc-url $BASE_RPC
 ```
 
-Then back to back:
+The store's callback deposit must read `10000000000000000` (0.01 ETH), FR-MAIN's owner `$OP`, `configLocked` `false`
+(it locks in `PHASE=init`) and `isSource` `true`. Then back to back: the mirrors (no broadcast; it prints the
+`modelHash`, which must be FR-LAB's warm start, `0x207dcc93…8e41`), the commit as a dry run that prints its table and
+then broadcast, the init, `LOCK_BLOCK` from forge's broadcast record of `PHASE=init`, and the address commitments:
 
 ```bash
 PHASE=mirrors forge script script/DeployMainnet.s.sol:DeployMainnet --rpc-url $ETH_RPC
-GROUP=main forge script script/Commit.s.sol --rpc-url $LASNA_RPC --account deployer --broadcast
-PHASE=init forge script script/DeployMainnet.s.sol:DeployMainnet --rpc-url $REACTIVE_RPC --account deployer --broadcast --slow
-GROUP=addresses-main forge script script/Commit.s.sol --rpc-url $LASNA_RPC --account deployer --broadcast
+GROUP=main forge script script/Commit.s.sol --rpc-url $LASNA_RPC --sender $OP
+GROUP=main forge script script/Commit.s.sol --rpc-url $LASNA_RPC --account deployer --broadcast --slow --with-gas-price 105gwei --priority-gas-price 1gwei --gas-estimate-multiplier 115
+PHASE=init forge script script/DeployMainnet.s.sol:DeployMainnet --rpc-url $REACTIVE_RPC --account deployer --broadcast --slow --with-gas-price 105gwei --priority-gas-price 1gwei --gas-estimate-multiplier 115
+export LOCK_BLOCK=$(cast receipt $(jq -r '.transactions[] | select(.function=="lockConfig()") | .hash' broadcast/DeployMainnet.s.sol/1597/run-latest.json) blockNumber --rpc-url $REACTIVE_RPC)
+GROUP=addresses-main forge script script/Commit.s.sol --rpc-url $LASNA_RPC --account deployer --broadcast --slow --with-gas-price 105gwei --priority-gas-price 1gwei --gas-estimate-multiplier 115
+```
+
+If a broadcast stops part-way (an RPC error, a refused fee), rerun that same line with `--resume`; for example:
+
+```bash
+PHASE=reactive forge script script/DeployMainnet.s.sol:DeployMainnetReactive --rpc-url $REACTIVE_RPC --account deployer --broadcast --slow --resume --with-gas-price 105gwei --priority-gas-price 1gwei --gas-estimate-multiplier 115
 ```
 
 The first hour is the S0.3 probe (spec v1.2 D22): Morpho and Aave event counts, three hops per Cron100 tick, publish →
@@ -405,12 +544,22 @@ ack latency, debt 0, and the mirror equal to an `eth_call` of `market(id)` at a 
 with hops A, B and C, `TrainStep` with a changing `weightsHash`, `debt = 0`, drift 0; then continuous. The `/live`
 page shows the MAIN-FORWARD verdict date (lock + 7 days). Abort on debt, `ReactFailed` or routing gaps:
 `setPaused(true)`, fix, and redeploy as a new instance with a new commitment (never edit the record). Watch it every 5
-minutes, read-only (it also reports any `rrCall`, the J17 `RR_CALL` alert, counted from the lock). In this loop's
-shell, export `LOCK_BLOCK` as the block forge printed for FR-MAIN's `lockConfig` transaction in `PHASE=init`, and
-start with a state file that does not exist yet:
+minutes, read-only (it also reports any `rrCall`, the J17 `RR_CALL` alert, counted from the lock), in the shell where
+`LOCK_BLOCK` was exported, with a state file that does not exist yet:
 
 ```bash
 while true; do npx tsx ops/health.ts --rpc $REACTIVE_RPC --deploy reports/deployments/mainnet-reactive.json --state reports/tmp/health-main.json --window $LOCK_BLOCK; sleep 300; done
+```
+
+**After FR-MAIN's window: recovery (rehearsed on the fork).** Pause FR-MAIN, check and cover its debt, and withdraw
+what is left to the operator:
+
+```bash
+cast send $FR 'pause()' --rpc-url $REACTIVE_RPC --account deployer --gas-price 105gwei --priority-gas-price 1gwei
+cast call 0x8888888888888888888888888888888888888888 'debt(address)(uint256)' $FR --rpc-url $REACTIVE_RPC
+cast send $FR 'coverDebt()' --rpc-url $REACTIVE_RPC --account deployer --gas-price 105gwei --priority-gas-price 1gwei
+FR_BAL=$(cast balance $FR --rpc-url $REACTIVE_RPC)
+cast send $FR 'withdrawNative(address,uint256)' $OP $FR_BAL --rpc-url $REACTIVE_RPC --account deployer --gas-price 105gwei --priority-gas-price 1gwei
 ```
 
 **O6, the official lab (after the submission, if funded).** ≈ 190 lREACT. `DeployBaseLab` / `DeployLasna` / `Wire`
@@ -506,13 +655,24 @@ v1.2 warm start in Foundry (about 82 s; it writes `reports/warmstart/`, an in-sa
 warmstart-check` reruns it and compares the files byte for byte); the TypeScript twin of that warm start (its hashes;
 its publish path is not covered yet); `forge test` and vitest; and our build of the team's code against its
 standalone build. `make reproduce` (the four-arm
-KelpDAO day, or the lab's fixture without `tape/raw/kelpdao`) replays the KelpDAO tape, so in v1.2 it waits for F1.
+KelpDAO day, or the lab's fixture without `tape/raw/kelpdao`) replays the KelpDAO tape; it runs since F1 and ran at
+step 5 (`0318e8b`), and its results are scored in `docs/research/RESULTS-v1.2.md`.
 
 `make reproduce` runs `script/reproduce/prepare_tape.ts` (window, depositor schedule, the unchanged encoder,
 Foundry-sized chunks) into `reports/tmp/reproduce-kelpdao/`, then `test/integration/Reproduce.t.sol` with
 `REPRODUCE_TAPE` set and a raised gas limit (the reactive-test-lib engine stores every log it routes; the full day uses
 about 13.1B Foundry gas, 45 s). Results: `reports/reproduce.json` and the printed table. `REPRODUCE_WINDOW=crunch`
 replays only the 6 hours around the first lock; `REPRODUCE_MAX_ITEMS=n` stops early.
+
+On the KelpDAO tape, run 1 writes `reports/reproduce.json` and `reports/reproduce/events.jsonl`, and run 2
+`reports/reproduce-run2.json` and `reports/reproduce/events-run2.jsonl`: the committed step-5 results. A rerun to
+compare with them, or any other window, sends all four under `reports/tmp/` with the variables
+`test/integration/Reproduce.t.sol` reads (`REPRODUCE_OUT`, `REPRODUCE_OUT_RUN2`, `REPRODUCE_EVENTS`,
+`REPRODUCE_EVENTS_RUN2`):
+
+```bash
+REPRODUCE_OUT=reports/tmp/rerun/reproduce.json REPRODUCE_OUT_RUN2=reports/tmp/rerun/reproduce-run2.json REPRODUCE_EVENTS=reports/tmp/rerun/events.jsonl REPRODUCE_EVENTS_RUN2=reports/tmp/rerun/events-run2.jsonl make reproduce
+```
 
 ## 3. Deployment order (the lab)
 
@@ -720,9 +880,12 @@ The Base Sepolia side is the one deployed on 2026-12-02 for v1.1's onset slice a
 prepaid 0.025 ETH of callback credit through the proxy (store 0.005, allocators A and B 0.01 each; not withdrawable),
 plus about 0.0003 ETH of gas, and it now refuses to deploy a second one. Top a contract up with the proxy's
 `depositTo(address)` (`0x476F44b11F5C942c58f4c8E3d0300E5710743585`), sent with `--account deployer`. v1.1's onset
-slice (56 ticks, 19:00–20:15 UTC) still runs locally with
-`REPRODUCE_WINDOW=onset REPRODUCE_DIR=reports/tmp/reproduce-onset make reproduce`, which replays the KelpDAO tape and
-so waits for F1.
+slice (56 ticks, 19:00–20:15 UTC) still runs locally; it replays the KelpDAO tape (since F1), and without the
+output variables it would overwrite the committed step-5 results (section 2), so it sends them under `reports/tmp/`:
+
+```bash
+REPRODUCE_WINDOW=onset REPRODUCE_DIR=reports/tmp/reproduce-onset REPRODUCE_OUT=reports/tmp/reproduce-onset-out/reproduce.json REPRODUCE_OUT_RUN2=reports/tmp/reproduce-onset-out/reproduce-run2.json REPRODUCE_EVENTS=reports/tmp/reproduce-onset-out/events.jsonl REPRODUCE_EVENTS_RUN2=reports/tmp/reproduce-onset-out/events-run2.jsonl make reproduce
+```
 
 ## 8. Spikes (v1.1 text; S0.2 and O2 have since run on chain and passed; section 0)
 

@@ -27,11 +27,49 @@ export interface HeroLayout {
   height: number;
 }
 
-export function heroLayout(width: number, legend = false): HeroLayout {
+/** Height of one row of the in-SVG legend. */
+const LEGEND_ROW = 22;
+
+/** `legend`: false, true (one legend row) or the number of legend rows drawn inside the SVG above the plot. */
+export function heroLayout(width: number, legend: boolean | number = false): HeroLayout {
   const w = Math.max(320, Math.round(width));
   const narrow = w < 560;
-  const l = { width: w, left: narrow ? 40 : 48, right: narrow ? 8 : 16, top: legend ? 48 : 26, mainH: narrow ? 200 : 260, rugH: 16, axisH: 22, stripH: narrow ? 58 : 70, stripGap: 30 };
+  const rows = legend === true ? 1 : legend === false ? 0 : Math.max(0, legend);
+  const l = { width: w, left: narrow ? 40 : 48, right: narrow ? 8 : 16, top: 26 + LEGEND_ROW * rows, mainH: narrow ? 200 : 260, rugH: 16, axisH: 22, stripH: narrow ? 58 : 70, stripGap: 30 };
   return { ...l, height: l.top + l.mainH + l.rugH + l.axisH + 2 * (l.stripGap + l.stripH) + 6 };
+}
+
+/** Estimated width of an SVG text label at the chart's 11px font (a little wide, so labels never touch). */
+export function labelWidth(text: string): number {
+  return Math.ceil(text.length * 6.2);
+}
+
+export interface MarkerPlace {
+  x: number;
+  anchor: "start" | "end";
+  row: number;
+}
+
+/**
+ * Places the named moments' labels: right of their line, or left of it when they would run past the plot's right
+ * edge, each on the lowest row (counted up from the plot's floor) where it does not overlap an earlier label. The
+ * crunch's lines sit near 100%, so the labels stay clear of them at the bottom of the plot.
+ */
+export function placeMarkers(xs: number[], labels: string[], left: number, right: number): MarkerPlace[] {
+  const order = xs.map((_, i) => i).sort((a, b) => xs[a] - xs[b]);
+  const rowEnds: number[] = [];
+  const out: MarkerPlace[] = new Array(xs.length);
+  for (const i of order) {
+    const w = labelWidth(labels[i]);
+    const anchor = xs[i] + 4 + w > right && xs[i] - 4 - w >= left ? "end" : "start";
+    const x = anchor === "start" ? xs[i] + 4 : xs[i] - 4;
+    const [a, b] = anchor === "start" ? [x, x + w] : [x - w, x];
+    let row = rowEnds.findIndex((end) => end + 8 <= a);
+    if (row < 0) row = rowEnds.length;
+    rowEnds[row] = Math.max(rowEnds[row] ?? -Infinity, b);
+    out[i] = { x, anchor, row };
+  }
+  return out;
 }
 
 /** Linear scale. */
@@ -109,7 +147,8 @@ export function HeroSvg({
   /** Draw the legend inside the SVG (the standalone figure; the page has an HTML legend). */
   legend?: boolean;
 }) {
-  const L = heroLayout(width, legend);
+  const legendPlaces = legend ? svgLegendPlaces(hero.market, Math.max(320, Math.round(width)) - 16) : null;
+  const L = heroLayout(width, legendPlaces ? legendPlaces.rows : false);
   const t0 = hero.t[0];
   const t1 = hero.t[hero.t.length - 1];
   const x = scale(t0, t1, L.left, L.width - L.right);
@@ -129,7 +168,12 @@ export function HeroSvg({
   const rug = (eth: number) => (maxEth > 0 ? 2 + (L.rugH - 4) * Math.sqrt(eth / maxEth) : 0);
   const ticks = timeTicks(t0, t1, L.width < 560 ? 4 : 7);
   const right = L.width - L.right;
-  const markerRows = hero.markers.map((_, i) => i % 2);
+  const markerPlaces = placeMarkers(
+    hero.markers.map((m) => x(m.t)),
+    hero.markers.map((m) => m.label),
+    L.left,
+    right,
+  );
 
   return (
     <svg
@@ -140,9 +184,9 @@ export function HeroSvg({
       onPointerMove={onPointerMove}
       onKeyDown={onKeyDown}
       role="img"
-      aria-label={`${hero.label}. Utilization and the published q90 of ${hero.market} from ${hhmm(t0)} to ${hhmm(t1)} UTC, with the network's marginal effect and the ensemble minus the tuned rule in basis points below. A table of every value follows the chart.`}
+      aria-label={`${hero.label.replace(/\.\s*$/, "")}. Utilization and the published q90 of ${hero.market} from ${hhmm(t0)} to ${hhmm(t1)} UTC, with the network's marginal effect and the ensemble minus the tuned rule in basis points below. A table of every value follows the chart.`}
     >
-      {legend ? <SvgLegend market={hero.market} /> : null}
+      {legendPlaces ? <SvgLegend places={legendPlaces} /> : null}
       {/* gate open */}
       {hero.gate.map(([a, b], i) => (
         <rect
@@ -168,8 +212,9 @@ export function HeroSvg({
         <g key={`m${i}`}>
           <line x1={x(m.t)} x2={x(m.t)} y1={mainTop} y2={mainBottom} stroke="var(--rule-strong)" strokeWidth={1} />
           <text
-            x={x(m.t) + 4}
-            y={mainTop + 12 + markerRows[i] * 13}
+            x={markerPlaces[i].x}
+            y={mainBottom - 8 - markerPlaces[i].row * 14}
+            textAnchor={markerPlaces[i].anchor}
             style={{ paintOrder: "stroke", stroke: "var(--surface)", strokeWidth: 3 }}
           >
             {m.label}
@@ -225,7 +270,7 @@ export function HeroSvg({
       <text className="strip-title" x={L.left} y={s1Top - 8}>
         The network's marginal effect (bp)
       </text>
-      <line x1={L.left} x2={right} y1={y1(0)} y2={y1(0)} stroke="var(--axis)" />
+      <StripScale y={y1} d={d1} left={L.left} right={right} />
       {[THRESHOLD_BP, -THRESHOLD_BP].map((v) =>
         Math.abs(v) <= d1 ? (
           <g key={`th${v}`}>
@@ -236,16 +281,12 @@ export function HeroSvg({
           </g>
         ) : null,
       )}
-      <text x={L.left - 6} y={y1(d1) + 8} textAnchor="end">{`+${d1}`}</text>
-      <text x={L.left - 6} y={y1(-d1)} textAnchor="end">{`−${d1}`}</text>
       <path d={linePath(xs, hero.netBp.map((v) => (v === null ? null : y1(v))))} fill="none" stroke="var(--series-q90)" strokeWidth={2} strokeLinejoin="round" />
       {/* strip 2: ensemble minus tuned rule, bp */}
       <text className="strip-title" x={L.left} y={s2Top - 8}>
         Ensemble minus the tuned rule (bp)
       </text>
-      <line x1={L.left} x2={right} y1={y2(0)} y2={y2(0)} stroke="var(--axis)" />
-      <text x={L.left - 6} y={y2(d2) + 8} textAnchor="end">{`+${d2}`}</text>
-      <text x={L.left - 6} y={y2(-d2)} textAnchor="end">{`−${d2}`}</text>
+      <StripScale y={y2} d={d2} left={L.left} right={right} />
       <path d={linePath(xs, hero.ensMinusRuleBp.map((v) => (v === null ? null : y2(v))))} fill="none" stroke="var(--ink-2)" strokeWidth={2} strokeLinejoin="round" />
       {/* crosshair */}
       {hover !== null && hover >= 0 && hover < xs.length ? (
@@ -259,9 +300,29 @@ export function HeroSvg({
   );
 }
 
-/** The legend drawn inside the SVG, one row above the plot. */
-function SvgLegend({ market }: { market: string }) {
-  const items: [string, JSX.Element][] = [
+/**
+ * A strip's scale: a faint line at each edge (+d and −d bp) and the zero line, each labelled at its own height in the
+ * left margin, as the utilization axis is. The labels sit on the lines they name, so the edge's "+d" is never read as
+ * the threshold line just inside it, which carries its own label at the right.
+ */
+export function StripScale({ y, d, left, right }: { y: (v: number) => number; d: number; left: number; right: number }) {
+  return (
+    <g data-strip-scale={d}>
+      {[d, 0, -d].map((v) => (
+        <g key={v}>
+          <line x1={left} x2={right} y1={y(v)} y2={y(v)} stroke={v === 0 ? "var(--axis)" : "var(--grid)"} strokeWidth={1} />
+          <text x={left - 6} y={y(v) + 4} textAnchor="end">
+            {v > 0 ? `+${v}` : v < 0 ? `−${-v}` : "0"}
+          </text>
+        </g>
+      ))}
+    </g>
+  );
+}
+
+/** The in-SVG legend's items: label and key. */
+function legendItems(market: string): [string, JSX.Element][] {
+  return [
     ["published q90", <line key="k" x1={0} x2={18} y1={0} y2={0} stroke="var(--series-q90)" strokeWidth={2} />],
     [`actual peak utilization, ${market}`, <line key="k" x1={0} x2={18} y1={0} y2={0} stroke="var(--series-u)" strokeWidth={2} strokeDasharray="6 4" />],
     ["gate open", <rect key="k" x={2} y={-5} width={14} height={10} fill="var(--gate-wash)" stroke="var(--rule-strong)" />],
@@ -269,21 +330,43 @@ function SvgLegend({ market }: { market: string }) {
     ["Foresight poke", <line key="k" x1={9} x2={9} y1={-6} y2={6} stroke="var(--series-q90)" strokeWidth={3} />],
     ["other lenders' withdrawals", <rect key="k" x={7.5} y={-6} width={3} height={12} fill="var(--ink-2)" opacity={0.75} />],
   ];
-  let x = 48;
+}
+
+interface LegendPlaces {
+  items: { label: string; key: JSX.Element; x: number; row: number }[];
+  rows: number;
+}
+
+/** Lays the legend's items out left to right from the plot's left edge, wrapping to a new row before `maxX`. */
+export function svgLegendPlaces(market: string, maxX: number): LegendPlaces {
+  const left = 48;
+  let x = left;
+  let row = 0;
+  const items = legendItems(market).map(([label, key]) => {
+    const w = 24 + labelWidth(label);
+    if (x > left && x + w > maxX) {
+      row += 1;
+      x = left;
+    }
+    const at = { label, key, x, row };
+    x += w + 18;
+    return at;
+  });
+  return { items, rows: row + 1 };
+}
+
+/** The legend drawn inside the SVG, above the plot (one row, or more when the figure is narrow). */
+function SvgLegend({ places }: { places: LegendPlaces }) {
   return (
     <g>
-      {items.map(([label, key]) => {
-        const at = x;
-        x += 26 + label.length * 6.2 + 16;
-        return (
-          <g key={label} transform={`translate(${at}, 12)`}>
-            {key}
-            <text x={24} y={4}>
-              {label}
-            </text>
-          </g>
-        );
-      })}
+      {places.items.map(({ label, key, x, row }) => (
+        <g key={label} transform={`translate(${x}, ${12 + row * LEGEND_ROW})`}>
+          {key}
+          <text x={24} y={4}>
+            {label}
+          </text>
+        </g>
+      ))}
     </g>
   );
 }

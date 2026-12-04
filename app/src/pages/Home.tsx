@@ -1,5 +1,5 @@
-// The home page: what Foresight is, the hero chart slot (or its pending panel), where each result comes from, and
-// the README's result table.
+// The home page: what Foresight is, the pre-registered verdict of the Foundry replay, the hero chart slot (or its
+// pending panel), where each result comes from, and the README's result table.
 
 import { BASE, LabelChip, Layout, Prose, Section, type LabelName } from "../components/common.tsx";
 import { HeroChart } from "../components/HeroChart.tsx";
@@ -28,6 +28,7 @@ export function RowLabel({ label }: { label: string }) {
 
 const STATE_PILL: Record<string, [string, string]> = {
   live: ["ok", "on chain"],
+  ran: ["ok", "ran on chain; over"],
   partial: ["pending", "partly deployed"],
   pending: ["pending", "pending"],
   done: ["neutral", "done"],
@@ -72,6 +73,20 @@ export function HeroSlot({ data, base }: { data: SiteData; base: string }) {
     <div className="panel pending" data-hero="pending">
       <span className="pill pending">Pending</span>
       <Prose data={data} page="home" name="hero-pending" base={base} />
+    </div>
+  );
+}
+
+/** The pre-registered verdict of the KelpDAO day replayed in Foundry, first, with its label (README "Pre-registered results"). */
+export function ReplayVerdict({ data, base }: { data: SiteData; base: string }) {
+  if (section(data, "home", "replay") === null) return null;
+  return (
+    <div className="panel" data-verdict="replay">
+      <div className="panel-head">
+        <LabelChip label="Foundry" />
+        <span className="small muted">The pre-registered verdict, as it came out: a replay of a seen day, no claims</span>
+      </div>
+      <Prose data={data} page="home" name="replay" base={base} />
     </div>
   );
 }
@@ -161,6 +176,7 @@ export function HomePage({ data }: { data: SiteData }) {
           <h1>Foresight</h1>
         </header>
         <Prose data={data} page="home" name="intro" base={base} className="lede" />
+        <ReplayVerdict data={data} base={base} />
         <Prose data={data} page="home" name="found" base={base} />
         <Prose data={data} page="home" name="gap" base={base} className="muted" />
       </Section>

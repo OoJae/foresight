@@ -246,8 +246,9 @@ also under the allocator's own staticcall. The only reverts are the base strateg
 
 **Worst case (spec v1.2 §11, J7; the poke channel).** Per run, at least as liquid as the team's bot from the same
 state. A poke can make the team's strategy run sooner than its own schedule would, at most once per its minimum gap and
-only while the gate is open; our arm E shows that sooner runs of plain Equalize can hurt; B and D apply a 15% floor on
-those runs. A closed gate never pokes. The per-run guarantee compares with the bot's run from the same state, not with
+only while the gate is open; our arm E shows (in our simulation, S0.1e) that sooner runs of plain Equalize can hurt
+(on the KelpDAO day in Foundry, E had 0 s stuck at +1.07 pp idle: one tape); B and D apply a 15% floor on those runs.
+A closed gate never pokes. The per-run guarantee compares with the bot's run from the same state, not with
 the bot's own schedule; spec D41's optional property test (after a poke-induced run, is the withdrawable amount at
 least min(before, floor target) under TRIM?) has not been run, so no bound beyond the per-run guarantee is claimed.
 

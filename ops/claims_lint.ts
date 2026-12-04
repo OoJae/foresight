@@ -1,11 +1,14 @@
 // Claims lint: spec v1.2 section 11 ("Claims policy") applied to the judge-facing text (build plan section 2, P7).
 //
 // Checks, over README.md, docs/video.md, docs/gate.md, docs/upstream-d9-note.md, docs/design/v1.2-pitch.md,
+// docs/research/RESULTS-v1.2.md (the pre-registered results the README links; phrases only, its numbers are P6's
+// registry's own), docs/SUBMISSION.md (the submission text judges read: phrases and numbers),
 // docs/PREREG.v1.2.draft.md (docs/PREREG.v1.2.md after F1; spec section 11 binds PREREG prose), app/** (the live
 // page, including its prose under app/src/content/**/*.md) and video/** (the video's own script and captions, such as
 // video/script.md, which P8 writes: the words spoken and shown to judges; .srt and .vtt captions are read too, for
-// phrases only). A missing app/, content folder or video/ is not an error; build output and dependencies, i.e. dist/,
-// build/, generated/, node_modules/ and lockfiles, are skipped, since the lint reads the sources they are built from:
+// phrases only). A missing app/, content folder or video/ is not an error; build output
+// and dependencies, i.e. dist/, build/, generated/, node_modules/ and lockfiles, are skipped, since the lint reads the
+// sources they are built from:
 //
 //   1. Phrases. Every quoted phrase of spec section 11 "Must not be said" fails, and so does every phrase the "May be
 //      said" table quotes after "Never" ("beats the bot", "never less liquid than the bot", ...). Matching is
@@ -82,8 +85,8 @@
 //      like), "recomputed locally" and "recalculated locally" fail while R12, the FR-level twin of spec section 10, is
 //      open. Pass --r12-closed once P3's traces pass.
 //   3. Numbers (J13). Once research/v12/prereg_numbers.json exists, every number in the README top section (up to the
-//      line `<!-- claims-lint:top-end -->`), docs/video.md, the text of app/** pages (HTML, SVG and the Markdown
-//      under app/src/content/) and the Markdown, HTML and SVG under video/ must be listed in that file or carry a
+//      line `<!-- claims-lint:top-end -->`), docs/video.md, docs/SUBMISSION.md, the text of app/** pages (HTML, SVG
+//      and the Markdown under app/src/content/) and the Markdown, HTML and SVG under video/ must be listed in that file or carry a
 //      study label (S0.1, S0.1b-e, S0.2, S0.3, O2, v1,
 //      v1.1, v2, or a [C …], [FL], [S01] source tag). O2 is the on-chain TickContinue test on Lasna (shown as
 //      "On-chain test, O2"; its record is reports/deployments/spike-o2.json and its broadcast). A table row is labelled by its own cells or its table's header
@@ -142,6 +145,10 @@ export const TARGETS = [
   "docs/gate.md",
   "docs/upstream-d9-note.md",
   "docs/design/v1.2-pitch.md",
+  // The scored results (P6) that the README, the site and the video link for every pre-registered row (phase J).
+  "docs/research/RESULTS-v1.2.md",
+  // The DoraHacks submission text (P0), pasted for judges as it stands (phase K): phrases and numbers.
+  "docs/SUBMISSION.md",
   // Spec section 11 binds PREREG prose (build plan Pass 3). After F1 the draft is renamed docs/PREREG.v1.2.md; a
   // missing target is listed and skipped, so both names are here.
   "docs/PREREG.v1.2.draft.md",
@@ -161,7 +168,7 @@ export const APP_CONTENT_DIR = "app/src/content";
  */
 export const VIDEO_DIR = "video";
 /** Files whose numbers are checked against prereg_numbers.json (README only up to TOP_END). */
-export const NUMBER_SCOPE = new Set(["README.md", "docs/video.md"]);
+export const NUMBER_SCOPE = new Set(["README.md", "docs/video.md", "docs/SUBMISSION.md"]);
 export const NUMBERS_FILE = "research/v12/prereg_numbers.json";
 export const TOP_END = "<!-- claims-lint:top-end -->";
 

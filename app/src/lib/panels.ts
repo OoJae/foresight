@@ -42,7 +42,8 @@ export function miniFrPanel(data: SiteData): FrPanel {
     label,
     chain: data.chains.lasna,
     address: data.mini.lasna.frLab,
-    hints: { deployBlock: null, lockBlock: null },
+    // The recorded run names the lock's block, so the page reads ConfigLocked there instead of searching for it.
+    hints: { deployBlock: null, lockBlock: data.mini.run?.lock.block ?? null },
     verdict: false,
   };
 }
@@ -60,17 +61,22 @@ export function s02Panel(data: SiteData): S02Panel {
 export interface StatusRow {
   label: "Live (mainnet shadow)" | "On-chain replay" | "On-chain test" | "Foundry" | "Twin";
   key: string;
-  state: "live" | "partial" | "pending" | "done";
+  /** live: on chain now; ran: ran on chain and is over (the Mini, once reports/mini-onchain.json records its run). */
+  state: "live" | "ran" | "partial" | "pending" | "done";
+}
+
+/** The Mini's state: ran (its run is recorded), deployed (Lasna side, no run recorded), partial (Base side) or pending. */
+function miniStatus(data: SiteData): Pick<StatusRow, "key" | "state"> {
+  if (data.mini.lasna && data.mini.run) return { key: "status-mini-ran", state: "ran" };
+  if (data.mini.lasna) return { key: "status-mini-deployed", state: "live" };
+  if (data.mini.base) return { key: "status-mini-base", state: "partial" };
+  return { key: "status-mini-pending", state: "pending" };
 }
 
 export function statusRows(data: SiteData): StatusRow[] {
   return [
     { label: "Live (mainnet shadow)", key: data.frMain ? "status-live-deployed" : "status-live-pending", state: data.frMain ? "live" : "pending" },
-    {
-      label: "On-chain replay",
-      key: data.mini.lasna ? "status-mini-deployed" : data.mini.base ? "status-mini-base" : "status-mini-pending",
-      state: data.mini.lasna ? "live" : data.mini.base ? "partial" : "pending",
-    },
+    { label: "On-chain replay", ...miniStatus(data) },
     { label: "On-chain test", key: data.spike ? "status-s02" : "status-s02-pending", state: data.spike ? "live" : "pending" },
     { label: "Foundry", key: "status-foundry", state: "done" },
     { label: "Twin", key: "status-twin", state: "done" },

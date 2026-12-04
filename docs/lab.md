@@ -15,8 +15,8 @@ Where this revision and spec v1.2 differ, the spec wins. Three changes touch the
   FR-E, a trigger-only instance (TRIGGER mode: it pokes on every material forecast move, with no gate), with its own
   team RR (RR-E), allocator-E and vault E on the team's Equalize. `deploy/lab.json` picks it with `"slot1": "C2"` or
   `"slot1": "E"`; bit 1 of `arms` is slot 1 either way, so `src/lab` (four clone triplets) is unchanged. Arm E is the
-  control for "reacting alone"; it runs in Foundry, in a second `make reproduce` configuration with slot 1 = E, and
-  never in the Mini.
+  control for "reacting alone"; it runs in Foundry, in a second `make reproduce` configuration with slot 1 = E (run
+  2, which ran at `0318e8b`), and never in the Mini.
 - **The Mini's window** (spec v1.2 §5.5, D21; `deploy/mini.json`, arms A and B). FR-LAB starts from its state at the
   end of KelpDAO tick 249: `make mini-state` replays ticks 0–249 in Foundry (`prepare_tape --ticks 0-249`) and writes
   it. The Mini, and `make mini` and `make demo` in Foundry, replay ticks 250–370 (17:35–20:16 UTC, 121 ticks) from that
@@ -24,7 +24,14 @@ Where this revision and spec v1.2 differ, the spec wins. Three changes touch the
   checks that the two windows meet at tick 249. A windowed tape has its own tape id, which FR-LAB's clock reads from
   `reports/mini/tape.json`. FR-LAB runs kind DEMO (2): no claim is drawn from the Mini. What each step writes
   (`reports/mini-state/`, `reports/mini/`, `reports/demo/demo.json`), the synthetic-fixture targets and
-  `make demo-loop` are listed in [`docs/operations.md`](operations.md) section 0.4.
+  `make demo-loop` are listed in [`docs/operations.md`](operations.md) section 0.4. **The Mini ran on chain on
+  2026-12-03** (On-chain replay; a REPLAY, not live; no claims): the tape drove 122 ticks and 679 frames on Base
+  Sepolia, and `npx tsx ops/mini_loops.ts` verifies all 11 publish loops and all 6 rebalance loops
+  (`reports/mini-onchain.json`). Its acceptance, FR-LAB's trace equal to `make mini`'s, missed: 949 events on chain
+  against 951, first at tick 1's publish, whose TTL FR-LAB reads from the Lasna clock; the model path first differs at
+  tick 2 through the cross bit, which no Foundry run before the post-hoc clock replay set. Vault B ran 3 times on
+  RR-B's own triggers, and FR-LAB's 3 pokes were held back by RR-B's min gap
+  ([`docs/research/RESULTS-v1.2.md`](research/RESULTS-v1.2.md) §10).
 - **The Mini's RRs on `watchMarkets: []`** (spec v1.2 D34). RR-A and RR-B run the team's shipped configuration, with
   no clone-market watches (`"watchClones": false` in `deploy/mini.json`), so the Mini shows the team's allocator as
   shipped. Every claim venue keeps the watch-on comparator of spec v1.2 D26 (`deploy/lab.json`).
@@ -332,6 +339,13 @@ Assets are real assets: idle tWETH plus the adapter's supply in the triplet's th
 
 `verdict()` implements the pre-registered rule. B wins only if stuck(B) < stuck(X), where X is whichever of C2 and
 D has less stuck time (a tie goes to the one with less idle), and idle%(B) ≤ idle%(X) + 0.5 pp.
+
+On the KelpDAO day (Foundry replay, run 1, `make reproduce` at `0318e8b`; seen data, descriptive) `verdict()` returned
+**B wins = false**: the rival was D, with the same 72 stuck seconds as B (a tie, so stuck(B) < stuck(D) fails), at 672
+against B's 685 bps idle. Run 2 (slot 1 = E) gives no verdict by design; its E is compared only with its A. The tables
+as printed, the winner rule applied pair by pair and the context each row needs (E's idle, B's EARNED period, D beside
+B against C2) are in [`docs/research/RESULTS-v1.2.md`](research/RESULTS-v1.2.md) §6; the README's results section
+gives them first. None of it is C8 evidence, which is BANK-FORWARD only.
 
 On the synthetic fixture with four static allocations (`FixtureExperiment.t.sol`), arms A (20 in L) and C2 (40 in
 L) end with **identical** stuck time (46 min) and an identical externality. While L is locked, L's free liquidity,

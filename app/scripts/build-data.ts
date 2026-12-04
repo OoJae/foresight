@@ -4,6 +4,7 @@
 //   reports/deployments/{mainnet-reactive,mainnet-base,mini-base,mini-lasna,spike-s02,spike-o2}.json   addresses (each
 //                                     optional)
 //   reports/s02-loops.json            the committed S0.2 loop snapshot (ops/loops.ts --json), optional
+//   reports/mini-onchain.json         the Mini's run on chain (ops/mini_loops.ts), optional
 //   research/v12/declare_record.json  the DECLARE hashes
 //   docs/PREREG.v1.2.draft.md / reports/prereg/v1.2.sha256   the PREREG status (draft hash; frozen hash after F1)
 //   reports/warmstart/hashes.json     the warm-start hashes (an in-sample Foundry replay of the tuning set)
@@ -34,6 +35,8 @@ import type {
   HeroSeries,
   MiniBase,
   MiniLasna,
+  MiniRun,
+  MiniRunLeg,
   MiniWindow,
   PreregStatus,
   ReadmeResults,
@@ -57,6 +60,7 @@ export const FILES = {
   spike: "reports/deployments/spike-s02.json",
   o2: "reports/deployments/spike-o2.json",
   s02: "reports/s02-loops.json",
+  miniOnchain: "reports/mini-onchain.json",
   declare: "research/v12/declare_record.json",
   preregDraft: "docs/PREREG.v1.2.draft.md",
   preregFrozen: "reports/prereg/v1.2.sha256",
@@ -393,7 +397,132 @@ export function loadMini(read: Reader): SiteData["mini"] {
   const lasna: MiniLasna | null = frLab
     ? { file: FILES.miniLasna, frLab, rrA: addr(l?.rrAC), rrB: addr(l?.rrB), registry: addr(l?.registry) }
     : null;
-  return { base, lasna, window: loadMiniWindow(read), maxTtl: loadMiniMaxTtl(read) };
+  const runRaw = readJson(read, FILES.miniOnchain);
+  return { base, lasna, window: loadMiniWindow(read), maxTtl: loadMiniMaxTtl(read), run: runRaw === null ? null : parseMiniRun(runRaw) };
+}
+
+const CHAIN_IDS = new Set([5318007, 84532]);
+
+/**
+ * reports/mini-onchain.json (ops/mini_loops.ts), checked field by field: a malformed record is an error, not a silent
+ * gap, and nothing is filled in. Only the fields the live page shows are kept.
+ */
+export function parseMiniRun(json: unknown, file: string = FILES.miniOnchain): MiniRun {
+  const j = obj(json);
+  const bad = (what: string): never => {
+    throw new Error(`${file}: bad or missing ${what}`);
+  };
+  if (!j) return bad("record");
+  const tx = (v: unknown, what: string): Hex20 => (typeof v === "string" && TX.test(v) ? (v as Hex20) : bad(what));
+  const n = (v: unknown, what: string): number => num(v) ?? bad(what);
+  const str = (v: unknown, what: string): string => (typeof v === "string" && v.length > 0 ? v : bad(what));
+  const bool = (v: unknown, what: string): boolean => (typeof v === "boolean" ? v : bad(what));
+  const leg = (v: unknown, what: string): MiniRunLeg => {
+    const o = obj(v) ?? bad(what);
+    const chainId = n(o.chainId, `${what} chainId`);
+    if (!CHAIN_IDS.has(chainId)) bad(`${what} chainId`);
+    return {
+      role: str(o.role, `${what} role`),
+      chainId,
+      tx: tx(o.tx, `${what} tx`),
+      block: n(o.block, `${what} block`),
+      utc: str(o.utc, `${what} utc`),
+      events: Array.isArray(o.events) ? o.events.map(String) : [],
+    };
+  };
+  const lock = obj(j.lock) ?? bad("lock");
+  const trace = obj(j.trace) ?? bad("trace");
+  const foundry = obj(trace.foundry) ?? bad("trace.foundry");
+  const first = obj(foundry.firstDifference);
+  const summary = obj(j.summary) ?? bad("summary");
+  const tape = obj(j.tape) ?? bad("tape");
+  const opened = obj(tape.opened) ?? bad("tape.opened");
+  const closed = obj(tape.closed) ?? bad("tape.closed");
+  const attested = obj(tape.attested) ?? bad("tape.attested");
+  const gates = Array.isArray(j.gate) ? j.gate : bad("gate");
+  const g = gates.length ? (obj(gates[0]) ?? bad("gate[0]")) : null;
+  const skips = Array.isArray(j.pokeSkips) ? j.pokeSkips : bad("pokeSkips");
+  const loops = Array.isArray(j.rebalanceLoops) ? j.rebalanceLoops : bad("rebalanceLoops");
+  const showcase = Array.isArray(j.showcase) ? j.showcase : bad("showcase");
+  return {
+    file,
+    recordLabel: str(j.label, "label"),
+    lock: { block: n(lock.block, "lock.block"), utc: str(lock.utc, "lock.utc"), tx: tx(lock.tx, "lock.tx") },
+    trace: {
+      events: n(trace.events, "trace.events"),
+      hash: str(trace.traceHash, "trace.traceHash"),
+      foundryEvents: n(foundry.events, "trace.foundry.events"),
+      foundryHash: str(foundry.traceHash, "trace.foundry.traceHash"),
+      equal: bool(foundry.equal, "trace.foundry.equal"),
+      firstDifference: first ? num(first.index) : null,
+    },
+    summary: {
+      publishLoops: n(summary.publishLoops, "summary.publishLoops"),
+      publishVerified: n(summary.publishLoopsVerified, "summary.publishLoopsVerified"),
+      rebalanceLoops: n(summary.rebalanceLoops, "summary.rebalanceLoops"),
+      rebalanceVerified: n(summary.rebalanceLoopsVerified, "summary.rebalanceLoopsVerified"),
+      reactions: n(summary.lasnaReactionTxs, "summary.lasnaReactionTxs"),
+    },
+    tape: {
+      opened: str(opened.utc, "tape.opened.utc"),
+      closed: str(closed.utc, "tape.closed.utc"),
+      openTx: tx(opened.tx, "tape.opened.tx"),
+      closeTx: tx(closed.tx, "tape.closed.tx"),
+      ticks: n(closed.ticks, "tape.closed.ticks"),
+      frames: n(closed.frames, "tape.closed.frames"),
+      hashMatches: bool(closed.hashMatches, "tape.closed.hashMatches"),
+      scheduleMatches: bool(attested.scheduleMatches, "tape.attested.scheduleMatches"),
+    },
+    gate: g
+      ? {
+          from: str(g.from, "gate.from"),
+          to: str(g.to, "gate.to"),
+          block: n(g.block, "gate.block"),
+          utc: str(g.utc, "gate.utc"),
+          tx: tx(g.tx, "gate.tx"),
+          coverage: typeof g.coverage === "number" ? g.coverage : bad("gate.coverage"),
+        }
+      : null,
+    pokeSkips: skips.map((raw, i) => {
+      const k = obj(raw) ?? bad(`pokeSkips[${i}]`);
+      const rr = obj(k.rrB) ?? bad(`pokeSkips[${i}].rrB`);
+      const last = obj(k.lastRun) ?? bad(`pokeSkips[${i}].lastRun`);
+      return {
+        epoch: n(k.epoch, `pokeSkips[${i}].epoch`),
+        reason: str(k.reasonName, `pokeSkips[${i}].reasonName`),
+        block: n(k.block, `pokeSkips[${i}].block`),
+        tx: tx(k.tx, `pokeSkips[${i}].tx`),
+        minGapBlocks: n(rr.minGapBlocks, `pokeSkips[${i}].rrB.minGapBlocks`),
+        blocksShort: n(rr.blocksShort, `pokeSkips[${i}].rrB.blocksShort`),
+        lastRunRequest: str(last.requestId, `pokeSkips[${i}].lastRun.requestId`),
+        lastRunTrigger: str(last.trigger, `pokeSkips[${i}].lastRun.trigger`),
+        lastRunStatus: str(last.status, `pokeSkips[${i}].lastRun.status`),
+      };
+    }),
+    runsB: loops
+      .map((raw, i) => obj(raw) ?? bad(`rebalanceLoops[${i}]`))
+      .filter((r) => r.arm === "B")
+      .map((r, i) => {
+        const req = obj(r.request) ?? bad(`vault B run ${i} request`);
+        const cb = obj(r.callback) ?? bad(`vault B run ${i} callback`);
+        return {
+          requestId: str(r.requestId, `vault B run ${i} requestId`),
+          trigger: str(r.trigger, `vault B run ${i} trigger`),
+          status: str(cb.statusName, `vault B run ${i} status`),
+          movedTokens: str(cb.movedTokens, `vault B run ${i} movedTokens`),
+          requestTx: tx(req.tx, `vault B run ${i} request tx`),
+          requestBlock: n(req.block, `vault B run ${i} request block`),
+          callbackTx: tx(cb.tx, `vault B run ${i} callback tx`),
+          observed: obj(r.observed) !== null,
+        };
+      }),
+    showcase: showcase.map((raw, i) => {
+      const l = obj(raw) ?? bad(`showcase[${i}]`);
+      const kind = l.kind === "publish" || l.kind === "rebalance" ? l.kind : bad(`showcase[${i}].kind`);
+      const legs = Array.isArray(l.legs) && l.legs.length >= 4 ? l.legs : bad(`showcase[${i}].legs`);
+      return { label: str(l.label, `showcase[${i}].label`), kind, legs: legs.map((x, k) => leg(x, `showcase[${i}].legs[${k}]`)) };
+    }),
+  };
 }
 
 export function loadSpike(read: Reader, miniBase: MiniBase | null): SpikeS02 | null {
@@ -686,6 +815,12 @@ function main(argv: string[]): void {
   say("FR-MAIN", data.frMain ? data.frMain.address : "not deployed (no reports/deployments/mainnet-reactive.json)");
   say("Mini Base", data.mini.base ? "deployed" : "not deployed");
   say("Mini Lasna", data.mini.lasna ? data.mini.lasna.frLab : "not deployed (no reports/deployments/mini-lasna.json)");
+  say(
+    "Mini run",
+    data.mini.run
+      ? `${data.mini.run.tape.opened} to ${data.mini.run.tape.closed}; ${data.mini.run.summary.publishVerified} of ${data.mini.run.summary.publishLoops} publish loops verified`
+      : `none recorded (${FILES.miniOnchain})`,
+  );
   say("S0.2", data.spike ? `spike ${data.spike.rr}` : "no spike file");
   say("S0.2 snapshot", data.s02Snapshot ? `${data.s02Snapshot.loops.length} loops; ${data.s02Snapshot.verdict ?? "no verdict line"}` : `none (${FILES.s02})`);
   say("O2", data.o2 ? `probe ${data.o2.probe} (stopped)` : `no probe file (${FILES.o2})`);

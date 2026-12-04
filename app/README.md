@@ -2,19 +2,25 @@
 
 A static site with three pages (spec v1.2 D36):
 
-- **Overview** (`index.html`): what Foresight is, the hero chart slot, where each result comes from (with its label),
-  and the README's result table. The hero chart draws `reports/demo/demo.json` once `make demo` has written it, after
-  the pre-registration freeze; until then it shows a pending panel and draws nothing.
+- **Overview** (`index.html`): what Foresight is, the pre-registered verdict of the KelpDAO day replayed in Foundry
+  (labelled Foundry), the hero chart, where each result comes from (with its label), and the README's result table.
+  The hero chart draws `reports/demo/demo.json`, which `make demo` wrote at step 5 (`0318e8b`); without that file it
+  shows a pending panel and draws nothing.
 - **Live** (`live/`): FR-MAIN (Live, mainnet shadow), the Mini (On-chain replay) and S0.2 (On-chain test, with its
   verdict from `reports/s02-loops.json`), read in the browser from public RPC endpoints. A contract that is not
-  deployed says so and lists what will appear. O2 (On-chain test), run and stopped, is a static record: its probe
-  (`reports/deployments/spike-o2.json`) and its two transactions, with no read.
+  deployed says so and lists what will appear. The Mini ran on 2026-12-03 and is over: its panel gives the recorded
+  run from `reports/mini-onchain.json` (`npx tsx ops/mini_loops.ts`), misses first, with three of its loops, the
+  gate's opening, the pokes the team's minimum gap held back and vault B's runs; every transaction links to its
+  explorer and is looked up on its own chain in the browser (`eth_getTransactionReceipt`: mined, successful, in the
+  recorded block). FR-LAB's own panel below it reads the state the run left and never calls it live. O2 (On-chain
+  test), run and stopped, is a static record: its probe (`reports/deployments/spike-o2.json`) and its two
+  transactions, with no read.
 - **Pre-registration** (`prereg/`): the PREREG status, the DECLARE hashes and the warm-start hashes.
 
 All prose is in `src/content/*.md`, so the claims lint (`ops/claims_lint.ts`) reads every sentence a visitor reads.
 Addresses and records are copied in at build time by `scripts/build-data.ts` from the repository's `reports/`,
 `research/v12/`, `deploy/` and `README.md`; nothing is fetched at build time, and the browser only reads (`eth_call`,
-`eth_getLogs`), never signs or sends.
+`eth_getLogs`, `eth_getTransactionReceipt`), never signs or sends.
 
 ## Build, test, preview
 
@@ -62,4 +68,8 @@ and `markers`. A file that does not match is reported, not drawn. The same drawi
 npm --prefix app run hero-svg
 ```
 
-It writes `reports/figures/hero.svg` when `reports/demo/demo.json` exists, and nothing otherwise.
+It writes `reports/figures/hero.svg` (the README's figure) when `reports/demo/demo.json` exists, and nothing
+otherwise. The figure draws its own legend, wrapped to a second row when it does not fit, and puts the named moments'
+labels at the foot of the plot, each on its own row where they would overlap. Each strip under the plot labels its own
+scale in the left margin, +d at its top edge, 0 and −d at its bottom edge, each on a faint line, so the edge's label
+is never read as the threshold line just inside it, which carries its own label at the right.

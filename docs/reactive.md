@@ -193,8 +193,9 @@ tick, uint8 indexed hop)`. On Lasna this works with a data word (On-chain test, 
 `TickContinue` to itself from a cron-triggered `react()` received 20 of 20 deliveries over 10 ticks with the word
 intact, each reaction burning at least hop C's or hop A's gas, both in one Lasna block two blocks after the tick's
 Cron100 log. The probe emitted both continuations from its cron reaction; a continuation emitted from a continuation's
-own reaction (hop B to hop C) first runs on chain in the Mini (O4)
-([`docs/operations.md`](operations.md) section 0).
+own reaction (hop B to hop C) first ran on chain in the Mini (O4, 2026-12-03; DEMO): 113 `TrainStep` events, 0 of 551
+reactions failed, no `LabelDropped` or `LearnLost` (`reports/mini-onchain.json`;
+[`docs/operations.md`](operations.md) section 0).
 - **Hop A** (the clock log): steps 1 to 3, the commit, and the publish decision (`F_PUB_DUE`). It then emits
   `TickContinue(T, 1)`.
 - **Hop B:** steps 4 and 5 and the tier evaluation. It emits `TickContinue(T, 2)` when a publish is due, `(T, 3)` after a

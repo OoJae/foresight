@@ -9,8 +9,10 @@ import { describe, expect, it } from "vitest";
 
 import { buildSiteData, FILES, fsReader, REPO_DIR } from "../../scripts/build-data.ts";
 import { castCommands, FrPanel, FrReadView, TierSentence, ttlMinutes } from "../components/FrPanel.tsx";
-import { HeroSvg } from "../components/HeroChart.tsx";
+import { heroLayout, HeroSvg, labelWidth, placeMarkers, svgLegendPlaces } from "../components/HeroChart.tsx";
+import { MiniRunSection, shownLoops } from "../components/MiniRun.tsx";
 import { Snapshot, Tally } from "../components/S02.tsx";
+import { checkLegs, judgeReceipt, tallyChecks } from "../lib/minirun.ts";
 import { frMainPanel, miniFrPanel, s02Panel, statusRows } from "../lib/panels.ts";
 import { PASS_MARK, s02Verdict } from "../lib/tally.ts";
 import type { FrRead } from "../lib/fr.ts";
@@ -50,38 +52,140 @@ describe("not deployed", () => {
     expect(out).not.toMatch(/\d+(\.\d+)?%/); // nothing that looks like a reading
   });
 
-  it("the Mini says not live yet, names its window and labels itself an on-chain replay", () => {
-    const p = miniFrPanel(real);
+  it("the Mini before its Lasna side existed said not live yet, named its window and labelled itself an on-chain replay", () => {
+    const before = buildSiteData({
+      builtAt: "2026-12-03T00:00:00.000Z",
+      read: (rel) => (rel === FILES.miniLasna || rel === FILES.miniOnchain ? null : disk(rel)),
+    });
+    const p = miniFrPanel(before);
     expect(p.state).toBe("not-deployed");
-    const t = text(html(<FrPanel data={real} panel={p} pendingSection="mini-pending" introSection="mini-intro" base="../" />));
+    const t = text(html(<FrPanel data={before} panel={p} pendingSection="mini-pending" introSection="mini-intro" base="../" />));
     expect(t).toContain("Not live yet");
     expect(t).toContain("On-chain replay");
     expect(t).toContain("250–370");
     expect(t).toContain("no claims are drawn from it");
+    expect(t).toContain("the run waits for its funding");
+    expect(statusRows(before)[1]).toEqual({ label: "On-chain replay", key: "status-mini-base", state: "partial" });
   });
 
-  it("the live page renders both pending panels, the Mini's Base addresses and the S0.2 section", () => {
+  it("the live page: FR-MAIN pending, the Mini's run over (never called live), the Mini's Base addresses and the S0.2 section", () => {
     const out = html(<LivePage data={real} />);
     const t = text(out);
-    expect(out.match(/data-state="not-deployed"/g)).toHaveLength(2);
-    expect(t).toContain("Not live yet");
+    expect(out.match(/data-state="not-deployed"/g)).toHaveLength(1); // FR-MAIN only
+    expect(out).toContain('data-state="ran"');
+    expect(t).toContain("Not live yet"); // FR-MAIN's panel
     expect(t).toContain("0x6e35DB90d9B28381511Cd3FdcDCaF03b4A67bE03");
     expect(t).toContain("On-chain test");
     expect(s02Panel(real).state).toBe("live");
+    // The Mini's FR-LAB panel reads Lasna at the recorded lock, and says the run is over.
+    const p = miniFrPanel(real);
+    expect(p.state === "deployed" && p.hints.lockBlock).toBe(9_870_744);
+    expect(t).toContain("so this panel is not live: it reads FR-LAB on Lasna now");
   });
 
-  it("the home page's status rows say what is deployed", () => {
+  it("the home page's status rows say what is deployed and what ran", () => {
     const rows = statusRows(real);
     expect(rows.map((r) => [r.label, r.state])).toEqual([
       ["Live (mainnet shadow)", "pending"],
-      ["On-chain replay", "partial"],
+      ["On-chain replay", "ran"],
       ["On-chain test", "live"],
       ["Foundry", "done"],
       ["Twin", "done"],
     ]);
-    const t = text(html(<StatusTable data={real} base="./" />));
+    const out = html(<StatusTable data={real} base="./" />);
+    const t = text(out);
     expect(t).toContain("Not deployed yet");
-    expect(t).toContain("vault side on Base Sepolia is deployed");
+    expect(t).toContain("ran on chain; over");
+    expect(t).toContain("Ran on Lasna and Base Sepolia on 2026-12-03: a REPLAY of the KelpDAO crunch window, not live; no claims are drawn from it.");
+    // Misses first in the row: the trace miss before the loops that passed.
+    expect(t.indexOf("Missed first: its trace did not equal the Foundry rehearsal's (949 against 951 events)")).toBeGreaterThan(0);
+    expect(t.indexOf("Missed first")).toBeLessThan(t.indexOf("Every publish loop (11 of 11)"));
+    expect(t).not.toMatch(/wait for (?:the pre-registration freeze|their funding)/);
+    expect(t).toMatch(/At commit 0318e8b ?, after the pre-registration was frozen \( ?eedcf1e ?\)/);
+    // The S0.2 count is plain text once: its apostrophe is not escaped twice.
+    expect(out).toContain("SpikePoker's own gate");
+    expect(out).not.toMatch(/&amp;#(39|x27);/);
+  });
+});
+
+describe("the Mini's run (On-chain replay; reports/mini-onchain.json)", () => {
+  const run = real.mini.run!;
+
+  it("puts the trace miss first, then what ran, the loops, the gate, the held-back pokes and vault B's runs", () => {
+    const out = html(<MiniRunSection data={real} run={run} base="../" />);
+    const t = text(out);
+    expect(out).toContain('data-label="replay"');
+    expect(t).toContain("REPLAY, not live; no claims");
+    expect(t).not.toMatch(/\blive now\b|\bLive \(mainnet shadow\)/);
+    const order = [
+      "Missed first: the trace check (O4).",
+      "949 events on chain (trace hash 0x0c7a1cbe…fe85 ) against the rehearsal's 951 ( 0xa0246e73…fa78 )",
+      "The Mini replayed the KelpDAO crunch window",
+      "11 of 11 publish loops and 6 of 6 rebalance loops pass every check",
+      "The gate opened on chain",
+      "Foresight's pokes were held back.",
+      "Vault B's runs",
+    ].map((s) => t.indexOf(s));
+    for (const i of order) expect(i).toBeGreaterThan(0);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(t).toContain("Lasna block 9,883,180, 21:17:11 UTC; a window coverage of 0.879");
+    expect(t).toContain("across 398 bank crunches it was open at the onset 41.5% of the time, less than on ordinary ticks (63%");
+    expect(t).toContain("With its gate open, 3 of Foresight's publishes were material");
+    expect(t).toContain("from 19:13 to 21:54 UTC: 122 ticks and 679 frames");
+    expect(t).toContain("the tape's hash and schedule both matched the ones it opened with");
+  });
+
+  it("links every transaction of the three loops, in order, and of the skips and the runs", () => {
+    const out = html(<MiniRunSection data={real} run={run} base="../" />);
+    const loops = shownLoops(run);
+    expect(loops.map((l) => l.kind)).toEqual(["publish", "publish", "rebalance"]);
+    expect(loops[1].legs.some((g) => g.events.includes("TierChanged"))).toBe(true);
+    expect(loops[0]).toBe(run.showcase[0]);
+    let at = -1;
+    for (const g of loops.flatMap((l) => l.legs)) {
+      const url = `${g.chainId === 5318007 ? "https://lasna.reactscan.net" : "https://sepolia.basescan.org"}/tx/${g.tx}`;
+      const i = out.indexOf(url, at + 1);
+      expect(i, `${g.role} ${g.tx}`).toBeGreaterThan(at);
+      at = i;
+    }
+    for (const k of run.pokeSkips) expect(out).toContain(`https://lasna.reactscan.net/tx/${k.tx}`);
+    for (const r of run.runsB) {
+      expect(out).toContain(`https://lasna.reactscan.net/tx/${r.requestTx}`);
+      expect(out).toContain(`https://sepolia.basescan.org/tx/${r.callbackTx}`);
+    }
+    expect(text(out)).toContain("9.673");
+    expect(text(out)).toContain("9.234");
+    expect(out).toContain(`https://lasna.reactscan.net/tx/${run.lock.tx}`);
+    // Before the browser's check runs (no effects on the server), every row says so; nothing claims a read.
+    expect(out.match(/not read yet/g)).toHaveLength(loops.flatMap((l) => l.legs).length);
+  });
+
+  it("checks each transaction on its own chain, read-only, and reports what does not match the record", async () => {
+    const legs = [
+      { tx: `0x${"aa".repeat(32)}`, chainId: 5318007, block: 10 },
+      { tx: `0x${"bb".repeat(32)}`, chainId: 84532, block: 20 },
+      { tx: `0x${"cc".repeat(32)}`, chainId: 84532, block: 30 },
+      { tx: `0x${"dd".repeat(32)}`, chainId: 84532, block: 40 },
+      { tx: `0x${"aa".repeat(32)}`, chainId: 5318007, block: 10 }, // the same transaction twice is read once
+    ] as const;
+    const calls: string[] = [];
+    const receipts: Record<string, unknown> = {
+      [legs[0].tx]: { status: "0x1", blockNumber: "0xa" },
+      [legs[1].tx]: { status: "0x0", blockNumber: "0x14" },
+      [legs[2].tx]: { status: "0x1", blockNumber: "0x1f" },
+      [legs[3].tx]: null,
+    };
+    const rpc = async (method: string, params: unknown[]) => {
+      calls.push(method);
+      return receipts[params[0] as string];
+    };
+    const checks = await checkLegs([...legs], { 5318007: rpc, 84532: rpc });
+    expect(calls).toEqual(Array(4).fill("eth_getTransactionReceipt"));
+    expect([...checks.values()].map((c) => c.state)).toEqual(["ok", "reverted", "other-block", "not-found"]);
+    expect(tallyChecks(checks)).toEqual({ ok: 1, total: 4 });
+    expect(judgeReceipt(legs[0], undefined).state).toBe("not-found");
+    const noRpc = await checkLegs([legs[0]], {});
+    expect(noRpc.get(legs[0].tx)!.state).toBe("not-found");
   });
 });
 
@@ -257,11 +361,54 @@ describe("deployed", () => {
 });
 
 describe("the hero slot", () => {
-  it("shows the pending panel and no chart while demo.json is absent", () => {
-    const out = html(<HeroSlot data={real} base="./" />);
+  it("shows the pending panel and no chart when demo.json is absent", () => {
+    const none = buildSiteData({ builtAt: "2026-12-03T00:00:00.000Z", read: (rel) => (rel === FILES.demo ? null : disk(rel)) });
+    const out = html(<HeroSlot data={none} base="./" />);
     expect(out).toContain('data-hero="pending"');
-    expect(text(out)).toContain("Pending: make demo after the pre-registration freeze");
+    expect(text(out)).toContain("Pending: reports/demo/demo.json was not found when this site was built; make demo writes it.");
     expect(out).not.toContain("<svg");
+  });
+
+  it("draws make demo's committed series (step 5, 0318e8b) with its Foundry label and no-claims caption", () => {
+    expect(real.demo.hero).not.toBeNull();
+    const out = html(<HeroSlot data={real} base="./" />);
+    expect(out).toContain('data-hero="chart"');
+    expect(out).toContain('data-label="foundry"');
+    const t = text(out);
+    expect(t).toContain("REPLAY, no claims: KelpDAO ticks 250-370");
+    expect(t).toContain("no claims are drawn from it");
+    expect(t).toContain(`Table of every value (${real.demo.hero!.t.length} ticks)`);
+    expect(out).not.toMatch(/\.\. Utilization/); // the label's own full stop is not doubled in the aria-label
+  });
+
+  it("lays the named moments' labels out without overlap and wraps the standalone legend", () => {
+    const xs = [700, 720, 760];
+    const labels = ["gate CLOSED -> CALIBRATED", "Aave WETH at 99%", "L at 99%"];
+    const places = placeMarkers(xs, labels, 48, 944);
+    const spans = places.map((p, i) => (p.anchor === "start" ? [p.x, p.x + labelWidth(labels[i])] : [p.x - labelWidth(labels[i]), p.x]));
+    for (let i = 0; i < places.length; i++) {
+      for (let j = i + 1; j < places.length; j++) {
+        if (places[i].row === places[j].row) expect(spans[i][1] <= spans[j][0] || spans[j][1] <= spans[i][0], `${i} ${j}`).toBe(true);
+      }
+    }
+    expect(new Set(places.map((p) => p.row)).size).toBe(3); // these three are too close for one row
+    const late = placeMarkers([940], ["L at 99%"], 48, 944)[0];
+    expect(late.anchor).toBe("end"); // flipped left of its line at the right edge
+    const wide = svgLegendPlaces("L (wstETH/WETH 94.5)", 944);
+    const narrow = svgLegendPlaces("L (wstETH/WETH 94.5)", 344);
+    expect(narrow.rows).toBeGreaterThan(wide.rows);
+    for (const [set, maxX] of [
+      [wide, 944],
+      [narrow, 344],
+    ] as const) {
+      for (const p of set.items) {
+        expect(p.x).toBeGreaterThanOrEqual(48);
+        if (p.x > 48) expect(p.x + 24 + labelWidth(p.label), p.label).toBeLessThanOrEqual(maxX); // only a row's first item may run over
+      }
+    }
+    const svg = html(<HeroSvg hero={real.demo.hero!} width={960} legend />);
+    const [, h] = /viewBox="0 0 960 (\d+)"/.exec(svg)!;
+    expect(Number(h)).toBe(heroLayout(960, svgLegendPlaces(real.demo.hero!.market, 944).rows).height);
   });
 
   it("lists the problems and draws nothing when demo.json holds no valid series", () => {
@@ -294,6 +441,20 @@ describe("the hero slot", () => {
 });
 
 describe("whole pages", () => {
+  it("the home page gives the pre-registered verdict first, labelled Foundry, with the gate's bank onset rate", () => {
+    const out = html(<HomePage data={real} />);
+    const t = text(out);
+    const verdict = "By our pre-declared rule, Foresight's vault does not win: it ties the tuned-rule arm on stuck time at more idle.";
+    expect(t).toContain(verdict);
+    expect(t.indexOf(verdict)).toBeLessThan(t.indexOf("What we found, in our simulations"));
+    expect(t.indexOf(verdict)).toBeLessThan(t.indexOf("The KelpDAO crunch, replayed"));
+    const panel = /<div class="panel" data-verdict="replay">(?:(?!<\/div><\/div>).)*/s.exec(out)?.[0] ?? "";
+    expect(panel).toContain('data-label="foundry"');
+    expect(t).toContain("Both fixed-point checks of the chain's arithmetic missed their tolerances.");
+    expect(t).toContain("across 398 bank crunches it was open at the onset 41.5% of the time, less than on ordinary ticks (63%");
+    expect(t).toContain("never evidence for a claim");
+  });
+
   it("the home page carries the two sentences, the labels and the README table", () => {
     const t = text(html(<HomePage data={real} />));
     expect(t).toContain("Foresight watches the supply runs");
@@ -315,8 +476,9 @@ describe("whole pages", () => {
 
   it("the pre-registration page shows the frozen status (F1) with its sha256, every DECLARE hash and the warm-start label", () => {
     const t = text(html(<PreregPage data={real} />));
-    expect(t).toContain("Status: frozen (F1)");
+    expect(t).toMatch(/Status: frozen \(F1, commit eedcf1e ?\)/);
     expect(t).not.toContain("pending F1");
+    expect(t).toMatch(/reported row by row, misses first, in the results ?; the misses are published as missed/);
     expect(t).toContain(real.prereg.frozenSha256!);
     for (const d of real.declare) expect(t).toContain(d.sha256);
     expect(t).toContain("In-sample Foundry replay of the tuning set");

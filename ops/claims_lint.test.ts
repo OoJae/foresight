@@ -19,6 +19,7 @@ import {
   loadPreregNumbers,
   matchText,
   forecasterAgent,
+  NUMBER_SCOPE,
   NUMBERS_FILE,
   numberTokens,
   PREREG_TARGETS,
@@ -649,7 +650,15 @@ describe("claims lint: files", () => {
     });
     const res = lintRepo(root);
     expect(res.numbersActive).toBe(true);
-    expect(res.missing).toEqual(["docs/video.md", "docs/gate.md", "docs/upstream-d9-note.md", ...PREREG_TARGETS, `${APP_CONTENT_DIR}/`]);
+    expect(res.missing).toEqual([
+      "docs/video.md",
+      "docs/gate.md",
+      "docs/upstream-d9-note.md",
+      "docs/research/RESULTS-v1.2.md",
+      "docs/SUBMISSION.md",
+      ...PREREG_TARGETS,
+      `${APP_CONTENT_DIR}/`,
+    ]);
     expect(res.findings.map((f) => [f.file, f.match])).toEqual([
       ["README.md", "0.99"],
       ["app/index.html", "0.96"],
@@ -1081,7 +1090,168 @@ describe("README", () => {
     expect(run).toContain("DemoOpenGateFixtureTest");
     expect(run).toMatch(/the first `forge build` takes several minutes/);
     expect(run.indexOf("make test")).toBeGreaterThan(run.indexOf("make demo-loop"));
-    expect(run).toMatch(/After the pre-registration freeze, `make demo` replays the KelpDAO crunch window/);
+    // After F1 (eedcf1e) and step 5 (0318e8b) `make demo` runs: no "until then it exits" any more.
+    expect(run).toContain("`make demo` replays the KelpDAO crunch window in Foundry from the committed state (the Mini's window; no claims)");
+    expect(run).not.toMatch(/until then it exits|After the pre-registration freeze, `make demo`/);
+    expect(run).toMatch(/so `git diff` shows whether a rerun came out the same/);
+  });
+
+  it("leads its results with the pre-registered verdict, then the misses, the vault table as printed and R-GATE (step 5)", () => {
+    const from = top.indexOf("## Pre-registered results: the KelpDAO day, replayed in Foundry");
+    expect(from).toBeGreaterThan(0);
+    expect(from).toBeLessThan(top.indexOf("## Run it"));
+    const sec = top.slice(from, top.indexOf("\n## ", from + 1));
+    const flat = sec.replace(/\s+/g, " ");
+    // The verdict first, in spec §11's words, with its venue label and commit.
+    expect(flat.startsWith(
+      "## Pre-registered results: the KelpDAO day, replayed in Foundry **By our pre-declared rule, Foresight's vault does not win: it ties the tuned-rule arm on stuck time at more idle.**",
+    )).toBe(true);
+    expect(flat).toContain("In the Foundry replay of the KelpDAO day (run 1, `0318e8b`; a REPLAY, not live)");
+    expect(flat).toContain("[`docs/research/RESULTS-v1.2.md`](docs/research/RESULTS-v1.2.md)");
+    // Every pre-registered miss before what was met.
+    const missed = [flat.indexOf("**Missed: the fixed-point check against our recomputation"), flat.indexOf("**Missed: the fixed-point check against the float twin**")];
+    const met = [flat.indexOf("**Met: the gate on the replay**"), flat.indexOf("**Met: a closed gate never pokes**")];
+    for (const i of [...missed, ...met]) expect(i).toBeGreaterThan(0);
+    expect(Math.max(...missed)).toBeLessThan(Math.min(...met));
+    // R-GATE in spec §11's "Gate on the replay" wording, always with the bank onset rate.
+    expect(flat).toContain(
+      "On the KelpDAO replay the gate was open from 19:27 to 20:23 UTC, covering Aave's 99% at 19:45 and the locks at 19:59 and 20:11. It opened because the forecaster began to miss, and it is a revocable license: across 398 bank crunches it was open at the onset 41.5% of the time, less than on ordinary ticks (63%",
+    );
+    // The vault table, as reports/reproduce.json (run 1) and reports/reproduce-run2.json (run 2) printed it.
+    type Arm = { stuckSeconds: number; idleBps: number; withdrawableBps: number; firstTryFailures: number; runsExecuted: number };
+    const run1 = JSON.parse(readFileSync(join(ROOT, "reports/reproduce.json"), "utf8")) as { arms: Record<string, Arm>; verdictBWins: boolean };
+    const run2 = JSON.parse(readFileSync(join(ROOT, "reports/reproduce-run2.json"), "utf8")) as { arms: Record<string, Arm>; verdict: string };
+    expect(run1.verdictBWins).toBe(false);
+    expect(run2.verdict).toMatch(/^none/);
+    const fmt = (n: number) => n.toLocaleString("en-US");
+    const rows = sec.split("\n").filter((l) => /^\| [A-E]2?, run [12]/.test(l));
+    expect(rows.map((r) => r.split("|")[1].trim())).toEqual(["A, run 1", "C2, run 1", "B, run 1", "D, run 1", "E, run 2 (no verdict by design)"]);
+    const arms: [string, Arm][] = [
+      ["A, run 1", run1.arms["A (Equalize)"]],
+      ["C2, run 1", run1.arms["C2 (STATIC)"]],
+      ["B, run 1", run1.arms["B (FR-LAB)"]],
+      ["D, run 1", run1.arms["D (FR-BASE)"]],
+      ["E, run 2 (no verdict by design)", run2.arms["E (FR-E trigger)"]],
+    ];
+    for (const [name, a] of arms) {
+      const cells = rows.find((r) => r.split("|")[1].trim() === name)!.split("|").slice(3, 8).map((c) => c.trim());
+      expect(cells, name).toEqual([a.stuckSeconds, a.idleBps, a.withdrawableBps, a.firstTryFailures, a.runsExecuted].map(fmt));
+    }
+    expect(run2.arms["A (Equalize)"]).toEqual(run1.arms["A (Equalize)"]); // "run 2's A, whose row equals run 1's"
+    // Each vault row's context: E's idle, B against C2 with D beside it, EARNED only in spec §4.3's words.
+    expect(flat).toContain("+1.07 pp, above the 0.5 pp allowance: no win by the rule, and E is the ungated trigger");
+    expect(flat).toContain("D, the tuned rule with no ensemble, had the same 72 s");
+    expect(flat).toContain("conditionally better at some times (anytime-valid); never a skill result");
+    expect(flat).toContain("none of these rows is evidence of protection");
+    // The hero chart, from make demo's file, with its no-claims label and the honest row.
+    expect(sec).toContain("](reports/figures/hero.svg)");
+    expect(existsSync(join(ROOT, "reports/figures/hero.svg"))).toBe(true);
+    const demo = JSON.parse(readFileSync(join(ROOT, "reports/demo/demo.json"), "utf8")) as { counts: { runsB: number; diffs: number } };
+    expect(flat).toContain(`Runs of the Foresight vault: ${demo.counts.runsB}; runs whose plans differ from the bot's: ${demo.counts.diffs}.`);
+    expect(flat).toContain("(`make demo`, `0318e8b`; no claims)");
+  });
+
+  it("states F1, step 5, the Mini on chain and FR-MAIN's funding in the status line (phase J)", () => {
+    const flat = top.replace(/\s+/g, " ");
+    expect(flat).toContain("**Status (2026-12-04).** The pre-registration is frozen (F1, `eedcf1e`)");
+    expect(flat).toContain("the Mini (its Lasna side recorded at `c4ab0b3`, its commits, wiring and lock at `b23a4e6`), run on 2026-12-03");
+    // Orchestrator decision (3), phase K: FR-MAIN is not deployed, and no mainnet sentence promises it.
+    expect(flat).toContain("FR-MAIN, the mainnet shadow, is ready to deploy; not live yet, so nothing is live.");
+    expect(flat).not.toMatch(/waits for its Lasna funding|the Lasna side and the run wait for funding|waits for its funding/);
+    const row = readme.split("\n").find((l) => l.startsWith("| On-chain replay | The Mini"));
+    expect(row).toContain("Ran on 2026-12-03 (a REPLAY, not live; no claims). Missed first: its trace did not equal the Foundry rehearsal's");
+    expect(row).toContain("[`reports/mini-onchain.json`](reports/mini-onchain.json)");
+    expect(readme.split("\n").find((l) => l.startsWith("| Live |"))).toContain("Not deployed yet: FR-MAIN, the mainnet shadow, is ready to deploy; not live yet");
+  });
+
+  it("leads with the Mini on chain: the miss first, three loops from reports/mini-onchain.json, the gate, the skipped pokes (phase J)", () => {
+    type Leg = { role: string; tx: string; url: string; chainId: number };
+    const on = JSON.parse(readFileSync(join(ROOT, "reports/mini-onchain.json"), "utf8")) as {
+      label: string;
+      showcase: { label: string; kind: string; legs: Leg[] }[];
+      trace: { events: number; traceHash: string; foundry: { events: number; traceHash: string; equal: boolean } };
+      summary: { publishLoops: number; publishLoopsVerified: number; rebalanceLoops: number; rebalanceLoopsVerified: number };
+      pokeSkips: { reasonName: string; rrB: { blocksShort: number; minGapBlocks: number } }[];
+      gate: { from: string; to: string; block: number; utc: string; coverage: number }[];
+    };
+    expect(on.label).toBe("On-chain, Mini (DEMO)");
+    const from = top.indexOf("## On chain: the Mini (On-chain replay: a REPLAY of the KelpDAO crunch, not live; no claims)");
+    expect(from).toBeGreaterThan(0);
+    // The on-chain section comes first, before the transport tests, the status line and the Foundry results.
+    expect(from).toBeLessThan(top.indexOf("## Also on chain: two transport tests (On-chain test)"));
+    expect(top.indexOf("## Also on chain")).toBeLessThan(top.indexOf("**Status (2026-12-04).**"));
+    expect(top.indexOf("**Status (2026-12-04).**")).toBeLessThan(top.indexOf("## Pre-registered results"));
+    const sec = top.slice(from, top.indexOf("\n## ", from + 1));
+    const flat = sec.replace(/\s+/g, " ");
+    // Misses first: O4's trace check, with both counts and both hashes (abbreviated) from the record.
+    expect(flat.indexOf("**Missed first: the Mini's trace check (O4).**")).toBeGreaterThan(0);
+    expect(flat.indexOf("**Missed first")).toBeLessThan(flat.indexOf("**What ran**"));
+    expect(on.trace.foundry.equal).toBe(false);
+    const short = (h: string) => `\`${h.slice(0, 10)}…${h.slice(-4)}\``;
+    expect(flat).toContain(`${on.trace.events} events on chain (trace hash ${short(on.trace.traceHash)}) against the rehearsal's ${on.trace.foundry.events} (${short(on.trace.foundry.traceHash)})`);
+    expect(flat).toContain("It is a REPLAY, not live, and no claims are drawn from it.");
+    expect(flat).toContain(`All ${on.summary.publishLoopsVerified} publish loops and all ${on.summary.rebalanceLoopsVerified} rebalance loops pass every check`);
+    expect(on.summary.publishLoopsVerified).toBe(on.summary.publishLoops);
+    expect(on.summary.rebalanceLoopsVerified).toBe(on.summary.rebalanceLoops);
+    // Three full loops, every leg in order and linked to its explorer: the first publish, the gate opening, vault B's run.
+    let at = -1;
+    for (const i of [0, 3, 1]) {
+      for (const leg of on.showcase[i].legs) {
+        const link = `[\`${leg.tx}\`](${leg.url})`;
+        const j = sec.indexOf(link, at + 1);
+        expect(j, `${on.showcase[i].label}: ${leg.role}`).toBeGreaterThan(at);
+        at = j;
+      }
+    }
+    // The gate, in spec §11's "Gate on the replay" form with the bank onset rate; the skipped pokes with their reason.
+    const g = on.gate[0];
+    expect([g.from, g.to, g.block]).toEqual(["CLOSED", "CALIBRATED", 9_883_180]);
+    expect(flat).toContain(`Lasna block ${g.block.toLocaleString("en-US")}, ${g.utc.slice(11, 19)} UTC`);
+    expect(flat).toContain(`with a window coverage of ${g.coverage.toFixed(3)} when it opened`);
+    // Spec §11's bank onset rate beside the Mini's gate; R-GATE's cause ("it opened because the forecaster began to
+    // miss") is the Foundry replay's, unverified for the Mini, so the Mini's paragraph does not give it (J10-5).
+    expect(flat).toContain("with a window coverage of 0.879 when it opened. It is a revocable license: across 398 bank crunches it was open at the onset 41.5% of the time, less than on ordinary ticks (63%");
+    const gatePara = flat.slice(flat.indexOf("**The gate opened on chain"), flat.indexOf("**Vault B ran on the team's own triggers"));
+    expect(gatePara).not.toMatch(/began to miss/);
+    expect(on.pokeSkips.map((k) => k.reasonName)).toEqual(["SKIP_MIN_GAP", "SKIP_MIN_GAP", "SKIP_MIN_GAP"]);
+    const shortBy = on.pokeSkips.map((k) => k.rrB.blocksShort);
+    expect(flat).toContain(`RR-B had run within its ${on.pokeSkips[0].rrB.minGapBlocks}-block minimum gap (${shortBy[0]}, ${shortBy[1]} and ${shortBy[2]} blocks short)`);
+    expect(flat).toContain("So no Foresight poke reached the team's scheduler on chain");
+    // Spec §11 labels: "On-chain replay" above the fold (DEMO stays below it); never the tape hash as a PreRegistry entry.
+    expect(top).not.toMatch(/\bDEMO\b/);
+    expect(readme).not.toMatch(/tape hash[^.]*(?:committed|registered)[^.]*PreRegistry/i);
+    expect(readme.replace(/\s+/g, " ")).toContain("The Mini window's tape hash is not an entry: it is fixed when the tape opens and attested when it closes");
+  });
+
+  it("gives the vault table a By the rule column, P6's E against B and D, the DECLARE-7/8 clause and the O4 subsection (phase J)", () => {
+    const flat = top.replace(/\s+/g, " ");
+    const header = top.split("\n").find((l) => l.startsWith("| Arm (Foundry replay, `0318e8b`)"))!;
+    expect(header.split("|").map((c) => c.trim()).at(-2)).toMatch(/^By the rule \(spec §8/);
+    const row = (arm: string) => top.split("\n").find((l) => l.startsWith(`| ${arm} |`))!.split("|").at(-2)!.trim();
+    expect(row("B, run 1")).toMatch(/^\*\*the verdict: no win\*\* \(against D, a tie on stuck time\)/);
+    expect(row("B, run 1")).toContain("against C2: meets it on this one tape (−2.52 pp idle), but D, with no ensemble, had the same 72 s");
+    expect(row("E, run 2 (no verdict by design)")).toContain("against A: no (+1.07 pp idle); within run 2, against B and D: meets it on this one tape (+0.25 and +0.38 pp idle)");
+    expect(flat).toContain("Within run 2, E against B and against D meets the rule on this one tape (0 against 72 s, at +0.25 and +0.38 pp idle): on this tape, reacting without the gate did at least as well; descriptive, one tape, not a verdict");
+    expect(flat).toContain("the scorer was declared after the run's printed summaries were seen and before it read the events (`research/v12/DECLARE-7.md`), and one of its fields was corrected post hoc (`research/v12/DECLARE-8.md`)");
+    expect(flat).toContain("one later gate change came at twin tick 909 (08:15 UTC on 04-19) instead of 930");
+    expect(readme.replace(/\s+/g, " ")).toContain("our arm E shows (in our simulation, S0.1e) that sooner runs of plain Equalize can hurt");
+    const o4 = top.indexOf("### The Mini's trace check (O4): missed");
+    expect(o4).toBeGreaterThan(top.indexOf("## Pre-registered results"));
+    expect(o4).toBeLessThan(top.indexOf("## Run it"));
+    const sub = flat.slice(flat.indexOf("### The Mini's trace check (O4): missed"), flat.indexOf("## Run it"));
+    expect(sub).toContain("Published as missed; nothing was re-tuned");
+    expect(sub).toContain("Foundry's test library delivers every log with a zero transaction hash, so no Foundry run before the post-hoc clock replay set it");
+    expect(sub).toContain("every Foundry run behind the pre-registered checks (the warm start, `make reproduce`, `make mini-state`, `make mini`) ran with the cross bit never set");
+    expect(sub).not.toMatch(/has ever set it|every Foundry replay so far|last digits/);
+    expect(sub).toContain("differ from the fifth decimal place on. The clock replay attributes that, without reproducing it,");
+    expect(sub).toContain("**Harness fidelity, disclosed:**");
+    // Every sentence with a number from the post-hoc clock replay says "post hoc" (spec §11 "Numbers").
+    for (const n of ["949 of 949", "921 of 921"]) {
+      const i = sub.indexOf(n);
+      expect(i, n).toBeGreaterThan(0);
+      const sentence = sub.slice(sub.lastIndexOf(". ", i) + 2, sub.indexOf(". ", i));
+      expect(sentence, n).toMatch(/post hoc/i);
+    }
   });
 
   it("shows S0.2 loop 1's four transactions under the title, with the honest line (J6-3)", () => {
@@ -1092,7 +1262,7 @@ describe("README", () => {
     };
     const l = loops.loops[0];
     const head = readme.slice(0, readme.indexOf("## Run it"));
-    expect(head).toContain("**On chain today (On-chain test, S0.2):**");
+    expect(head).toContain("**Transport test (On-chain test, S0.2):**");
     const links = [
       `https://sepolia.basescan.org/tx/${l.ping.tx}`,
       `https://lasna.reactscan.net/tx/${l.poke.tx}`,
@@ -2072,5 +2242,159 @@ describe("phase G docs (the phase F docs verifier)", () => {
     expect(read("test/e2e/UnhappyPaths.t.sol")).toContain("function test_keeperFallback_windDownAfterAnIntegrityStrike_storeNeverPokes()");
     expect(read("test/reactive/ClosedGatePoke.t.sol")).toMatch(/function test_keeper_\w+\(\)/);
     expect(existsSync(join(ROOT, "test/e2e/RRGas.t.sol"))).toBe(true);
+  });
+});
+
+describe("phase K (the phase J verifier: worst case, mainnet, the Mini's runs, SUBMISSION.md, the video's sync)", () => {
+  const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
+  const flat = (p: string) => read(p).replace(/\s+/g, " ");
+  /** The sentence around index i of a flattened text: from the last ". " before it to the next ". " after it. */
+  const sentenceAt = (t: string, i: number) => t.slice(t.lastIndexOf(". ", i) + 2, t.indexOf(". ", i) < 0 ? t.length : t.indexOf(". ", i));
+  const RULE = "Foresight never overrides the team scheduler's own minimum gap";
+  const WORST =
+    "A poke can make the team's strategy run sooner than its own schedule would, at most once per its minimum gap and only while the gate is open.";
+
+  it("lints docs/SUBMISSION.md for phrases and numbers, by default, and it is clean (J10-17)", () => {
+    expect(TARGETS as readonly string[]).toContain("docs/SUBMISSION.md");
+    expect(NUMBER_SCOPE.has("docs/SUBMISSION.md")).toBe(true);
+    knownNumbers();
+    expect(lintFiles(ROOT, ["docs/SUBMISSION.md"]).findings.map((f) => `${f.line}: [${f.rule}] ${f.match}`)).toEqual([]);
+    // An unlisted number in it is a finding, as in the README's top section.
+    const root = tempRepo({
+      "README.md": `# T\n\n${TOP_END}\n`,
+      "docs/SUBMISSION.md": "The Mini ran 97 times.\n",
+      [NUMBERS_FILE]: JSON.stringify({ numbers: [] }),
+    });
+    expect(lintRepo(root).findings.map((f) => [f.file, f.rule, f.match])).toEqual([["docs/SUBMISSION.md", "number", "97"]]);
+  });
+
+  it("SUBMISSION.md: every sentence with a number from the post-hoc clock replay says 'post hoc' (spec §11 'Numbers')", () => {
+    const sub = flat("docs/SUBMISSION.md");
+    const from = sub.indexOf("**Why the trace differs");
+    expect(from).toBeGreaterThan(0);
+    const para = sub.slice(from, sub.indexOf("**In our simulations", from));
+    // The pre-declared check's miss is stated first (orchestrator decision 4), then each post-hoc number in a sentence
+    // that says so: the 949 events, the 921 model events, the 2 events at ticks 68 and 84.
+    expect(para).toMatch(/stays MISSED/);
+    for (const n of ["949", "921", "68 and 84"]) {
+      const i = para.search(new RegExp(`(?<![\\w.…])${n}(?![\\w…])`));
+      expect(i, n).toBeGreaterThan(0);
+      expect(para.indexOf("stays MISSED"), n).toBeLessThan(i);
+      expect(sentenceAt(para, i), n).toMatch(/post hoc/i);
+    }
+  });
+
+  it("the poke rule in spec §11's words, with its Worst-case sentence beside it; never 'the team's schedule' (decision 2)", () => {
+    const BAD = /never overrides (?:the team's|its|the RR's|the team scheduler's) schedule/i;
+    for (const f of ["README.md", "app/src/content/live.md", "docs/video.md", "docs/gate.md"]) {
+      const t = flat(f);
+      expect(t, f).not.toMatch(BAD);
+      expect(t, f).toContain(RULE);
+    }
+    expect(read("docs/gate.md")).not.toMatch(/team's schedule is never overridden/);
+    // In the README's Mini paragraph, its Limits bullet and the live page, the Worst-case sentence follows the rule.
+    for (const [f, t] of [
+      ["README.md (the Mini)", flat("README.md").slice(flat("README.md").indexOf("**Vault B ran on the team's own triggers"))],
+      ["README.md (Limits)", flat("README.md").slice(flat("README.md").indexOf("**The team's RR often runs on its own triggers first,**"))],
+      ["app/src/content/live.md", flat("app/src/content/live.md")],
+    ] as const) {
+      const i = t.indexOf(RULE);
+      expect(i, f).toBeGreaterThanOrEqual(0);
+      expect(t.slice(i, i + RULE.length + 200), f).toContain(WORST);
+    }
+    // The video: the rule at 0:45, voice and screen; the Worst-case sentence on screen at 1:15.
+    const video = read("docs/video.md");
+    const row = (t: string) => video.split("\n").find((l) => l.startsWith(`| ${t} |`))!;
+    expect(row("0:45–1:15").split("|")[2]).toContain(`${RULE}.`);
+    expect(row("0:45–1:15").split("|")[3]).toContain(`${RULE}.`);
+    expect(row("1:15–1:35").split("|")[2]).toContain(WORST);
+  });
+
+  it("no mainnet sentence promises a deployment: FR-MAIN is ready to deploy, not live yet (decision 3)", () => {
+    const files = ["README.md", "app/src/content/home.md", "app/src/content/live.md", "docs/gate.md", "docs/video.md", "docs/operations.md"];
+    for (const f of files) {
+      // A row used only once the instance is live may say what it then does.
+      const t = read(f)
+        .split("\n")
+        .filter((l) => !l.startsWith("| The mainnet instance is live by the shoot"))
+        .join(" ")
+        .replace(/\s+/g, " ");
+      expect(t, f).not.toMatch(
+        /will keep a forward record|keeps a forward record|(?:mainnet instance|FR-MAIN)[^.]{0,40}waits for|waits for REACT|It will run on Reactive mainnet/,
+      );
+      expect(t, f).toMatch(/ready to deploy[;,] not live yet/);
+    }
+    expect(flat("README.md")).toContain("FR-MAIN, the mainnet shadow, is ready to deploy; not live yet");
+    expect(existsSync(join(ROOT, "reports/deployments/mainnet-reactive.json"))).toBe(false);
+  });
+
+  it("README and the live page: vault B's moving runs came before the gate opened, and vault A moved the same (J10-3)", () => {
+    type Loop = { arm: string; requestId: string; request: { block: number }; callback: { moved: string; status: number } };
+    const on = JSON.parse(read("reports/mini-onchain.json")) as { rebalanceLoops: Loop[]; gate: { block: number }[] };
+    const gate = on.gate[0].block;
+    const moving = (arm: string) => on.rebalanceLoops.filter((l) => l.arm === arm && BigInt(l.callback.moved) > 0n);
+    const b = moving("B");
+    const a = moving("A");
+    expect(b.map((l) => l.requestId.slice(-3))).toEqual(["929", "930"]);
+    for (const l of b) expect(l.request.block).toBeLessThan(gate);
+    expect(a.map((l) => l.request.block)).toEqual(b.map((l) => l.request.block));
+    const t3 = (wei: string) => (Number(BigInt(wei) / 10n ** 15n) / 1000).toFixed(3);
+    expect(a.map((l) => t3(l.callback.moved))).toEqual(b.map((l) => t3(l.callback.moved)));
+    const fmt = (n: number) => n.toLocaleString("en-US");
+    const sentence =
+      `Both of vault B's runs that moved funds (requests …${b[0].requestId.slice(-3)} and …${b[1].requestId.slice(-3)}, the later at ` +
+      `Lasna block ${fmt(b[1].request.block)}) came before the gate opened at block ${fmt(gate)}, while ForesightStrategy passed the ` +
+      `bot's plan through unchanged, and vault A's runs at the same Lasna blocks moved the same ${t3(b[0].callback.moved)} and ` +
+      `${t3(b[1].callback.moved)} tWETH.`;
+    expect(flat("README.md")).toContain(sentence);
+    expect(flat("app/src/content/live.md")).toContain(sentence);
+  });
+
+  it("the Mini's gate paragraph gives no cause for the opening, on the live page and in gate.md (J10-5)", () => {
+    const live = read("app/src/content/live.md");
+    const gate = live.slice(live.indexOf("<!-- @section mini-ran-gate -->"), live.indexOf("<!-- @section mini-ran-skips -->"));
+    expect(gate.replace(/\s+/g, " ")).toContain("It is a revocable license: across 398 bank crunches it was open at the onset 41.5%");
+    expect(gate).not.toMatch(/began to miss/);
+    const g = flat("docs/gate.md");
+    const mini = g.slice(g.indexOf("**On chain, in the Mini**"), g.indexOf("**In the float twin:**"));
+    expect(mini.length).toBeGreaterThan(200);
+    expect(mini).not.toMatch(/began to miss/);
+  });
+
+  it("the cross bit: no Foundry run before the post-hoc clock replay set it, in every doc that says so (J10-4)", () => {
+    for (const f of ["README.md", "docs/operations.md", "docs/lab.md"]) {
+      const t = flat(f);
+      expect(t, f).not.toMatch(/no Foundry run (?:has ever set|sets|so far set)|every Foundry replay so far/);
+      expect(t, f).toContain("no Foundry run before the post-hoc clock replay set");
+    }
+  });
+
+  it("cites the team-bytecode record wherever the on-chain MATCH is cited (J10-2)", () => {
+    const rec = "reports/team-bytecode-mini.json";
+    const readme = read("README.md");
+    expect(readme).toContain(`[\`${rec}\`](${rec})`);
+    expect(readme.split("\n").find((l) => l.startsWith("| Foundry | The team's contracts run unmodified"))).toContain(rec);
+    for (const f of ["docs/video.md", "docs/operations.md", "docs/architecture.md"]) expect(read(f), f).toContain(rec);
+  });
+
+  it("docs/video.md follows the rendered film (video/script.md r3.1, r3.3, r4.1, r8.1) and keeps no '[DATE' (J10)", () => {
+    const script = read("video/script.md");
+    const voice = (id: string) => {
+      const l = script.split("\n").find((x) => x.startsWith(`| ${id} | `));
+      expect(l, id).toBeDefined();
+      return l!.split("|")[4].trim();
+    };
+    const video = read("docs/video.md");
+    const cell = (t: string) => video.split("\n").find((l) => l.startsWith(`| ${t} |`))!.split("|")[3];
+    expect(cell("0:45–1:15")).toContain(voice("r3.1"));
+    expect(cell("0:45–1:15")).toContain(voice("r3.3"));
+    expect(cell("1:15–1:35")).toContain(voice("r4.1"));
+    expect(cell("2:40–2:50")).toContain(voice("r8.1"));
+    expect(voice("r3.1")).toMatch(/scheduler on Lasna, with the team's allocator on Base Sepolia/);
+    expect(video).not.toContain("[DATE");
+    // The run beside the gate loop is the one that held the poke back (…930), as on screen in the film.
+    expect(video.split("\n").find((l) => l.startsWith("| 0:45–1:15 |"))).toContain("vault B's request …930");
+    expect(video.split("\n").find((l) => l.startsWith("| 0:45–1:15 |"))).toContain("across 398 bank crunches it was open at the onset 41.5%");
+    expect(video.split("\n").find((l) => l.startsWith("| 0:45–1:15 |"))).not.toContain("…929;");
   });
 });

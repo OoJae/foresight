@@ -1,6 +1,8 @@
 # The gate, in plain words
 
-**Status, 2026-12-03:** the v1.2 design (spec v1.2 §4). The v1.2 reactive contract is not deployed. The research results
+**Status, 2026-12-04:** the v1.2 design (spec v1.2 §4). The v1.2 reactive contract ran on chain once, in the Mini (On-chain
+replay, 2026-12-03: a REPLAY of the KelpDAO crunch on Lasna and Base Sepolia, not live; no claims; below); FR-MAIN,
+the mainnet shadow, is ready to deploy; not live yet. The research results
 below are from the float research twin on data that earlier studies had already seen (S0.1c, S0.1e; the bank crunch
 speeds are S0.1's and the floor result S0.1d's), except the fixed-point paragraph, which is our Python recomputation of
 the chain's arithmetic (S0.1e §9, and §14 and §16, each with its own label). Every result carries its study label; the
@@ -73,7 +75,7 @@ material = (a tier change or a forecast move) and tier >= CALIBRATED at the send
 on a Stored or Clamped ack of a material publish:
     if tier < CALIBRATED: nothing                                 // the gate closed meanwhile: no poke, no RRPokeSkipped
     elif teamScheduler.idle and teamScheduler.minGapPassed: poke(teamScheduler)
-    else: emit RRPokeSkipped(reason)                              // the team's schedule is never overridden
+    else: emit RRPokeSkipped(reason)                              // the team scheduler's own minimum gap is never overridden
 // A closed gate never pokes. EARNED -> CALIBRATED keeps the gate open: that wind-down is material and may poke.
 ```
 
@@ -106,9 +108,43 @@ gate.
   95% to at least 99% utilization inside one gap (S0.1). The forecast's only role in a run is how much the run holds
   back, and the floor study found no gain from that over current utilization (S0.1d).
 
-## On the KelpDAO replay (float twin; the replay check R-GATE has not run)
+## On the KelpDAO replay (in Foundry, where the replay check R-GATE was met, and in the float twin)
 
-Times are UTC on 2026-04-18. Aave's WETH market reached 99% at 19:45:23; two Morpho markets locked at 19:59 and 20:11.
+Times are UTC on 2026-04-18 (after midnight, 2026-04-19). Aave's WETH market reached 99% at 19:45:23; two Morpho
+markets locked at 19:59 and 20:11.
+
+**In Foundry** (the first full-day v1.2 replay, `make reproduce` at `0318e8b`, run 1; seen data, no claims), the
+pre-registered check R-GATE was met: the ensemble's gate was CALIBRATED at all three moments. On the KelpDAO replay
+the gate was open from 19:27 to 20:23 UTC, covering Aave's 99% at 19:45 and the locks at 19:59 and 20:11. It opened
+because the forecaster began to miss, and it is a revocable license: across 398 bank crunches it was open at the onset
+41.5% of the time, less than on ordinary ticks (63%; S0.1e §5).
+
+| Gate (Foundry replay, run 1, `0318e8b`) | Open intervals over the day | Open at all three moments | Share of the tape open |
+|---|---|---|---|
+| The ensemble, July's coverage window carried | 13:46–17:05, 19:27–20:23, 23:43–02:05 and 08:15–11:06 | yes | 0.392 |
+| The tuned rule, July's coverage window carried | 15:11–17:33, 19:27–20:23, 00:11–02:05 and 08:15–09:41 | yes | 0.274 |
+
+Inside the ensemble's last interval, from 09:01 to 11:06, its gate held the second tier: in the on-chain e-process
+against the tuned rule, the published forecast was conditionally better at some times (anytime-valid). That is no
+skill result, and the tuned rule's gate never has that tier. Every interval, with its reason:
+[`docs/research/RESULTS-v1.2.md`](research/RESULTS-v1.2.md) §4, §5.
+
+**On chain, in the Mini** (On-chain replay, 2026-12-03: the crunch window, 17:35–20:16 UTC, replayed in real time on
+Lasna and Base Sepolia from the ensemble's state after the day's earlier ticks; a REPLAY, not live; no claims). The
+gate opened (CLOSED → CALIBRATED, Lasna block 9,883,180, 21:17:11 UTC; window coverage 0.879) at 19:38 UTC in tape
+time, the same tape tick as in the Foundry rehearsal of that window (`make mini`), and stayed open to the window's end
+at 20:16, covering Aave's 99% at 19:45 and the locks at 19:59 and 20:11; it was the run's only tier change. It is a
+revocable license: across 398 bank crunches it was open at the onset 41.5% of the time, less than on ordinary ticks
+(63%; S0.1e §5). With the gate open, three material publishes were acknowledged, and each time the poke was held back
+because the team's scheduler had run within its minimum gap (`SKIP_MIN_GAP`), so no poke reached it: Foresight never
+overrides the team scheduler's own minimum gap. A poke can make the team's strategy run sooner than its own schedule
+would, at most once per its minimum gap and only while the gate is open. Vault B's two runs that moved funds came
+before the gate opened (Lasna blocks 9,881,373 and 9,882,557), while `ForesightStrategy` passed the bot's plan through
+unchanged, and vault A's runs at the same Lasna blocks moved the same 9.673 and 9.234 tWETH. A window of one seen
+day: this is the mechanism working on chain, not R-GATE (a Foundry check of the full day) and not evidence for a claim
+([`docs/research/RESULTS-v1.2.md`](research/RESULTS-v1.2.md) §10.5; `reports/mini-onchain.json`).
+
+**In the float twin:**
 
 | Gate (S0.1e §5) | Open intervals around the crunch | Open at all three moments | Share of the tape open |
 |---|---|---|---|
@@ -131,9 +167,10 @@ tolerance, but the ensemble's L90 is +0.22% on july-train and +0.11% on KelpDAO 
 e-process path is off by up to 0.27 in log10 E against a 0.05 tolerance. In the same post-hoc rerun the crunch window
 held: the ensemble's gate is open at all three moments with either board, and its intervals equal the float twin's
 except one reopening late in the tape at tick 909 instead of 930, with July's coverage window carried. Nothing was
-re-tuned. Once
-`make reproduce` runs the v1.2 bytecode, R-GATE checks that the fixed-point gate reproduces these intervals on the
-same tape (spec §5.4); if it does not, nothing is tuned and the result is reported.
+re-tuned. In Foundry (`0318e8b`, above) the chain's own fixed-point gate opened and closed at the same ticks as that
+post-hoc rerun, 909 included, counted in the twin's numbering (the chain numbers its ticks one higher); R-GATE, which
+asks only for the three crunch moments, was met; the same run missed D-9's other tolerances again (R-TAPE and R-PARITY, published as missed:
+[`docs/research/RESULTS-v1.2.md`](research/RESULTS-v1.2.md) §2). Nothing was tuned.
 
 ## Thresholds (`TierParams` v1.2, identical for every instance; spec §4.4)
 

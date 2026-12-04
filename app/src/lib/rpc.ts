@@ -1,5 +1,5 @@
-// Read-only JSON-RPC from the browser: eth_call, eth_getLogs, eth_getBlockByNumber, eth_getCode, eth_getBalance.
-// Nothing is signed or sent.
+// Read-only JSON-RPC from the browser: eth_call, eth_getLogs, eth_getBlockByNumber, eth_getCode, eth_getBalance and
+// eth_getTransactionReceipt (src/lib/minirun.ts). Nothing is signed or sent.
 
 import { createClient, http, numberToHex, type Address, type Client, type Hex } from "viem";
 import { getBlock, getBlockNumber, getCode, getLogs } from "viem/actions";

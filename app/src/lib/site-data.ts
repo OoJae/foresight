@@ -48,6 +48,77 @@ export interface MiniLasna {
   registry: `0x${string}` | null;
 }
 
+/** One transaction of a loop of the Mini's run, as ops/mini_loops.ts recorded it (reports/mini-onchain.json). */
+export interface MiniRunLeg {
+  /** "origin", "reaction (hop A)", "publish (hop B)", "callback", "ack", "observed by FR-LAB", ... */
+  role: string;
+  /** 5318007 (Lasna) or 84532 (Base Sepolia). */
+  chainId: number;
+  tx: `0x${string}`;
+  block: number;
+  utc: string;
+  /** The events the recorder decoded in it, e.g. "TierChanged" or "ForecastAck(5, Stored)". */
+  events: string[];
+}
+
+export interface MiniRunLoop {
+  label: string;
+  kind: "publish" | "rebalance";
+  legs: MiniRunLeg[];
+}
+
+/** One of FR-LAB's skipped pokes (`RRPokeSkipped`), with RR-B's state the block before. */
+export interface MiniRunSkip {
+  epoch: number;
+  reason: string;
+  block: number;
+  tx: `0x${string}`;
+  minGapBlocks: number;
+  blocksShort: number;
+  lastRunRequest: string;
+  lastRunTrigger: string;
+  lastRunStatus: string;
+}
+
+/** One run of vault B by RR-B (the team's scheduler), as the allocator reported it. */
+export interface MiniRunVaultRun {
+  requestId: string;
+  trigger: string;
+  status: string;
+  movedTokens: string;
+  requestTx: `0x${string}`;
+  requestBlock: number;
+  callbackTx: `0x${string}`;
+  observed: boolean;
+}
+
+/**
+ * reports/mini-onchain.json (`npx tsx ops/mini_loops.ts`): the Mini's run on Lasna and Base Sepolia, read back without
+ * a key. A REPLAY of Ethereum mainnet, not live; no claims. Only the fields the live page shows.
+ */
+export interface MiniRun {
+  file: string;
+  /** The record's own label ("On-chain, Mini (DEMO)"); the site shows its spec §11 label, On-chain replay. */
+  recordLabel: string;
+  lock: { block: number; utc: string; tx: `0x${string}` };
+  trace: { events: number; hash: string; foundryEvents: number; foundryHash: string; equal: boolean; firstDifference: number | null };
+  summary: { publishLoops: number; publishVerified: number; rebalanceLoops: number; rebalanceVerified: number; reactions: number };
+  tape: {
+    opened: string;
+    closed: string;
+    openTx: `0x${string}`;
+    closeTx: `0x${string}`;
+    ticks: number;
+    frames: number;
+    hashMatches: boolean;
+    scheduleMatches: boolean;
+  };
+  gate: { from: string; to: string; block: number; utc: string; tx: `0x${string}`; coverage: number } | null;
+  pokeSkips: MiniRunSkip[];
+  runsB: MiniRunVaultRun[];
+  showcase: MiniRunLoop[];
+}
+
 /** deploy/mini.json `.tape.window`: the KelpDAO ticks the Mini replays, from the state at the end of fromTick - 1. */
 export interface MiniWindow {
   fromTick: number;
@@ -200,8 +271,11 @@ export interface SiteData {
   readmeResults: ReadmeResults | null;
   chains: Record<ChainKey, ChainInfo>;
   frMain: FrMainDeployment | null;
-  /** The Mini: its deployments, its window and FR-LAB's longest forecast validity (deploy/mini.json `.fr.maxTtl`, s). */
-  mini: { base: MiniBase | null; lasna: MiniLasna | null; window: MiniWindow | null; maxTtl: number | null };
+  /**
+   * The Mini: its deployments, its window, FR-LAB's longest forecast validity (deploy/mini.json `.fr.maxTtl`, s) and
+   * its recorded run (reports/mini-onchain.json; null before it ran).
+   */
+  mini: { base: MiniBase | null; lasna: MiniLasna | null; window: MiniWindow | null; maxTtl: number | null; run: MiniRun | null };
   spike: SpikeS02 | null;
   s02Snapshot: S02Snapshot | null;
   /** O2's probe, from reports/deployments/spike-o2.json (null without the file). */

@@ -10,9 +10,9 @@ is signed or sent. The addresses come from the repository's deployment records, 
 ## Live (mainnet shadow): FR-MAIN
 
 <!-- @section frmain-pending -->
-**Not live yet.** The mainnet instance is not deployed: the repository has no
-`reports/deployments/mainnet-reactive.json`. It will run on Reactive mainnet, read Ethereum's Morpho and Aave events,
-publish to a store on Base and steer no vault. Once it is deployed, this panel reads it from Reactive mainnet and
+**Not live yet.** FR-MAIN, the mainnet shadow, is ready to deploy; not live yet: the repository has no
+`reports/deployments/mainnet-reactive.json`. It is built to run on Reactive mainnet, read Ethereum's Morpho and Aave
+events, publish to a store on Base and steer no vault. If it is deployed, this panel reads it from Reactive mainnet and
 shows:
 
 - the gate's tier with its reason and one plain sentence (NO_EVIDENCE is the expected state on calm markets);
@@ -75,7 +75,7 @@ the published q90 is `min(ensemble, 1e18)`).
 **Not live yet.** The Mini replays the KelpDAO crunch window on Lasna and Base Sepolia, KelpDAO ticks {{window}},
 through the team's unmodified allocator in its shipped config: vault A runs the team's bot, vault B runs Foresight.
 Its forecaster (FR-LAB, on Lasna) is not deployed yet: the repository has no
-`reports/deployments/mini-lasna.json`, and the run waits for the pre-registration freeze. It is a short testnet
+`reports/deployments/mini-lasna.json`, and the run waits for its funding. It is a short testnet
 replay of a day every study had seen, and no claims are drawn from it. Once it is deployed, this panel shows the
 forecaster's tier, coverage, last training step, debt and the marginal effect of the network, with the linear head,
 read from Lasna.
@@ -84,6 +84,58 @@ read from Lasna.
 The Mini replays the KelpDAO crunch window on Lasna and Base Sepolia, KelpDAO ticks {{window}}, through the team's
 unmodified allocator in its shipped config. It is a short testnet replay of a day every study had seen; no claims are
 drawn from it.
+
+<!-- @section mini-ran-miss -->
+**Missed first: the trace check (O4).** Foresight's event trace on chain was to equal its Foundry rehearsal's. It
+does not: {{events}} events on chain (trace hash `{{hash}}`) against the rehearsal's {{foundryEvents}}
+(`{{foundryHash}}`). The first difference is tick 1's publish, whose time-to-live comes from the Reactive chain's own
+clock. Post hoc, Foundry, fed the chain's own delivered records at the chain's clock, reproduces FR-LAB's {{events}}
+on-chain events byte for byte (trace hash `{{hash}}`); that does not turn the miss into a pass.
+[The results](docs/research/RESULTS-v1.2.md) (§10) give every difference.
+
+<!-- @section mini-ran-what -->
+The Mini replayed the KelpDAO crunch window (Ethereum mainnet, 17:35–20:16 UTC on 2026-04-18) in real time on Lasna
+and Base Sepolia, on 2026-12-03 from {{opened}} to {{closed}} UTC: {{ticks}} ticks and {{frames}} frames, and at the
+close the tape's hash and schedule {{hashMatches}} the ones it opened with. Foresight's reactive contract (FR-LAB, on
+Lasna) ran against the team's own schedulers and allocators, unmodified: vault A on the team's bot, vault B on
+Foresight's strategy. It is a REPLAY of a day every study had seen, not live, and no claims are drawn from it.
+
+<!-- @section mini-ran-loops -->
+Each loop runs from its origin to the acknowledgement, as `npx tsx ops/mini_loops.ts` recorded it ({{file}}),
+joining each step to its cause by the Reactive receipt and the callback's payload, never by time:
+{{publishVerified}} of {{publishLoops}} publish loops and {{rebalanceVerified}} of {{rebalanceLoops}} rebalance loops
+pass every check. Your browser looks up each transaction below on its own chain (`eth_getTransactionReceipt`,
+read-only) and compares it with the record: mined, successful and in the recorded block.
+
+<!-- @section mini-ran-checked -->
+Read now: {{ok}} of {{total}} transactions are on chain as recorded.
+
+<!-- @section mini-ran-gate -->
+**The gate opened on chain** (CLOSED → CALIBRATED, Lasna block {{block}}, {{utc}} UTC; a window coverage of
+{{coverage}}) at the same tape tick as in the Foundry rehearsal, 19:38 UTC in tape time, and stayed open to the
+window's end at 20:16, covering Aave's 99% at 19:45 and the locks at 19:59 and 20:11. It is a revocable license:
+across 398 bank crunches it was open at the onset 41.5% of the time, less than on ordinary ticks (63%; the bank rate
+is the twin's, S0.1e).
+
+<!-- @section mini-ran-skips -->
+**Foresight's pokes were held back.** With its gate open, {{n}} of Foresight's publishes were material, and after
+each acknowledgement it held its poke back because the team's scheduler for vault B had run within its minimum gap
+(`SKIP_MIN_GAP`): Foresight never overrides the team scheduler's own minimum gap. A poke can make the team's strategy
+run sooner than its own schedule would, at most once per its minimum gap and only while the gate is open. No Foresight
+poke reached the team's scheduler on chain; in the Foundry rehearsal one did, and the run it caused had nothing to
+move.
+
+<!-- @section mini-ran-runs -->
+**Vault B's runs**, each started by the team's scheduler on its own trigger (a depositor's withdrawal or its cron);
+vault A, on the team's bot, ran on the same triggers. Foresight observed every one of vault B's runs. Both of vault
+B's runs that moved funds (requests …929 and …930, the later at Lasna block 9,882,557) came before the gate opened at
+block 9,883,180, while ForesightStrategy passed the bot's plan through unchanged, and vault A's runs at the same Lasna
+blocks moved the same 9.673 and 9.234 tWETH.
+
+<!-- @section mini-ran-intro -->
+**Foresight's contract as the run left it.** The run is over (the tape closed at 21:54 UTC on 2026-12-03), so this
+panel is not live: it reads FR-LAB on Lasna now, and what it shows is the state its last tick left, with nothing new
+arriving.
 
 <!-- @section mini-base -->
 The vault side on Base Sepolia is deployed ({{file}}):

@@ -37,12 +37,50 @@ function overlay(files: Record<string, string | null>): Reader {
 const A = (n: number) => `0x${n.toString(16).padStart(40, "0")}`;
 
 describe("on the repository as committed", () => {
-  it("reports FR-MAIN and the Mini's Lasna side as not deployed, and the Mini's Base side as deployed", () => {
+  it("reports FR-MAIN as not deployed, and the Mini as deployed on both sides, locked and run (phase J)", () => {
     expect(real.frMain).toBeNull();
-    expect(real.mini.lasna).toBeNull();
     expect(real.mini.base?.vaultA).toBe("0xd3c461F4fe3584DEA1172794F1450E07D25656eb");
     expect(real.mini.base?.vaultB).toBe("0x6e35DB90d9B28381511Cd3FdcDCaF03b4A67bE03");
     expect(real.mini.window).toEqual({ fromTick: 250, toTick: 370 });
+    // reports/deployments/mini-lasna.json (c4ab0b3): FR-LAB, RR-A (rrAC, owned by RevivableLock), RR-B, the PreRegistry.
+    const lasna = JSON.parse(readFileSync(join(REPO_DIR, FILES.miniLasna), "utf8")) as Record<string, string>;
+    expect(real.mini.lasna).toEqual({ file: FILES.miniLasna, frLab: lasna.frLab, rrA: lasna.rrAC, rrB: lasna.rrB, registry: lasna.registry });
+    expect(real.mini.lasna?.frLab).toBe("0x968D886fB53D0c145C3e6512e793b0a4bb6B3471");
+    // reports/mini-onchain.json (ops/mini_loops.ts): the lock, the run and its miss.
+    const run = real.mini.run!;
+    expect(run).not.toBeNull();
+    expect(run.recordLabel).toBe("On-chain, Mini (DEMO)");
+    expect(run.lock).toEqual({
+      block: 9_870_744,
+      utc: "2026-12-03T17:31:59Z",
+      tx: "0xd2e8e35bdd82044ae9563b70942188d998dd0f1d8642653920902000b85a242c",
+    });
+    expect(run.trace).toMatchObject({ events: 949, foundryEvents: 951, equal: false, firstDifference: 2 });
+    expect(run.tape).toMatchObject({ ticks: 122, frames: 679, hashMatches: true, scheduleMatches: true });
+    expect(run.summary).toMatchObject({ publishLoops: 11, publishVerified: 11, rebalanceLoops: 6, rebalanceVerified: 6 });
+    expect(run.gate).toMatchObject({ from: "CLOSED", to: "CALIBRATED", block: 9_883_180 });
+    expect(run.pokeSkips.map((k) => [k.reason, k.blocksShort])).toEqual([
+      ["SKIP_MIN_GAP", 41],
+      ["SKIP_MIN_GAP", 459],
+      ["SKIP_MIN_GAP", 237],
+    ]);
+    expect(run.runsB.map((r) => [r.requestId.slice(-3), r.status, r.observed])).toEqual([
+      ["929", "Executed", true],
+      ["930", "Executed", true],
+      ["931", "NoOp", true],
+    ]);
+    // Every showcase leg as the file has it: the page links exactly the recorded transactions.
+    const file = JSON.parse(readFileSync(join(REPO_DIR, FILES.miniOnchain), "utf8")) as { showcase: { legs: { tx: string; block: number }[] }[] };
+    expect(run.showcase.map((l) => l.legs.map((g) => [g.tx, g.block]))).toEqual(file.showcase.map((l) => l.legs.map((g) => [g.tx, g.block])));
+  });
+
+  it("refuses a malformed run record instead of showing a gap, and shows no run without the file", () => {
+    expect(() => buildSiteData({ builtAt: "2026-12-03T00:00:00.000Z", read: overlay({ [FILES.miniOnchain]: JSON.stringify({ label: "x" }) }) })).toThrow(
+      /mini-onchain\.json: bad or missing lock/,
+    );
+    const none = buildSiteData({ builtAt: "2026-12-03T00:00:00.000Z", read: overlay({ [FILES.miniOnchain]: null }) });
+    expect(none.mini.run).toBeNull();
+    expect(none.mini.lasna).not.toBeNull();
   });
 
   it("finds S0.2's three contracts and the allocator they target", () => {
@@ -65,8 +103,19 @@ describe("on the repository as committed", () => {
     expect(real.o2?.probe).toBe("0x61C695eCdBa95A291d52dDDB2da8686FEe3B55d3");
   });
 
-  it("shows no hero series while reports/demo/demo.json is absent", () => {
-    expect(real.demo).toEqual({ file: FILES.demo, present: false, hero: null, problems: [] });
+  it("draws the hero from reports/demo/demo.json, which make demo committed at step 5 (0318e8b)", () => {
+    const file = JSON.parse(readFileSync(join(REPO_DIR, FILES.demo), "utf8")) as { hero: unknown; kind: number };
+    expect(real.demo.present).toBe(true);
+    expect(real.demo.problems).toEqual([]);
+    expect(real.demo.hero).toEqual(parseHero(file).hero);
+    expect(real.demo.hero?.venue).toBe("Foundry");
+    expect(real.demo.hero?.label).toMatch(/^REPLAY, no claims:/);
+    expect(file.kind).toBe(2); // DEMO: no claims (spec v1.2 5.5)
+  });
+
+  it("shows no hero series when reports/demo/demo.json is absent", () => {
+    const none = buildSiteData({ builtAt: "2026-12-03T00:00:00.000Z", read: overlay({ [FILES.demo]: null }) });
+    expect(none.demo).toEqual({ file: FILES.demo, present: false, hero: null, problems: [] });
   });
 
   it("copies the DECLARE hashes and marks the post-hoc ones", () => {

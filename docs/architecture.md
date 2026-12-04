@@ -235,8 +235,9 @@ longer change.
 
 **Worst case (spec v1.2 §11, J7).** Per run, at least as liquid as the team's bot from the same state. A poke can
 make the team's strategy run sooner than its own schedule would, at most once per its minimum gap and only while the
-gate is open; our arm E shows that sooner runs of plain Equalize can hurt; B and D apply a 15% floor on those runs. A
-closed gate never pokes. The per-run guarantee compares with the bot's run from the same state, not with the bot's
+gate is open; our arm E shows (in our simulation, S0.1e) that sooner runs of plain Equalize can hurt (on the KelpDAO
+day in Foundry, E had 0 s stuck at +1.07 pp idle: one tape); B and D apply a 15% floor on those runs. A closed gate
+never pokes. The per-run guarantee compares with the bot's run from the same state, not with the bot's
 own schedule; spec D41's optional property test (after a poke-induced run, is the withdrawable amount at least
 min(before, floor target) under TRIM?) has not been run, so no bound beyond the per-run guarantee is claimed.
 
@@ -326,8 +327,9 @@ Budget per gate: split hop ≤ 300k (met), one-hop ≤ 456k (M = 2 only), every 
 code with immutables masked. Locally, the three team contracts this repository deploys are byte-identical to the
 standalone build: `ReactiveAllocator` 19,053 B, `ReallocationReactive` 12,234 B, `EqualizeUtilizationsStrategy`
 3,314 B (`test/integration/TeamBytecode.t.sol`). The same check by `eth_getCode` passed on anvil forks of Base Sepolia
-and Lasna after a full rehearsal of the deployment scripts (reports/phase1.md section 8); on the real chains it runs
-after deployment.
+and Lasna after a full rehearsal of the deployment scripts (reports/phase1.md section 8). On the Mini's real
+deployments (Base Sepolia and Lasna, 2026-12-03) both allocators, Equalize, RR-A and RR-B match the pinned commit
+`bf6f162`, immutables masked ([`reports/team-bytecode-mini.json`](../reports/team-bytecode-mini.json)).
 
 ## 9. Decisions
 
@@ -403,8 +405,9 @@ ackTimeout 2,500 → 1,847, heartbeat 21,600 → 15,956), `minFlowAssets` in tWE
   reaction burning at least hop C's or hop A's gas (the least: 183,113 and 293,357 gas against 180,000 and 290,000),
   and both deliveries of a tick landed in one Lasna block, two blocks after the tick's Cron100 log; the probe emitted
   both continuations from its cron reaction, so a continuation emitted from a continuation's own reaction (hop B to hop
-  C) first runs on chain in the Mini (O4) (`reports/deployments/spike-o2.json`; stopped at
-  `2f94bf3`). The data-word fallback (`yPending`) is not taken.
+  C) first ran on chain in the Mini (O4, 2026-12-03; DEMO: 113 `TrainStep` events, 0 of 551 reactions failed)
+  (`reports/deployments/spike-o2.json`; stopped at `2f94bf3`; `reports/mini-onchain.json`). The data-word fallback
+  (`yPending`) is not taken.
 - **The mainnet path, Ethereum origin to Base, is unproven** (S0.3). Script ready, not run.
 - **The July warm-up hash** must be reproduced on chain bit-exactly; `make reproduce` prints the hash for its tape,
   and the same procedure applies to July.

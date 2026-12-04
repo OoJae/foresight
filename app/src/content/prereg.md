@@ -2,8 +2,8 @@
 
 <!-- @section intro -->
 What was declared before each analysis ran, and what is frozen so far. Each instance's configuration is locked on
-chain before its run; the KelpDAO replay checks the implementation; the clean test is the forward mainnet record. A
-hash here proves when a text was fixed, not that a result is confirmed.
+chain before its run; the KelpDAO replay checks the implementation; the clean test is a forward record on data no
+study has seen (new bank episodes, and Reactive mainnet if FR-MAIN goes live), which has no result yet. A hash here proves when a text was fixed, not that a result is confirmed.
 
 <!-- @section prereg-title -->
 ## The pre-registration
@@ -16,8 +16,10 @@ disclosed deviation, never a silent edit. Until then the frozen hash is pending.
 only so you can tell versions apart; it commits to nothing.
 
 <!-- @section prereg-frozen -->
-**Status: frozen (F1).** The sha256 below is recorded in `reports/prereg/v1.2.sha256`. Anything changed after it is a
-disclosed deviation.
+**Status: frozen (F1, commit `eedcf1e`).** The sha256 below is recorded in `reports/prereg/v1.2.sha256`. Anything
+changed after it is a disclosed deviation. The first runs scored against it, the KelpDAO day replayed in Foundry and
+the Mini's window rehearsed in Foundry (commit `0318e8b`), are reported row by row, misses first, in
+[the results](docs/research/RESULTS-v1.2.md); the misses are published as missed, and nothing was re-tuned.
 
 <!-- @section f2 -->
 At the second freeze point (F2), before any `lockConfig`, the same hash is committed to the PreRegistry contract on
@@ -27,7 +29,9 @@ once they are made.
 <!-- @section posthoc -->
 Two design changes were made after seeing data and before the freeze, and both are disclosed as post hoc: spec D43
 (a learner's committed forecast may be above one; only the value that leaves the chain is cut to one) and spec D44
-(the chain scores the value it publishes, `min(lane, 1)`).
+(the chain scores the value it publishes, `min(lane, 1)`). After the freeze, one output field of the first scoring
+(the recomputed EARNED interval) was corrected post hoc, under `research/v12/DECLARE-8.md` (listed below); the
+declared output is kept beside it.
 
 <!-- @section declare-title -->
 ## The research declarations

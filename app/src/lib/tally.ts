@@ -49,9 +49,15 @@ export function snapshotMark(data: SiteData): number {
   return data.s02Snapshot?.passMark ?? PASS_MARK;
 }
 
+/** Rendered HTML back to plain text: tags dropped and the renderer's entities decoded (fill() escapes it again). */
 function plain(html: string): string {
   return html
     .replace(/<[^>]+>/g, "")
+    .replace(/&#39;|&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
     .replace(/\s+/g, " ")
     .trim();
 }

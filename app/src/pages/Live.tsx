@@ -1,9 +1,11 @@
 // The live page (spec D36): FR-MAIN (Live, mainnet shadow), the Mini (On-chain replay) and S0.2 (On-chain test), each
-// read in the browser; a contract that is not deployed says so and lists what will appear. O2 (On-chain test), run and
-// stopped, is a static record: its probe's address and its two transactions, no read.
+// read in the browser; a contract that is not deployed says so and lists what will appear. The Mini's run is over:
+// its recorded result comes first (misses first), with its loops looked up on chain, then FR-LAB's state as it was
+// left. O2 (On-chain test), run and stopped, is a static record: its probe's address and its two transactions, no read.
 
 import { AddressLink, BASE, LabelChip, Layout, Prose, Section } from "../components/common.tsx";
 import { FrPanel } from "../components/FrPanel.tsx";
+import { MiniRunSection } from "../components/MiniRun.tsx";
 import { S02Section } from "../components/S02.tsx";
 import { frMainPanel, miniFrPanel } from "../lib/panels.ts";
 import type { SiteData } from "../lib/site-data.ts";
@@ -85,7 +87,14 @@ export function LivePage({ data }: { data: SiteData }) {
 
       <Section id="mini">
         <Prose data={data} page="live" name="mini-title" base={base} />
-        <FrPanel data={data} panel={miniFrPanel(data)} pendingSection="mini-pending" introSection="mini-intro" base={base} />
+        {data.mini.run ? <MiniRunSection data={data} run={data.mini.run} base={base} /> : null}
+        <FrPanel
+          data={data}
+          panel={miniFrPanel(data)}
+          pendingSection="mini-pending"
+          introSection={data.mini.run ? "mini-ran-intro" : "mini-intro"}
+          base={base}
+        />
         {data.mini.base ? (
           <div className="panel">
             <div className="panel-head">
