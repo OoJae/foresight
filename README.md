@@ -7,6 +7,9 @@ replay of the KelpDAO day and on Lasna.** In the sketch, the arm that helped is 
 simulations while holding 0.8 to 1.0 pp more idle cash than the team's bot, which is not a win by our pre-declared
 rule (S0.1c; on the KelpDAO day in Foundry the same floor had 432 s stuck, at the most idle: one tape, descriptive).
 
+**Site:** [oojae.github.io/foresight](https://oojae.github.io/foresight/): the Mini's on-chain loops with explorer links,
+and the pre-registration page.
+
 ## On chain: the Mini (On-chain replay: a REPLAY of the KelpDAO crunch, not live; no claims)
 
 **Missed first: the Mini's trace check (O4).** Foresight's event trace on chain was to equal its Foundry rehearsal's.

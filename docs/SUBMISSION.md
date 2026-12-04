@@ -27,6 +27,7 @@
 **Track:** Reactive Meets AI
 
 **GitHub:** https://github.com/OoJae/foresight
+**Site:** https://oojae.github.io/foresight/ (the Mini's on-chain loops with explorer links, and the pre-registration)
 
 **Demo video:** [VIDEO URL]
 
@@ -308,6 +309,7 @@ npx tsx ops/claims_lint.ts
 ### Links
 
 - Repo: https://github.com/OoJae/foresight (the README gives every result with its source label).
+- Site: https://oojae.github.io/foresight/ (built from `app/` by `.github/workflows/pages.yml`).
 - Results against the frozen pre-registration, misses first:
   [`docs/research/RESULTS-v1.2.md`](https://github.com/OoJae/foresight/blob/main/docs/research/RESULTS-v1.2.md) (§10 is the Mini on chain).
 - The pre-registration: [`docs/PREREG.v1.2.md`](https://github.com/OoJae/foresight/blob/main/docs/PREREG.v1.2.md).
