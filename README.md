@@ -10,6 +10,8 @@ rule (S0.1c; on the KelpDAO day in Foundry the same floor had 432 s stuck, at th
 **Site:** [oojae.github.io/foresight](https://oojae.github.io/foresight/): the Mini's on-chain loops with explorer links,
 and the pre-registration page.
 
+**Video (2:53):** [youtu.be/mzzKyTSb7Jc](https://youtu.be/mzzKyTSb7Jc)
+
 ## On chain: the Mini (On-chain replay: a REPLAY of the KelpDAO crunch, not live; no claims)
 
 **Missed first: the Mini's trace check (O4).** Foresight's event trace on chain was to equal its Foundry rehearsal's.

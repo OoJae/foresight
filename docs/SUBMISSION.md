@@ -1,8 +1,8 @@
 # Foresight: DoraHacks BUIDL submission text
 
 > **For the person submitting (not pasted).** Reactive Omni Buildathon, track "Reactive Meets AI"; the form closes
-> 2026-12-05 20:00 UTC. Paste each field below as it stands. One placeholder is filled by hand and nothing else is:
-> `[VIDEO URL]` (the uploaded video, under 3 minutes). The mainnet shadow's line says FR-MAIN is built and rehearsed
+> 2026-12-05 20:00 UTC. Paste each field below as it stands. The video is filled in:
+> https://youtu.be/mzzKyTSb7Jc (unlisted, 2:53). The mainnet shadow's line says FR-MAIN is built and rehearsed
 > but not deployed for this submission (the user decided on 2026-12-04 not to fund it). Change that line only if FR-MAIN
 > is live before the form is sent, and then only to "live since Reactive mainnet block <n>, debt 0, at <address>" from
 > its deployment record (the tagline's last clause may then become "…, and on Reactive mainnet", pitch §2.1); never
@@ -29,7 +29,7 @@
 **GitHub:** https://github.com/OoJae/foresight
 **Site:** https://oojae.github.io/foresight/ (the Mini's on-chain loops with explorer links, and the pre-registration)
 
-**Demo video:** [VIDEO URL]
+**Demo video:** https://youtu.be/mzzKyTSb7Jc
 
 **Tagline:** Foresight watches the supply runs that the Reactive team's unmodified Morpho Vault V2 allocator never
 reacts to, and can poke the team's own scheduler; its on-chain learner trains inside `react()` and is scored against a
@@ -315,4 +315,4 @@ npx tsx ops/claims_lint.ts
 - The pre-registration: [`docs/PREREG.v1.2.md`](https://github.com/OoJae/foresight/blob/main/docs/PREREG.v1.2.md).
 - Every Mini loop, leg by leg: [`reports/mini-onchain.json`](https://github.com/OoJae/foresight/blob/main/reports/mini-onchain.json).
 - The team's bytecode on chain against its pinned commit: [`reports/team-bytecode-mini.json`](https://github.com/OoJae/foresight/blob/main/reports/team-bytecode-mini.json).
-- Demo video: [VIDEO URL]
+- Demo video: https://youtu.be/mzzKyTSb7Jc
