@@ -546,6 +546,9 @@ code,
   .fs-nav {
     gap: 0.9rem;
   }
+  .fs-nav .fs-nav-ext {
+    display: none;
+  }
   .fs-nav a {
     font-size: 0.62rem;
     white-space: nowrap;

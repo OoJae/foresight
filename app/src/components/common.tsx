@@ -19,6 +19,9 @@ const NAV: { key: PageKey; href: string; text: string }[] = [
   { key: "prereg", href: "prereg/", text: "Pre-registration" },
 ];
 
+/** The source, for judges and anyone checking the claims. */
+export const REPO_URL = "https://github.com/OoJae/foresight";
+
 /** The brand mark: the Gate at the calibrated tier, flattened (brand/BRAND.md). */
 const MARK = irisSvg(TIER_OPENNESS.calibrated, { size: 64, title: "Foresight" });
 
@@ -48,6 +51,9 @@ export function Layout({ page, data, children }: { page: PageKey; data: SiteData
               {n.text}
             </a>
           ))}
+          <a className="fs-nav-ext" href={REPO_URL} rel="noopener">
+            GitHub
+          </a>
         </nav>
       </header>
       <main id="main" className={page === "home" ? "fs-main" : "fs-main fs-page"}>
@@ -58,6 +64,9 @@ export function Layout({ page, data, children }: { page: PageKey; data: SiteData
       </main>
       <footer className="fs-footer">
         <span className="fs-sign">Foresight</span>
+        <span>
+          Source, tests and every record behind this site: <a href={REPO_URL}>github.com/OoJae/foresight</a>.
+        </span>
         <span>
           Built {data.builtAt.slice(0, 16).replace("T", " ")} UTC from the repository's committed records. Live values are
           read in your browser from public RPC endpoints; nothing is signed or sent.
